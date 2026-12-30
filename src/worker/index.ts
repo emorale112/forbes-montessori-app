@@ -97,6 +97,147 @@ app.get("/api/bootstrap", async (c) => {
 });
 
 // ---------------------------------------------------------------------------
+// School Settings: Classrooms Management
+// ---------------------------------------------------------------------------
+
+const ALLOWED_FRAMEWORKS = ["AMI", "NAMC", "HYBRID"] as const;
+
+app.post("/api/classrooms", async (c) => {
+  await ensureDatabaseReady(c.env.DB);
+  const db = drizzle(c.env.DB);
+
+  const body = await c.req.json<{
+    name?: string;
+    programId?: string;
+    curriculumFramework?: string;
+    capacity?: number | null;
+    ratioTarget?: number | null;
+  }>();
+
+  const name = body.name?.trim();
+  const programId = body.programId?.trim();
+  if (!name) {
+    return c.json({ error: "Classroom name is required" }, 400);
+  }
+  if (!programId) {
+    return c.json({ error: "Program is required" }, 400);
+  }
+
+  const [program] = await db.select({ id: programs.id }).from(programs).where(eq(programs.id, programId)).limit(1);
+  if (!program) {
+    return c.json({ error: "Program not found" }, 404);
+  }
+
+  const frameworkRaw = (body.curriculumFramework ?? "AMI").toUpperCase();
+  const curriculumFramework = ALLOWED_FRAMEWORKS.includes(frameworkRaw as (typeof ALLOWED_FRAMEWORKS)[number])
+    ? frameworkRaw
+    : "AMI";
+
+  const capacity = body.capacity !== undefined && body.capacity !== null && !Number.isNaN(Number(body.capacity))
+    ? Number(body.capacity)
+    : null;
+  const ratioTarget = body.ratioTarget !== undefined && body.ratioTarget !== null && !Number.isNaN(Number(body.ratioTarget))
+    ? Number(body.ratioTarget)
+    : null;
+
+  const id = createId("cls");
+  const now = new Date().toISOString();
+
+  await db.insert(classrooms).values({
+    id,
+    programId,
+    name,
+    curriculumFramework,
+    capacity,
+    ratioTarget,
+    active: true,
+    createdAt: now,
+  });
+
+  const [created] = await db.select().from(classrooms).where(eq(classrooms.id, id)).limit(1);
+  return c.json({ classroom: created }, 201);
+});
+
+app.patch("/api/classrooms/:id", async (c) => {
+  await ensureDatabaseReady(c.env.DB);
+  const db = drizzle(c.env.DB);
+  const classroomId = c.req.param("id");
+
+  const [existing] = await db.select().from(classrooms).where(eq(classrooms.id, classroomId)).limit(1);
+  if (!existing) {
+    return c.json({ error: "Classroom not found" }, 404);
+  }
+
+  const body = await c.req.json<{
+    name?: string;
+    programId?: string;
+    curriculumFramework?: string;
+    capacity?: number | null;
+    ratioTarget?: number | null;
+  }>();
+
+  let nextName = existing.name;
+  if (body.name !== undefined) {
+    const trimmed = body.name.trim();
+    if (!trimmed) {
+      return c.json({ error: "Classroom name cannot be empty" }, 400);
+    }
+    nextName = trimmed;
+  }
+
+  let nextProgramId = existing.programId;
+  if (body.programId !== undefined) {
+    const trimmedProgram = body.programId.trim();
+    const [program] = await db
+      .select({ id: programs.id })
+      .from(programs)
+      .where(eq(programs.id, trimmedProgram))
+      .limit(1);
+    if (!program) {
+      return c.json({ error: "Program not found" }, 404);
+    }
+    nextProgramId = trimmedProgram;
+  }
+
+  let nextFramework = existing.curriculumFramework;
+  if (body.curriculumFramework !== undefined) {
+    const frameworkRaw = body.curriculumFramework.toUpperCase();
+    if (!ALLOWED_FRAMEWORKS.includes(frameworkRaw as (typeof ALLOWED_FRAMEWORKS)[number])) {
+      return c.json({ error: `Invalid framework. Allowed: ${ALLOWED_FRAMEWORKS.join(", ")}` }, 400);
+    }
+    nextFramework = frameworkRaw;
+  }
+
+  const nextCapacity =
+    body.capacity === undefined
+      ? existing.capacity
+      : body.capacity === null || Number.isNaN(Number(body.capacity))
+      ? null
+      : Number(body.capacity);
+
+  const nextRatioTarget =
+    body.ratioTarget === undefined
+      ? existing.ratioTarget
+      : body.ratioTarget === null || Number.isNaN(Number(body.ratioTarget))
+      ? null
+      : Number(body.ratioTarget);
+
+  await db
+    .update(classrooms)
+    .set({
+      name: nextName,
+      programId: nextProgramId,
+      curriculumFramework: nextFramework,
+      capacity: nextCapacity,
+      ratioTarget: nextRatioTarget,
+    })
+    .where(eq(classrooms.id, classroomId));
+
+  const [updated] = await db.select().from(classrooms).where(eq(classrooms.id, classroomId)).limit(1);
+  return c.json({ classroom: updated });
+});
+
+// ---------------------------------------------------------------------------
 // Students & Full Student Breakdown (Guide + Parent views)
 // ---------------------------------------------------------------------------
 

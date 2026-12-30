@@ -5,6 +5,7 @@ import {
   CreditCard,
   Home,
   MessageSquareHeart,
+  Settings,
   ShieldCheck,
   UserPlus,
   Users,
@@ -14,6 +15,7 @@ import { StudentsView } from "./components/StudentsView.tsx";
 import { ObservationsView } from "./components/ObservationsView.tsx";
 import { CurriculumView } from "./components/CurriculumView.tsx";
 import { ParentPortalView } from "./components/ParentPortalView.tsx";
+import { SettingsView } from "./components/SettingsView.tsx";
 import type {
   BootstrapResponse,
   CurriculumResponse,
@@ -28,7 +30,8 @@ type NavKey =
   | "curriculum"
   | "parents"
   | "admissions"
-  | "billing";
+  | "billing"
+  | "settings";
 
 const NAV_ITEMS: Array<{
   key: NavKey;
@@ -62,6 +65,7 @@ const NAV_ITEMS: Array<{
   },
   { key: "admissions", label: "Admissions (Phase 3)", shortLabel: "Admissions", icon: UserPlus, mobile: false },
   { key: "billing", label: "Billing (Phase 4)", shortLabel: "Billing", icon: CreditCard, mobile: false },
+  { key: "settings", label: "Settings & Classrooms", shortLabel: "Settings", icon: Settings, mobile: false },
 ];
 
 export default function App() {
@@ -237,6 +241,22 @@ export default function App() {
                 </option>
               ))}
             </select>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveNav("settings");
+                setViewMode("guide");
+                setSelectedStudentId(null);
+              }}
+              aria-label="Open Settings & Classrooms"
+              className={`rounded-lg p-1.5 border transition-colors cursor-pointer ${
+                activeNav === "settings"
+                  ? "bg-sage-800 text-stone-50 border-sage-800"
+                  : "bg-stone-50 text-sage-800 border-stone-200"
+              }`}
+            >
+              <Settings className="h-4 w-4" />
+            </button>
           </div>
 
           <div className="hidden md:flex items-center gap-2 text-xs text-sage-700">
@@ -321,6 +341,12 @@ export default function App() {
             />
           ) : activeNav === "parents" ? (
             <ParentPortalView students={students} />
+          ) : activeNav === "settings" ? (
+            <SettingsView
+              classrooms={bootstrap?.classrooms ?? []}
+              programs={bootstrap?.programs ?? []}
+              onUpdated={() => void loadAll(selectedClassroomId)}
+            />
           ) : activeNav === "admissions" ? (
             <section className="rounded-2xl bg-white border border-stone-200 p-6 sm:p-8 space-y-3">
               <p className="text-xs font-semibold uppercase tracking-wider text-sage-700">
