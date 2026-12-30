@@ -1,0 +1,213 @@
+import {
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+} from "drizzle-orm/sqlite-core";
+
+/**
+ * Starter Phase 1 Unified Schema (SQLite / Cloudflare D1 via Drizzle)
+ *
+ * Ready to refine once sample Cordelia & MRX CSV exports are placed in `imports/`.
+ */
+
+// ---------------------------------------------------------------------------
+// School Structure: Programs & Classrooms
+// ---------------------------------------------------------------------------
+
+export const programs = sqliteTable("programs", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(), // e.g. "Infant / Toddler", "Primary", "Lower Elementary"
+  ageRange: text("age_range").notNull(), // e.g. "0-3", "3-6", "6-9", "9-12", "All"
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: text("created_at").notNull(),
+});
+
+export const classrooms = sqliteTable("classrooms", {
+  id: text("id").primaryKey(),
+  programId: text("program_id")
+    .notNull()
+    .references(() => programs.id, { onDelete: "restrict" }),
+  name: text("name").notNull(),
+  /** AMI | NAMC | HYBRID */
+  curriculumFramework: text("curriculum_framework").notNull().default("AMI"),
+  capacity: integer("capacity"),
+  ratioTarget: integer("ratio_target"),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").notNull(),
+});
+
+// ---------------------------------------------------------------------------
+// SIS: Households & Students (Cordelia-inspired)
+// ---------------------------------------------------------------------------
+
+export const households = sqliteTable("households", {
+  id: text("id").primaryKey(),
+  familyName: text("family_name").notNull(),
+  primaryEmail: text("primary_email"),
+  primaryPhone: text("primary_phone"),
+  addressJson: text("address_json"),
+  externalCordeliaId: text("external_cordelia_id"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const students = sqliteTable("students", {
+  id: text("id").primaryKey(),
+  householdId: text("household_id")
+    .notNull()
+    .references(() => households.id, { onDelete: "restrict" }),
+  classroomId: text("classroom_id").references(() => classrooms.id, {
+    onDelete: "set null",
+  }),
+  firstName: text("first_name").notNull(),
+  lastName: text("last_name").notNull(),
+  preferredName: text("preferred_name"),
+  dateOfBirth: text("date_of_birth"),
+  enrollmentStatus: text("enrollment_status").notNull().default("ACTIVE"),
+  /** Prominent allergy / medical alert summary rendered on classroom views */
+  allergyMedicalAlerts: text("allergy_medical_alerts"),
+  /** Unlimited Cordelia-style custom school fields stored as JSON */
+  customFieldsJson: text("custom_fields_json").notNull().default("{}"),
+  externalCordeliaId: text("external_cordelia_id"),
+  externalMrxId: text("external_mrx_id"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+// ---------------------------------------------------------------------------
+// 3-Layer Montessori Curriculum Engine (AMI + NAMC + Forbes Shared Library)
+// ---------------------------------------------------------------------------
+
+export const curriculumItems = sqliteTable("curriculum_items", {
+  id: text("id").primaryKey(),
+  programId: text("program_id").references(() => programs.id, {
+    onDelete: "set null",
+  }),
+  /** Self-referencing hierarchy: Area -> Album/Sequence -> Lesson/Material */
+  parentId: text("parent_id"),
+  /** STANDARD_AMI | STANDARD_NAMC | FORBES_SHARED | CUSTOM_STUDENT */
+  layer: text("layer").notNull().default("STANDARD_AMI"),
+  area: text("area").notNull(), // e.g. Practical Life, Sensorial, Math, Language, Culture
+  album: text("album"),
+  title: text("title").notNull(),
+  description: text("description"),
+  /** Parent-friendly explanation shown in the Individual Progress Portal */
+  parentFriendlySummary: text("parent_friendly_summary"),
+  /** Only set when layer === 'CUSTOM_STUDENT' */
+  ownerStudentId: text("owner_student_id").references(() => students.id, {
+    onDelete: "cascade",
+  }),
+  sortOrder: integer("sort_order").notNull().default(0),
+  externalSourceId: text("external_source_id"),
+  createdAt: text("created_at").notNull(),
+});
+
+// ---------------------------------------------------------------------------
+// TEKS Standards Alignment (Texas Essential Knowledge and Skills)
+// ---------------------------------------------------------------------------
+
+export const teksStandards = sqliteTable("teks_standards", {
+  id: text("id").primaryKey(),
+  code: text("code").notNull().unique(), // e.g. "PK4.V.A.1" or "1.2(B)"
+  gradeBand: text("grade_band").notNull(), // Pre-K, K, 1-3, 4-6
+  subject: text("subject").notNull(), // ELAR, Math, Science, Social Studies
+  strand: text("strand"),
+  description: text("description").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const lessonTeksLinks = sqliteTable(
+  "lesson_teks_links",
+  {
+    curriculumItemId: text("curriculum_item_id")
+      .notNull()
+      .references(() => curriculumItems.id, { onDelete: "cascade" }),
+    teksStandardId: text("teks_standard_id")
+      .notNull()
+      .references(() => teksStandards.id, { onDelete: "cascade" }),
+    alignmentNotes: text("alignment_notes"),
+  },
+  (table) => [primaryKey({ columns: [table.curriculumItemId, table.teksStandardId] })]
+);
+
+// ---------------------------------------------------------------------------
+// Student Lesson Progress (supports Student-First & Group Lesson workflows)
+// ---------------------------------------------------------------------------
+
+export const studentLessonProgress = sqliteTable(
+  "student_lesson_progress",
+  {
+    studentId: text("student_id")
+      .notNull()
+      .references(() => students.id, { onDelete: "cascade" }),
+    curriculumItemId: text("curriculum_item_id")
+      .notNull()
+      .references(() => curriculumItems.id, { onDelete: "cascade" }),
+    /** PLANNED | PRESENTED | PRACTICED | MASTERED | REVIEW */
+    status: text("status").notNull().default("PLANNED"),
+    lastPresentedAt: text("last_presented_at"),
+    masteredAt: text("mastered_at"),
+    guideNotes: text("guide_notes"),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.studentId, table.curriculumItemId] })]
+);
+
+// ---------------------------------------------------------------------------
+// Decoupled, Multi-Space Observations (Lesson is Optional)
+// ---------------------------------------------------------------------------
+
+export const observations = sqliteTable("observations", {
+  id: text("id").primaryKey(),
+  classroomId: text("classroom_id").references(() => classrooms.id, {
+    onDelete: "set null",
+  }),
+  /** Optional link to a specific Montessori lesson */
+  curriculumItemId: text("curriculum_item_id").references(
+    () => curriculumItems.id,
+    { onDelete: "set null" }
+  ),
+  authorId: text("author_id").notNull(),
+  body: text("body").notNull(),
+  /** JSON array of developmental topic tags: ["social_emotional", "independence", ...] */
+  domainsJson: text("domains_json").notNull().default("[]"),
+  /** INTERNAL | DRAFT_PARENTS | PUBLISHED */
+  visibility: text("visibility").notNull().default("INTERNAL"),
+  observedAt: text("observed_at").notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const observationStudents = sqliteTable(
+  "observation_students",
+  {
+    observationId: text("observation_id")
+      .notNull()
+      .references(() => observations.id, { onDelete: "cascade" }),
+    studentId: text("student_id")
+      .notNull()
+      .references(() => students.id, { onDelete: "cascade" }),
+  },
+  (table) => [primaryKey({ columns: [table.observationId, table.studentId] })]
+);
+
+// ---------------------------------------------------------------------------
+// Private Media Assets (Cloudflare R2)
+// ---------------------------------------------------------------------------
+
+export const mediaAssets = sqliteTable("media_assets", {
+  id: text("id").primaryKey(),
+  observationId: text("observation_id").references(() => observations.id, {
+    onDelete: "set null",
+  }),
+  /** Object key inside the private `MEDIA` R2 bucket (served via signed URLs) */
+  r2Key: text("r2_key").notNull().unique(),
+  /** PHOTO | VIDEO */
+  mediaType: text("media_type").notNull(),
+  mimeType: text("mime_type").notNull(),
+  sizeBytes: integer("size_bytes"),
+  caption: text("caption"),
+  uploadedBy: text("uploaded_by").notNull(),
+  createdAt: text("created_at").notNull(),
+});

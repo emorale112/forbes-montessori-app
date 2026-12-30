@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Cloudflare / Wrangler local state & secrets
+.wrangler/
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+*.local
+
+# Student & family PII data protection
+# Drop raw Cordelia / MRX CSV exports in imports/ locally — they are never committed.
+imports/*
+!imports/README.md
+imports-local/
+
+# OS / Editor
+.DS_Store
+*.log
+.vscode/
+.idea/

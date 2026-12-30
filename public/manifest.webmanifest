@@ -1,0 +1,18 @@
+{
+  "name": "Forbes Academy Montessori",
+  "short_name": "Forbes Academy",
+  "description": "Unified school management, Montessori curriculum tracking, observations, and parent portal for Forbes Academy Montessori.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FAF8F4",
+  "theme_color": "#2F4F3E",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
