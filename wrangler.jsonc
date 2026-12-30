@@ -14,22 +14,20 @@
       "enabled": true
     }
   },
-  // Replace database_id with the real ID returned by:
-  //   cf d1 create forbes-montessori-db
-  // or:
-  //   npx wrangler d1 create forbes-montessori-db
+  "routes": [
+    {
+      "pattern": "portal.forbes.academy",
+      "custom_domain": true
+    }
+  ],
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "forbes-montessori-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "639f3992-c24a-4752-91ae-aaa5cd561ddd",
       "migrations_dir": "db/migrations"
     }
   ],
-  // Create the private R2 bucket before remote deploy:
-  //   cf r2 bucket create forbes-montessori-media
-  // or:
-  //   npx wrangler r2 bucket create forbes-montessori-media
   "r2_buckets": [
     {
       "binding": "MEDIA",
