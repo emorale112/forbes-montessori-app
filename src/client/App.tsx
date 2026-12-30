@@ -1,43 +1,25 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   BookOpen,
   Camera,
-  CheckCircle2,
-  ClipboardList,
   CreditCard,
-  FileSpreadsheet,
   Home,
   MessageSquareHeart,
   ShieldCheck,
-  Sparkles,
   UserPlus,
   Users,
 } from "lucide-react";
-
-interface HealthResponse {
-  status: string;
-  app: string;
-  runtime: string;
-  bindings: {
-    db: boolean;
-    media: boolean;
-  };
-  timestamp: string;
-}
-
-interface RoadmapPhase {
-  id: string;
-  phase: string;
-  title: string;
-  status: "ready" | "planned";
-  highlights: string[];
-}
-
-interface RoadmapResponse {
-  school: string;
-  programs: string[];
-  phases: RoadmapPhase[];
-}
+import { ClassroomHub } from "./components/ClassroomHub.tsx";
+import { StudentsView } from "./components/StudentsView.tsx";
+import { ObservationsView } from "./components/ObservationsView.tsx";
+import { CurriculumView } from "./components/CurriculumView.tsx";
+import { ParentPortalView } from "./components/ParentPortalView.tsx";
+import type {
+  BootstrapResponse,
+  CurriculumResponse,
+  ObservationItem,
+  StudentSummary,
+} from "./types.ts";
 
 type NavKey =
   | "hub"
@@ -54,31 +36,15 @@ const NAV_ITEMS: Array<{
   shortLabel: string;
   icon: typeof Home;
   mobile: boolean;
-  description: string;
 }> = [
-  {
-    key: "hub",
-    label: "Classroom Hub",
-    shortLabel: "Hub",
-    icon: Home,
-    mobile: true,
-    description: "Daily attendance, ratios, Infant/Toddler care logs, and quick actions.",
-  },
-  {
-    key: "students",
-    label: "Students",
-    shortLabel: "Students",
-    icon: Users,
-    mobile: true,
-    description: "Household-first SIS, medical/allergy banners, custom fields, and Student Breakdown pages.",
-  },
+  { key: "hub", label: "Classroom Hub", shortLabel: "Hub", icon: Home, mobile: true },
+  { key: "students", label: "Students", shortLabel: "Students", icon: Users, mobile: true },
   {
     key: "observations",
-    label: "Observations & Media",
+    label: "Observations & Capture",
     shortLabel: "Capture",
     icon: Camera,
     mobile: true,
-    description: "Multi-child photo/video tagging and decoupled, multi-space observations.",
   },
   {
     key: "curriculum",
@@ -86,7 +52,6 @@ const NAV_ITEMS: Array<{
     shortLabel: "Curriculum",
     icon: BookOpen,
     mobile: true,
-    description: "3-layer AMI + NAMC + Forbes Shared Library with background Texas TEKS alignment.",
   },
   {
     key: "parents",
@@ -94,75 +59,88 @@ const NAV_ITEMS: Array<{
     shortLabel: "Parents",
     icon: MessageSquareHeart,
     mobile: true,
-    description: "Direct messaging with quiet hours, portfolios, newsletters, and conference signups.",
   },
-  {
-    key: "admissions",
-    label: "Admissions",
-    shortLabel: "Admissions",
-    icon: UserPlus,
-    mobile: false,
-    description: "Relationship-centered inquiry pipeline, tours, waitlist, and re-enrollment wizard.",
-  },
-  {
-    key: "billing",
-    label: "Billing",
-    shortLabel: "Billing",
-    icon: CreditCard,
-    mobile: false,
-    description: "Tuition schedules, auto-pay, Extended Day drop-ins, and tax statements.",
-  },
+  { key: "admissions", label: "Admissions (Phase 3)", shortLabel: "Admissions", icon: UserPlus, mobile: false },
+  { key: "billing", label: "Billing (Phase 4)", shortLabel: "Billing", icon: CreditCard, mobile: false },
 ];
 
 export default function App() {
   const [activeNav, setActiveNav] = useState<NavKey>("hub");
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [healthError, setHealthError] = useState<string | null>(null);
-  const [roadmap, setRoadmap] = useState<RoadmapResponse | null>(null);
+  const [selectedClassroomId, setSelectedClassroomId] = useState<string>("");
+  const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<"guide" | "parent">("guide");
 
-  useEffect(() => {
-    let cancelled = false;
+  const [bootstrap, setBootstrap] = useState<BootstrapResponse | null>(null);
+  const [students, setStudents] = useState<StudentSummary[]>([]);
+  const [observations, setObservations] = useState<ObservationItem[]>([]);
+  const [curriculum, setCurriculum] = useState<CurriculumResponse>({
+    items: [],
+    areas: [],
+    teksStandards: [],
+  });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-    async function loadInitialStatus() {
-      try {
-        const [healthRes, roadmapRes] = await Promise.all([
-          fetch("/api/health"),
-          fetch("/api/roadmap"),
-        ]);
+  const loadAll = useCallback(async (classroomId: string) => {
+    setError(null);
+    const qs = classroomId ? `?classroomId=${encodeURIComponent(classroomId)}` : "";
+    try {
+      const [bootRes, stuRes, obsRes, curRes] = await Promise.all([
+        fetch("/api/bootstrap"),
+        fetch(`/api/students${qs}`),
+        fetch(`/api/observations${qs}`),
+        fetch("/api/curriculum"),
+      ]);
 
-        if (!healthRes.ok) {
-          throw new Error(`Health check returned ${healthRes.status}`);
-        }
-
-        const healthData = (await healthRes.json()) as HealthResponse;
-        const roadmapData = roadmapRes.ok
-          ? ((await roadmapRes.json()) as RoadmapResponse)
-          : null;
-
-        if (!cancelled) {
-          setHealth(healthData);
-          setRoadmap(roadmapData);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setHealthError(err instanceof Error ? err.message : "Unable to reach Worker API");
-        }
+      if (!bootRes.ok || !stuRes.ok || !obsRes.ok || !curRes.ok) {
+        throw new Error("One or more API endpoints failed to respond.");
       }
-    }
 
-    void loadInitialStatus();
-    return () => {
-      cancelled = true;
-    };
+      const [bootData, stuData, obsData, curData] = await Promise.all([
+        bootRes.json() as Promise<BootstrapResponse>,
+        stuRes.json() as Promise<{ students: StudentSummary[] }>,
+        obsRes.json() as Promise<{ observations: ObservationItem[] }>,
+        curRes.json() as Promise<CurriculumResponse>,
+      ]);
+
+      setBootstrap(bootData);
+      setStudents(stuData.students);
+      setObservations(obsData.observations);
+      setCurriculum(curData);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to load Forbes Academy data");
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const currentSection = NAV_ITEMS.find((item) => item.key === activeNav) ?? NAV_ITEMS[0];
+  useEffect(() => {
+    void loadAll(selectedClassroomId);
+  }, [loadAll, selectedClassroomId]);
+
+  const selectedClassroomName =
+    bootstrap?.classrooms.find((c) => c.id === selectedClassroomId)?.name ?? "All Classrooms";
+
+  function openStudent(id: string) {
+    setSelectedStudentId(id);
+    setViewMode("guide");
+    setActiveNav("students");
+  }
+
+  function handleViewModeToggle(mode: "guide" | "parent") {
+    setViewMode(mode);
+    if (mode === "parent") {
+      setActiveNav("parents");
+    } else if (activeNav === "parents") {
+      setActiveNav("hub");
+    }
+  }
 
   return (
     <div className="min-h-screen bg-stone-50 text-sage-900 flex flex-col md:flex-row">
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-64 lg:w-72 md:flex-col md:fixed md:inset-y-0 bg-white border-r border-stone-200 px-4 py-6">
-        <div className="flex items-center gap-3 px-2 mb-8">
+        <div className="flex items-center gap-3 px-2 mb-6">
           <img
             src="/icon.svg"
             alt="Forbes Academy Montessori emblem"
@@ -174,6 +152,32 @@ export default function App() {
           </div>
         </div>
 
+        {/* Classroom Selector */}
+        <div className="px-2 mb-5">
+          <label
+            htmlFor="classroom-select-desktop"
+            className="block text-[10px] font-semibold uppercase tracking-wider text-sage-700/75 mb-1.5"
+          >
+            Active Classroom
+          </label>
+          <select
+            id="classroom-select-desktop"
+            value={selectedClassroomId}
+            onChange={(e) => {
+              setSelectedClassroomId(e.target.value);
+              setSelectedStudentId(null);
+            }}
+            className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs font-medium text-sage-900"
+          >
+            <option value="">All Classrooms</option>
+            {(bootstrap?.classrooms ?? []).map((cls) => (
+              <option key={cls.id} value={cls.id}>
+                {cls.name} ({cls.curriculumFramework})
+              </option>
+            ))}
+          </select>
+        </div>
+
         <nav className="flex-1 space-y-1" aria-label="Primary navigation">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -182,10 +186,14 @@ export default function App() {
               <button
                 key={item.key}
                 type="button"
-                onClick={() => setActiveNav(item.key)}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                onClick={() => {
+                  setActiveNav(item.key);
+                  setViewMode(item.key === "parents" ? "parent" : "guide");
+                  if (item.key !== "students") setSelectedStudentId(null);
+                }}
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
                   isActive
-                    ? "bg-sage-800 text-stone-50 shadow-sm"
+                    ? "bg-sage-800 text-stone-50 shadow-xs"
                     : "text-sage-900/80 hover:bg-stone-100 hover:text-sage-900"
                 }`}
               >
@@ -199,190 +207,147 @@ export default function App() {
         <div className="mt-6 rounded-xl bg-sage-100/70 p-3 text-xs text-sage-800 border border-sage-800/10">
           <div className="flex items-center gap-2 font-medium">
             <ShieldCheck className="h-4 w-4 text-sage-800 shrink-0" />
-            <span>Private Dev Skeleton</span>
+            <span>Phase 1 Classroom MVP</span>
           </div>
           <p className="mt-1 text-sage-700/90 leading-relaxed">
-            Installable PWA with 100% browser, iPad, and phone parity on Cloudflare Workers.
+            Running on local Cloudflare D1 with synthetic demo data. Zero real student PII is stored in Git.
           </p>
         </div>
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 md:pl-64 lg:pl-72 pb-24 md:pb-10">
-        {/* Mobile Header */}
-        <header className="md:hidden sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-stone-200 px-4 py-3 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
+      <div className="flex-1 md:pl-64 lg:pl-72 pb-24 md:pb-12">
+        {/* Top Bar (Guide/Parent Switch + Mobile Classroom Picker) */}
+        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-stone-200 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 md:hidden">
             <img src="/icon.svg" alt="Forbes Academy" className="h-8 w-8 rounded-lg" />
-            <div>
-              <p className="text-sm font-semibold text-sage-800 leading-none">Forbes Academy</p>
-              <p className="text-[11px] text-sage-700/80 mt-0.5">{currentSection.label}</p>
-            </div>
+            <select
+              value={selectedClassroomId}
+              onChange={(e) => {
+                setSelectedClassroomId(e.target.value);
+                setSelectedStudentId(null);
+              }}
+              aria-label="Select classroom"
+              className="rounded-lg bg-stone-50 border border-stone-200 px-2 py-1 text-xs font-medium text-sage-900"
+            >
+              <option value="">All Classrooms</option>
+              {(bootstrap?.classrooms ?? []).map((cls) => (
+                <option key={cls.id} value={cls.id}>
+                  {cls.name}
+                </option>
+              ))}
+            </select>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-sage-100 px-2.5 py-1 text-[11px] font-medium text-sage-800">
-            <span
-              className={`h-2 w-2 rounded-full ${
-                health?.status === "ok" ? "bg-emerald-600" : healthError ? "bg-red-500" : "bg-amber-500"
+
+          <div className="hidden md:flex items-center gap-2 text-xs text-sage-700">
+            <span className="h-2 w-2 rounded-full bg-emerald-600" />
+            <span>
+              D1 Connected · {bootstrap?.stats.students ?? 0} students ·{" "}
+              {bootstrap?.stats.curriculumItems ?? 0} lessons ·{" "}
+              {bootstrap?.stats.teksStandards ?? 0} TEKS
+            </span>
+          </div>
+
+          {/* Guide View / Parent View Toggle */}
+          <div className="inline-flex rounded-xl bg-stone-100 p-1 border border-stone-200">
+            <button
+              type="button"
+              onClick={() => handleViewModeToggle("guide")}
+              className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                viewMode === "guide"
+                  ? "bg-white text-sage-900 shadow-xs"
+                  : "text-sage-700/70 hover:text-sage-900"
               }`}
-            />
-            {health?.status === "ok" ? "API Online" : healthError ? "API Error" : "Checking"}
-          </span>
+            >
+              Guide View
+            </button>
+            <button
+              type="button"
+              onClick={() => handleViewModeToggle("parent")}
+              className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                viewMode === "parent"
+                  ? "bg-white text-sage-900 shadow-xs"
+                  : "text-sage-700/70 hover:text-sage-900"
+              }`}
+            >
+              Parent View
+            </button>
+          </div>
         </header>
 
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
-          {/* Import Ready Banner */}
-          <section className="rounded-2xl bg-terracotta-100 border border-terracotta-500/25 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4">
-            <div className="h-11 w-11 rounded-xl bg-terracotta-500/15 text-terracotta-500 flex items-center justify-center shrink-0">
-              <FileSpreadsheet className="h-5 w-5" />
+        <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          {error && (
+            <div className="mb-5 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
+              {error}
             </div>
-            <div className="flex-1 min-w-0">
-              <h2 className="text-sm sm:text-base font-semibold text-sage-900">
-                Ready for Cordelia &amp; MRX CSV Imports
-              </h2>
-              <p className="mt-1 text-sm text-sage-900/75 leading-relaxed">
-                Drop your student rosters, AMI albums, and NAMC albums into the local{" "}
-                <code className="px-1.5 py-0.5 rounded bg-white/80 text-xs font-mono text-sage-800">
-                  imports/
-                </code>{" "}
-                folder. It is git-ignored so real student data never leaves your computer or enters GitHub.
+          )}
+
+          {loading ? (
+            <div className="rounded-2xl bg-white border border-stone-200 p-10 text-center text-sm text-sage-700">
+              Bootstrapping Forbes Academy D1 database...
+            </div>
+          ) : activeNav === "hub" ? (
+            <ClassroomHub
+              bootstrap={bootstrap}
+              students={students}
+              observations={observations}
+              selectedClassroomName={selectedClassroomName}
+              onQuickCapture={() => setActiveNav("observations")}
+              onOpenStudent={openStudent}
+            />
+          ) : activeNav === "students" ? (
+            <StudentsView
+              students={students}
+              selectedStudentId={selectedStudentId}
+              onSelectStudent={setSelectedStudentId}
+              onDataChanged={() => void loadAll(selectedClassroomId)}
+            />
+          ) : activeNav === "observations" ? (
+            <ObservationsView
+              students={students}
+              observations={observations}
+              curriculum={curriculum.items}
+              domains={bootstrap?.domains ?? []}
+              selectedClassroomId={selectedClassroomId}
+              onCreated={() => void loadAll(selectedClassroomId)}
+              onOpenStudent={openStudent}
+            />
+          ) : activeNav === "curriculum" ? (
+            <CurriculumView
+              items={curriculum.items}
+              areas={curriculum.areas}
+              programs={bootstrap?.programs ?? []}
+              onCreated={() => void loadAll(selectedClassroomId)}
+            />
+          ) : activeNav === "parents" ? (
+            <ParentPortalView students={students} />
+          ) : activeNav === "admissions" ? (
+            <section className="rounded-2xl bg-white border border-stone-200 p-6 sm:p-8 space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-sage-700">
+                Phase 3 · Replacing Cordelia Admissions
               </p>
-            </div>
-          </section>
-
-          {/* Hero / Active Pillar */}
-          <section className="rounded-2xl bg-white border border-stone-200 p-6 sm:p-7 shadow-xs">
-            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-sage-700">
-                  Unified Platform Skeleton · Phase 0 Complete
-                </p>
-                <h1 className="mt-1.5 text-2xl sm:text-3xl font-semibold text-sage-900 tracking-tight">
-                  {currentSection.label}
-                </h1>
-                <p className="mt-2 text-sm sm:text-base text-sage-900/75 max-w-2xl">
-                  {currentSection.description}
-                </p>
-              </div>
-              <div className="hidden md:inline-flex items-center gap-2 rounded-full bg-sage-100 px-3 py-1.5 text-xs font-medium text-sage-800 shrink-0">
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    health?.status === "ok"
-                      ? "bg-emerald-600"
-                      : healthError
-                      ? "bg-red-500"
-                      : "bg-amber-500"
-                  }`}
-                />
-                {health?.status === "ok"
-                  ? "Cloudflare Worker API Online"
-                  : healthError
-                  ? "API Offline"
-                  : "Connecting..."}
-              </div>
-            </div>
-
-            {/* Live Binding Status Grid */}
-            <div className="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="rounded-xl bg-stone-50 border border-stone-200 p-4">
-                <p className="text-xs text-sage-700/80 font-medium">Runtime</p>
-                <p className="mt-1 text-sm font-semibold text-sage-900">
-                  {health ? health.runtime : healthError ? "Unreachable" : "Loading..."}
-                </p>
-              </div>
-              <div className="rounded-xl bg-stone-50 border border-stone-200 p-4">
-                <p className="text-xs text-sage-700/80 font-medium">Database Binding (D1)</p>
-                <p className="mt-1 text-sm font-semibold text-sage-900 flex items-center gap-1.5">
-                  <CheckCircle2
-                    className={`h-4 w-4 ${health?.bindings.db ? "text-emerald-600" : "text-stone-400"}`}
-                  />
-                  {health?.bindings.db ? "Bound (DB)" : "Pending"}
-                </p>
-              </div>
-              <div className="rounded-xl bg-stone-50 border border-stone-200 p-4">
-                <p className="text-xs text-sage-700/80 font-medium">Media Storage (R2)</p>
-                <p className="mt-1 text-sm font-semibold text-sage-900 flex items-center gap-1.5">
-                  <CheckCircle2
-                    className={`h-4 w-4 ${health?.bindings.media ? "text-emerald-600" : "text-stone-400"}`}
-                  />
-                  {health?.bindings.media ? "Bound (MEDIA)" : "Pending"}
-                </p>
-              </div>
-            </div>
-            {healthError && (
-              <p className="mt-3 text-xs text-red-600">API check note: {healthError}</p>
-            )}
-          </section>
-
-          {/* Programs Served */}
-          <section className="rounded-2xl bg-white border border-stone-200 p-6">
-            <div className="flex items-center gap-2 mb-4">
-              <ClipboardList className="h-4 w-4 text-sage-800" />
-              <h2 className="text-base font-semibold text-sage-900">
-                Programs Configured for Forbes Academy
-              </h2>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {(roadmap?.programs ?? [
-                "Infant / Toddler (0–3)",
-                "Primary / Children's House (3–6)",
-                "Lower Elementary (6–9)",
-                "Upper Elementary (9–12)",
-                "Extended Day / After Care / Camps",
-              ]).map((program) => (
-                <span
-                  key={program}
-                  className="inline-flex items-center rounded-full bg-sage-100 text-sage-800 px-3 py-1.5 text-xs font-medium"
-                >
-                  {program}
-                </span>
-              ))}
-            </div>
-          </section>
-
-          {/* Phased Rollout Cards */}
-          <section className="space-y-3">
-            <div className="flex items-center gap-2 px-1">
-              <Sparkles className="h-4 w-4 text-terracotta-500" />
-              <h2 className="text-base font-semibold text-sage-900">Build Roadmap</h2>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {(roadmap?.phases ?? []).map((phase) => (
-                <article
-                  key={phase.id}
-                  className="rounded-2xl bg-white border border-stone-200 p-5 flex flex-col gap-3"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-sage-700">
-                        {phase.phase}
-                      </p>
-                      <h3 className="mt-0.5 text-base font-semibold text-sage-900">
-                        {phase.title}
-                      </h3>
-                    </div>
-                    <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium shrink-0 ${
-                        phase.status === "ready"
-                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                          : "bg-stone-100 text-sage-700"
-                      }`}
-                    >
-                      {phase.status === "ready" ? "Next Up" : "Planned"}
-                    </span>
-                  </div>
-                  <ul className="space-y-1.5 text-sm text-sage-900/80">
-                    {phase.highlights.map((highlight) => (
-                      <li key={highlight} className="flex items-start gap-2">
-                        <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-sage-700/60 shrink-0" />
-                        <span>{highlight}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </article>
-              ))}
-            </div>
-          </section>
-        </div>
-      </main>
+              <h1 className="text-2xl font-semibold text-sage-900">
+                Admissions CRM &amp; Re-Enrollment
+              </h1>
+              <p className="text-sm text-sage-900/75 max-w-2xl leading-relaxed">
+                Public inquiry and application forms, relationship-centered discernment stages, tour scheduling, waitlist tracking, e-signed enrollment contracts, and one-click promotion straight into classrooms and SIS.
+              </p>
+            </section>
+          ) : (
+            <section className="rounded-2xl bg-white border border-stone-200 p-6 sm:p-8 space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-sage-700">
+                Phase 4 · Replacing Cordelia Billing
+              </p>
+              <h1 className="text-2xl font-semibold text-sage-900">
+                Tuition, Auto-Pay &amp; Extended Day Billing
+              </h1>
+              <p className="text-sm text-sage-900/75 max-w-2xl leading-relaxed">
+                Program tuition plans, sibling discounts, Stripe ACH/card auto-pay, automated Extended Day drop-in invoicing, transparent family ledger, and year-end Tax/Dependent Care FSA statements.
+              </p>
+            </section>
+          )}
+        </main>
+      </div>
 
       {/* Mobile Bottom Navigation */}
       <nav
@@ -397,12 +362,16 @@ export default function App() {
               <button
                 key={item.key}
                 type="button"
-                onClick={() => setActiveNav(item.key)}
-                className={`flex flex-col items-center justify-center py-2.5 gap-1 text-[11px] font-medium transition-colors ${
+                onClick={() => {
+                  setActiveNav(item.key);
+                  setViewMode(item.key === "parents" ? "parent" : "guide");
+                  if (item.key !== "students") setSelectedStudentId(null);
+                }}
+                className={`flex flex-col items-center justify-center py-2.5 gap-1 text-[11px] font-medium transition-colors cursor-pointer ${
                   isActive ? "text-sage-800" : "text-sage-700/60"
                 }`}
               >
-                <Icon className={`h-5 w-5 ${isActive ? "text-sage-800" : ""}`} />
+                <Icon className="h-5 w-5" />
                 <span className="truncate max-w-full px-1">{item.shortLabel}</span>
               </button>
             );

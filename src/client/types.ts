@@ -1,0 +1,162 @@
+export type LessonStatus = "PLANNED" | "PRESENTED" | "PRACTICED" | "MASTERED" | "REVIEW";
+export type ObservationVisibility = "INTERNAL" | "DRAFT_PARENTS" | "PUBLISHED";
+
+export interface Program {
+  id: string;
+  name: string;
+  ageRange: string;
+  sortOrder: number;
+}
+
+export interface Classroom {
+  id: string;
+  programId: string;
+  name: string;
+  curriculumFramework: string;
+  capacity: number | null;
+  ratioTarget: number | null;
+  active: boolean;
+}
+
+export interface BootstrapResponse {
+  programs: Program[];
+  classrooms: Classroom[];
+  domains: string[];
+  stats: {
+    students: number;
+    allergyAlerts: number;
+    observations: number;
+    curriculumItems: number;
+    teksStandards: number;
+  };
+}
+
+export interface TeksBadge {
+  id: string;
+  code: string;
+  subject: string;
+  gradeBand: string;
+  description: string;
+  alignmentNotes?: string | null;
+}
+
+export interface ProgressCounts {
+  planned: number;
+  presented: number;
+  practiced: number;
+  mastered: number;
+  review: number;
+}
+
+export interface StudentSummary {
+  id: string;
+  householdId: string;
+  householdName: string;
+  primaryEmail: string | null;
+  primaryPhone: string | null;
+  classroomId: string | null;
+  classroomName: string;
+  curriculumFramework: string;
+  programId: string | null;
+  programName: string;
+  firstName: string;
+  lastName: string;
+  preferredName: string;
+  dateOfBirth: string | null;
+  enrollmentStatus: string;
+  allergyMedicalAlerts: string | null;
+  customFields: Record<string, string>;
+  externalCordeliaId: string | null;
+  externalMrxId: string | null;
+  progressCounts: ProgressCounts;
+}
+
+export interface StudentProgressItem {
+  curriculumItemId: string;
+  status: LessonStatus;
+  lastPresentedAt: string | null;
+  masteredAt: string | null;
+  guideNotes: string | null;
+  updatedAt: string;
+  lesson: {
+    id: string;
+    title: string;
+    area: string;
+    album: string | null;
+    layer: string;
+    description: string | null;
+    parentFriendlySummary: string | null;
+    teks: TeksBadge[];
+  };
+}
+
+export interface AvailableLesson {
+  id: string;
+  title: string;
+  area: string;
+  album: string | null;
+  layer: string;
+  programId: string | null;
+  parentFriendlySummary: string | null;
+  teks: TeksBadge[];
+}
+
+export interface TeksCoverageItem {
+  id: string;
+  code: string;
+  subject: string;
+  gradeBand: string;
+  strand: string | null;
+  description: string;
+  status: "MASTERED" | "IN_PROGRESS" | "PLANNED";
+  lessons: Array<{ title: string; status: string }>;
+}
+
+export interface ObservationItem {
+  id: string;
+  classroomId: string | null;
+  classroomName?: string;
+  body: string;
+  domains: string[];
+  visibility: ObservationVisibility;
+  observedAt: string;
+  authorId: string;
+  students?: Array<{ id: string; firstName: string; lastName: string; preferredName: string }>;
+  lesson: { id: string; title: string; area: string } | null;
+}
+
+export interface StudentDetailResponse {
+  student: Omit<StudentSummary, "progressCounts">;
+  siblings: Array<{ id: string; firstName: string; lastName: string }>;
+  progress: StudentProgressItem[];
+  availableLessons: AvailableLesson[];
+  teksCoverage: TeksCoverageItem[];
+  observations: ObservationItem[];
+}
+
+export interface CurriculumItem {
+  id: string;
+  programId: string | null;
+  programName?: string;
+  layer: string;
+  area: string;
+  album: string | null;
+  title: string;
+  description: string | null;
+  parentFriendlySummary: string | null;
+  ownerStudentId: string | null;
+  teks: TeksBadge[];
+}
+
+export interface CurriculumResponse {
+  items: CurriculumItem[];
+  areas: string[];
+  teksStandards: Array<{
+    id: string;
+    code: string;
+    gradeBand: string;
+    subject: string;
+    strand: string | null;
+    description: string;
+  }>;
+}

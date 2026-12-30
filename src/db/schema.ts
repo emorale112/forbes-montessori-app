@@ -11,6 +11,38 @@ import {
  * Ready to refine once sample Cordelia & MRX CSV exports are placed in `imports/`.
  */
 
+export const OBSERVATION_DOMAINS = [
+  "Social-Emotional",
+  "Work Habits",
+  "Independence",
+  "Peer Interactions",
+  "Behavior",
+  "Concentration",
+  "Grace & Courtesy",
+  "Motor Skills",
+  "Overall Development",
+] as const;
+
+export type ObservationDomain = (typeof OBSERVATION_DOMAINS)[number];
+
+export const LESSON_STATUSES = [
+  "PLANNED",
+  "PRESENTED",
+  "PRACTICED",
+  "MASTERED",
+  "REVIEW",
+] as const;
+
+export type LessonStatus = (typeof LESSON_STATUSES)[number];
+
+export const OBSERVATION_VISIBILITIES = [
+  "INTERNAL",
+  "DRAFT_PARENTS",
+  "PUBLISHED",
+] as const;
+
+export type ObservationVisibility = (typeof OBSERVATION_VISIBILITIES)[number];
+
 // ---------------------------------------------------------------------------
 // School Structure: Programs & Classrooms
 // ---------------------------------------------------------------------------
