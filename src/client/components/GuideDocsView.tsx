@@ -438,8 +438,23 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Role-Based Admin Sidebar, Private Observation Default & Student Archiving",
+    title: "Resend Transactional Email Domain & Reply-To Sync",
     commit: "latest",
+    items: [
+      {
+        type: "Changed",
+        text: "Synced invite email sender to Forbes Academy Montessori <portal@mail.forbes.academy> (verified Resend subdomain, Google Workspace untouched).",
+      },
+      {
+        type: "Added",
+        text: "Added reply-to routing (erik@forbes.academy) on invite emails so replies go directly to Google Workspace.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Role-Based Admin Sidebar, Private Observation Default & Student Archiving",
+    commit: "9d92d78",
     items: [
       {
         type: "Changed",

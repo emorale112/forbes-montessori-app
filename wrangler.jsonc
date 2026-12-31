@@ -36,5 +36,8 @@
   ],
   "ai": {
     "binding": "AI"
+  },
+  "vars": {
+    "EMAIL_FROM": "Forbes Academy Montessori <portal@mail.forbes.academy>"
   }
 }

@@ -37,7 +37,7 @@ export async function sendInviteEmail(
     };
   }
 
-  const from = env.EMAIL_FROM || "Forbes Academy Montessori <portal@forbes.academy>";
+  const from = env.EMAIL_FROM || "Forbes Academy Montessori <portal@mail.forbes.academy>";
   const safeName = escapeHtml(params.fullName);
   const safeRole = escapeHtml(roleLabel(params.role));
   const safeUrl = escapeHtml(params.inviteUrl);
@@ -110,6 +110,7 @@ export async function sendInviteEmail(
       body: JSON.stringify({
         from,
         to: [params.to],
+        reply_to: "erik@forbes.academy",
         subject: "You're invited to the Forbes Academy Montessori Portal",
         html,
         text,

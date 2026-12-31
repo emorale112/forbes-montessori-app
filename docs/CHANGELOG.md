@@ -4,7 +4,14 @@
 
 ---
 
-## 2026-12-31 — Role-Based Admin Sidebar, Safe Internal Observation Default & Longitudinal Student Archiving *(latest)*
+## 2026-12-31 — Resend Transactional Email Domain & Reply-To Sync *(latest)*
+- **Changed:** Updated `EMAIL_FROM` in `wrangler.jsonc` and the fallback sender in `src/worker/email.ts` to **`Forbes Academy Montessori <portal@mail.forbes.academy>`** to match the verified Resend subdomain (keeping Google Workspace on `forbes.academy` untouched).
+- **Added:** Set `reply_to: "erik@forbes.academy"` on invite emails so replies from staff or families route straight to Google Workspace.
+- **Security:** `RESEND_API_KEY` remains strictly stored as an encrypted Cloudflare Worker Secret (never in git or `wrangler.jsonc`).
+
+---
+
+## 2026-12-31 — Role-Based Admin Sidebar, Safe Internal Observation Default & Longitudinal Student Archiving (`9d92d78`)
 - **Changed (Role-Based Sidebar):** Grouped **Admissions (Phase 3)**, **Billing (Phase 4)**, **Lead Activity**, and **Settings & Classrooms** under an **`ADMIN`-only "School Administration"** section in the sidebar so `GUIDE` accounts stay focused exclusively on classroom tools.
 - **Changed (Privacy Default):** `New Observation` now defaults to **`Internal Guide Note Only`** (never published to parents automatically), paired with 1-tap **`Publish to Parents`** / **`Make Internal`** buttons on every observation in **Observations** and the **Student Breakdown Timeline**.
 - **Added (Longitudinal Student Archiving 0–12 Years):**
