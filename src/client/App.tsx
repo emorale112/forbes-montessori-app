@@ -111,6 +111,7 @@ export default function App() {
   const [activeNav, setActiveNav] = useState<NavKey>("hub");
   const [selectedClassroomId, setSelectedClassroomId] = useState<string>("");
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
+  const [preselectedObsStudentId, setPreselectedObsStudentId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"guide" | "parent">("guide");
   const [medRefreshTrigger, setMedRefreshTrigger] = useState(0);
 
@@ -150,8 +151,8 @@ export default function App() {
     };
   }, []);
 
-  const loadAll = useCallback(async (classroomId: string) => {
-    setLoading(true);
+  const loadAll = useCallback(async (classroomId: string, options?: { silent?: boolean }) => {
+    if (!options?.silent) setLoading(true);
     setError(null);
     const qs = classroomId ? `?classroomId=${encodeURIComponent(classroomId)}` : "";
     try {
@@ -190,7 +191,7 @@ export default function App() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load Forbes Academy data");
     } finally {
-      setLoading(false);
+      if (!options?.silent) setLoading(false);
     }
   }, []);
 
@@ -294,7 +295,7 @@ export default function App() {
           }
         }}
         onSignOut={() => void handleLogout()}
-        onUploaded={() => void loadAll(selectedClassroomId)}
+        onUploaded={() => void loadAll(selectedClassroomId, { silent: true })}
       />
     );
   }
@@ -311,6 +312,13 @@ export default function App() {
     setSelectedStudentId(id);
     setViewMode("guide");
     setActiveNav("students");
+  }
+
+  function openNewObservationForStudent(studentId: string) {
+    setPreselectedObsStudentId(studentId);
+    setViewMode("guide");
+    setActiveNav("observations");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function handleViewModeToggle(mode: "guide" | "parent") {
@@ -556,7 +564,7 @@ export default function App() {
               medRefreshTrigger={medRefreshTrigger}
               onQuickCapture={() => setActiveNav("observations")}
               onOpenStudent={openStudent}
-              onDataChanged={() => void loadAll(selectedClassroomId)}
+              onDataChanged={() => void loadAll(selectedClassroomId, { silent: true })}
               onMedicationChanged={() => setMedRefreshTrigger((n) => n + 1)}
             />
           ) : activeNav === "students" ? (
@@ -566,8 +574,9 @@ export default function App() {
               isAdmin={authUser.role === "ADMIN"}
               selectedStudentId={selectedStudentId}
               onSelectStudent={setSelectedStudentId}
-              onDataChanged={() => void loadAll(selectedClassroomId)}
+              onDataChanged={() => void loadAll(selectedClassroomId, { silent: true })}
               onMedicationChanged={() => setMedRefreshTrigger((n) => n + 1)}
+              onAddObservation={openNewObservationForStudent}
             />
           ) : activeNav === "observations" ? (
             <ObservationsView
@@ -576,8 +585,10 @@ export default function App() {
               curriculum={curriculum.items}
               domains={bootstrap?.domains ?? []}
               selectedClassroomId={selectedClassroomId}
-              onCreated={() => void loadAll(selectedClassroomId)}
+              onCreated={() => void loadAll(selectedClassroomId, { silent: true })}
               onOpenStudent={openStudent}
+              preselectedStudentId={preselectedObsStudentId}
+              onClearPreselectedStudent={() => setPreselectedObsStudentId(null)}
             />
           ) : activeNav === "curriculum" ? (
             <CurriculumView
@@ -586,7 +597,7 @@ export default function App() {
               programs={bootstrap?.programs ?? []}
               selectedClassroomId={selectedClassroomId}
               onOpenStudent={openStudent}
-              onCreated={() => void loadAll(selectedClassroomId)}
+              onCreated={() => void loadAll(selectedClassroomId, { silent: true })}
             />
           ) : activeNav === "comms" ? (
             <CommsView classrooms={bootstrap?.classrooms ?? []} />
@@ -606,7 +617,7 @@ export default function App() {
               currentUser={authUser}
               classrooms={bootstrap?.classrooms ?? []}
               programs={bootstrap?.programs ?? []}
-              onUpdated={() => void loadAll(selectedClassroomId)}
+              onUpdated={() => void loadAll(selectedClassroomId, { silent: true })}
             />
           ) : activeNav === "admissions" ? (
             <section className="rounded-2xl bg-white border border-stone-200 p-6 sm:p-8 space-y-3">

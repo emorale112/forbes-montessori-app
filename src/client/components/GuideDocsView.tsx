@@ -7,6 +7,7 @@ import {
   Check,
   Copy,
   HelpCircle,
+  History,
   LayoutDashboard,
   Lock,
   Mail,
@@ -272,19 +273,19 @@ const GUIDE_SECTIONS: GuideSection[] = [
           "Tap Add Student to create a new household or link a sibling to an existing family. Include allergy/medical alerts, Extended Day schedule, and authorized pickups.",
       },
       {
-        heading: "Student-First Quick-Assign",
+        heading: "Student-First Quick-Assign & Undo",
         detail:
-          "Open any child's Breakdown Page to search and assign AMI, NAMC, or Forbes Shared Library lessons directly—no need to bounce through curriculum tabs first.",
+          "Open any child's Breakdown Page to search and assign AMI, NAMC, or Forbes Shared Library lessons directly—no bouncing through tabs. Made a mistake? Tap Remove (trash icon) next to any assigned lesson to unassign it cleanly.",
       },
       {
-        heading: "Track Mastery & Auto-TEKS Crosswalk",
+        heading: "Smooth Progress & Auto-TEKS Crosswalk",
         detail:
-          "Tap Planned, Presented, Practiced, or Mastered on any assigned lesson. Forbes Academy automatically translates progress into TEA Texas Pre-K Guidelines and K–6 TEKS standards.",
+          "Tap Planned, Presented, Practiced, or Mastered on any assigned lesson—it saves right in place without jumping back to the top. Progress automatically updates TEA Texas Pre-K Guidelines and K–6 TEKS standards.",
       },
       {
-        heading: "Printable Conference & TEKS Report",
+        heading: "Quick Observation Shortcut & Reports",
         detail:
-          "Tap Conference Report on a child's profile to generate a private, editable narrative draft from recorded observations and mastery, then click Print / PDF.",
+          "Tap + New Observation right on the child's profile header or Observations Timeline to pre-tag that child and jump straight to the note composer. Tap Conference Report to generate a printable PDF draft.",
       },
     ],
   },
@@ -314,6 +315,11 @@ const GUIDE_SECTIONS: GuideSection[] = [
       "multi-child",
     ],
     steps: [
+      {
+        heading: "3 Ways to Start an Observation",
+        detail:
+          "Open the Observations & Capture tab, tap the gold New Observation button on the Classroom Hub, or tap + New Observation inside any student's profile (which pre-tags that child automatically).",
+      },
       {
         heading: "Standalone or Lesson-Linked",
         detail:
@@ -424,7 +430,172 @@ const GUIDE_SECTIONS: GuideSection[] = [
   },
 ];
 
+interface ChangelogEntry {
+  date: string;
+  title: string;
+  commit?: string;
+  items: Array<{ type: "Added" | "Changed" | "Fixed" | "Security"; text: string }>;
+}
+
+const CHANGELOG_ENTRIES: ChangelogEntry[] = [
+  {
+    date: "2026-12-31",
+    title: "Observation Shortcuts, Lesson Removal, Scroll Fix & Living Changelog",
+    commit: "latest",
+    items: [
+      {
+        type: "Added",
+        text: "+ New Observation buttons inside each student's profile header and Observations Timeline (pre-tags the child automatically).",
+      },
+      {
+        type: "Added",
+        text: "Remove button (trash icon) on every assigned lesson to cleanly undo mistaken Quick-Assign entries (staff-only DELETE endpoint).",
+      },
+      {
+        type: "Added",
+        text: "Living docs/CHANGELOG.md and this in-app What's New (Changelog) tab updated on every push.",
+      },
+      {
+        type: "Changed",
+        text: "Renamed Classroom Hub's gold Quick Capture button to New Observation for clarity.",
+      },
+      {
+        type: "Fixed",
+        text: "Updating or removing lesson progress no longer triggers a loading flash that jumps the page back to the top.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Lead Guide & Help Center",
+    commit: "1536d93",
+    items: [
+      {
+        type: "Added",
+        text: "In-app searchable, printable Lead Guide & Help center (staff-only) plus docs/LEAD_GUIDE.md handbook.",
+      },
+      {
+        type: "Added",
+        text: "One-tap Copy Phone Link and Launch Quick Camera Mode shortcuts inside Help.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Medication Schedules & Real-Time Alarms",
+    commit: "5778b64",
+    items: [
+      {
+        type: "Added",
+        text: "Staff-only medication schedules and daily administration audit log (GIVEN, SKIPPED, REFUSED, ABSENT).",
+      },
+      {
+        type: "Added",
+        text: "Escalating classroom banner (Upcoming ≤15m, Due Now, Overdue >10m) with optional Web Audio chime and 5m snooze.",
+      },
+      {
+        type: "Security",
+        text: "Strictly blocked PARENT accounts (403) and hidden from Quick Camera Mode.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "iPad-First Polish & PII-Safe Phone Camera Companion",
+    commit: "0149360",
+    items: [
+      {
+        type: "Added",
+        text: "Quick Camera Mode (/?mode=capture) streaming phone captures straight to private Cloudflare R2 without touching personal Camera Rolls.",
+      },
+      {
+        type: "Added",
+        text: "First Name + Last Initial only display, 1-tap Lock button, and Apple Pencil Palm Rejection toggle.",
+      },
+      {
+        type: "Changed",
+        text: "Shifted sidebar breakpoint to lg: for full-width portrait iPads and prevented Safari input auto-zoom.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Scope & Sequence Importer & Stylus Handwriting Pad",
+    commit: "bcd931b",
+    items: [
+      {
+        type: "Added",
+        text: "Bulk CSV/paste Scope & Sequence importer with automatic duplicate detection.",
+      },
+      {
+        type: "Added",
+        text: "Stylus Handwriting-to-Text Pad using Cloudflare Workers AI vision OCR.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Complete Phases 1 & 2",
+    commit: "6e9190c",
+    items: [
+      {
+        type: "Added",
+        text: "Today's Guide Dashboard: Daily Non-Negotiables, To-Dos, Quick Attendance, Toddler Care Logs, Ready to Present, and Follow-the-Child Nudges.",
+      },
+      {
+        type: "Added",
+        text: "Community & Comms: 1:1 Parent Messaging with Quiet Hours, Newsletter Studio, Parent Signups, and Printable Conference Reports.",
+      },
+      {
+        type: "Added",
+        text: "Expanded catalog: 61 clean Montessori lessons and 22 public TEA Texas Pre-K & K–6 TEKS standards.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Manual Student/Family CRUD & Private R2 Uploads",
+    commit: "b9f3e2f",
+    items: [
+      {
+        type: "Added",
+        text: "Manual Create/Edit/Delete for Students & Households, Admin Clear Demo Data button, and private R2 photo/video uploads.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Clickable Curriculum Drawer & Album Grouping",
+    commit: "f9fa727",
+    items: [
+      {
+        type: "Added",
+        text: "Lesson Detail Drawer (Roster Batch Assign, Edit Lesson, Texas TEKS Links) and Grid / By Album toggle.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-30",
+    title: "Brand Theme, Auth Lock, Invites & Phase 1 MVP",
+    commit: "326f5a5..bd22936",
+    items: [
+      {
+        type: "Added",
+        text: "PBKDF2 authentication, strict ADMIN/GUIDE/PARENT RBAC, single-use Set Password invite links, Forbes Academy purple/gold theme, and core Classroom MVP.",
+      },
+    ],
+  },
+];
+
+const CHANGE_BADGE_STYLE: Record<ChangelogEntry["items"][number]["type"], string> = {
+  Added: "bg-emerald-100 text-emerald-800",
+  Changed: "bg-sky-100 text-sky-800",
+  Fixed: "bg-amber-100 text-amber-900",
+  Security: "bg-[#5D1694]/10 text-[#481278]",
+};
+
 export function GuideDocsView({ onLaunchCamera, onNavigate }: GuideDocsViewProps) {
+  const [activeTab, setActiveTab] = useState<"guide" | "changelog">("guide");
   const [query, setQuery] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -496,20 +667,97 @@ export function GuideDocsView({ onLaunchCamera, onNavigate }: GuideDocsViewProps
           </button>
         </div>
 
-        {/* Search */}
-        <div className="no-print relative max-w-xl">
-          <Search className="h-4 w-4 text-[#481278]/70 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search guides (e.g., phone camera, alarms, Apple Pencil, TEKS)..."
-            className="w-full rounded-xl bg-white text-[#26133B] placeholder:text-stone-400 pl-10 pr-4 py-2.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#EDD015]"
-          />
+        {/* Tab Switcher */}
+        <div className="no-print flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-xl bg-white/15 p-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab("guide")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                activeTab === "guide"
+                  ? "bg-white text-[#481278] shadow-xs"
+                  : "text-white/90 hover:bg-white/10"
+              }`}
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
+              Lead Guide
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("changelog")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                activeTab === "changelog"
+                  ? "bg-white text-[#481278] shadow-xs"
+                  : "text-white/90 hover:bg-white/10"
+              }`}
+            >
+              <History className="h-3.5 w-3.5" />
+              What&apos;s New (Changelog)
+            </button>
+          </div>
         </div>
+
+        {/* Search */}
+        {activeTab === "guide" && (
+          <div className="no-print relative max-w-xl">
+            <Search className="h-4 w-4 text-[#481278]/70 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search guides (e.g., phone camera, alarms, Apple Pencil, TEKS)..."
+              className="w-full rounded-xl bg-white text-[#26133B] placeholder:text-stone-400 pl-10 pr-4 py-2.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#EDD015]"
+            />
+          </div>
+        )}
       </section>
 
-      {/* Quick-Jump Pills */}
+      {activeTab === "changelog" ? (
+        <div className="space-y-4">
+          <div className="rounded-xl bg-[#FDF7CC] border border-[#E0C304]/50 px-4 py-3 text-xs text-[#481278]">
+            <strong>Always Current:</strong> Every push to <span className="font-mono">main</span> updates this tab along with <span className="font-mono">docs/CHANGELOG.md</span> and <span className="font-mono">docs/LEAD_GUIDE.md</span>.
+          </div>
+          {CHANGELOG_ENTRIES.map((entry, idx) => (
+            <section
+              key={`${entry.date}-${entry.title}`}
+              className={`rounded-2xl border p-5 space-y-3 ${
+                idx === 0
+                  ? "bg-[#F8F4FC] border-[#5D1694]/30 border-l-4 border-l-[#EDD015]"
+                  : "bg-white border-stone-200"
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-sage-700">
+                    {entry.date}
+                    {idx === 0 ? " · Latest Update" : ""}
+                  </p>
+                  <h2 className="text-base font-semibold text-sage-900 mt-0.5">{entry.title}</h2>
+                </div>
+                {entry.commit && (
+                  <span className="rounded-md bg-white border border-stone-200 px-2 py-0.5 text-[11px] font-mono text-sage-700">
+                    {entry.commit}
+                  </span>
+                )}
+              </div>
+              <ul className="space-y-2">
+                {entry.items.map((item) => (
+                  <li key={item.text} className="flex items-start gap-2.5 text-xs text-sage-900/90 leading-relaxed">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold shrink-0 mt-0.5 ${CHANGE_BADGE_STYLE[item.type]}`}
+                    >
+                      {item.type}
+                    </span>
+                    <span>{item.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      ) : (
+        <>
+          {/* Quick-Jump Pills */}
       {!query.trim() && (
         <div className="no-print flex flex-wrap gap-2">
           {GUIDE_SECTIONS.map((sec) => {
@@ -656,11 +904,12 @@ export function GuideDocsView({ onLaunchCamera, onNavigate }: GuideDocsViewProps
           })}
         </div>
       )}
+        </>
+      )}
 
       {/* Footer note */}
       <footer className="text-center text-xs text-sage-700/75 pb-2">
-        Need something added to this handbook? Ask your administrator — this working guide lives inside the portal at{" "}
-        <span className="font-mono">docs/LEAD_GUIDE.md</span> and updates automatically as new phases roll out.
+        Living handbook synced on every push at <span className="font-mono">docs/LEAD_GUIDE.md</span> &amp; <span className="font-mono">docs/CHANGELOG.md</span>.
       </footer>
     </div>
   );

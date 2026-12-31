@@ -270,7 +270,7 @@ export function ClassroomHub({
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#EDD015] px-4 py-2.5 text-sm font-semibold text-[#26133B] hover:bg-[#EBD859] shrink-0 cursor-pointer"
           >
             <Camera className="h-4 w-4" />
-            Quick Capture
+            New Observation
           </button>
         </div>
 

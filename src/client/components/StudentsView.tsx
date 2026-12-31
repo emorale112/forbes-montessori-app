@@ -34,6 +34,7 @@ interface StudentsViewProps {
   onSelectStudent: (id: string | null) => void;
   onDataChanged: () => void;
   onMedicationChanged: () => void;
+  onAddObservation: (studentId: string) => void;
 }
 
 const STATUS_OPTIONS: Array<{ value: LessonStatus; label: string; style: string }> = [
@@ -64,6 +65,7 @@ export function StudentsView({
   onSelectStudent,
   onDataChanged,
   onMedicationChanged,
+  onAddObservation,
 }: StudentsViewProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [detail, setDetail] = useState<StudentDetailResponse | null>(null);
@@ -215,8 +217,8 @@ export function StudentsView({
     }
   }
 
-  async function fetchDetail(id: string) {
-    setLoadingDetail(true);
+  async function fetchDetail(id: string, options?: { silent?: boolean }) {
+    if (!options?.silent) setLoadingDetail(true);
     setDetailError(null);
     try {
       const [res] = await Promise.all([
@@ -229,7 +231,7 @@ export function StudentsView({
     } catch (err) {
       setDetailError(err instanceof Error ? err.message : "Failed to load student profile");
     } finally {
-      setLoadingDetail(false);
+      if (!options?.silent) setLoadingDetail(false);
     }
   }
 
@@ -394,11 +396,33 @@ export function StudentsView({
         body: JSON.stringify({ curriculumItemId, status }),
       });
       if (!res.ok) throw new Error("Could not update lesson status");
-      await fetchDetail(selectedStudentId);
+      await fetchDetail(selectedStudentId, { silent: true });
       onDataChanged();
       setStatusMessage(title ? `Updated "${title}" → ${status}` : "Progress updated");
     } catch (err) {
       setDetailError(err instanceof Error ? err.message : "Update failed");
+    } finally {
+      setSavingLessonId(null);
+    }
+  }
+
+  async function removeProgress(curriculumItemId: string, title: string) {
+    if (!selectedStudentId) return;
+    setSavingLessonId(curriculumItemId);
+    setStatusMessage(null);
+    try {
+      const res = await fetch(
+        `/api/students/${encodeURIComponent(selectedStudentId)}/progress/${encodeURIComponent(
+          curriculumItemId
+        )}`,
+        { method: "DELETE" }
+      );
+      if (!res.ok) throw new Error("Could not remove assigned lesson");
+      await fetchDetail(selectedStudentId, { silent: true });
+      onDataChanged();
+      setStatusMessage(`Removed "${title}" from assigned lessons.`);
+    } catch (err) {
+      setDetailError(err instanceof Error ? err.message : "Remove failed");
     } finally {
       setSavingLessonId(null);
     }
@@ -605,6 +629,14 @@ export function StudentsView({
                       )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 no-print">
+                      <button
+                        type="button"
+                        onClick={() => onAddObservation(detail.student.id)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#EDD015] px-3 py-1.5 text-xs font-semibold text-[#26133B] hover:bg-[#EBD859] cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        New Observation
+                      </button>
                       <button
                         type="button"
                         onClick={() => void openConferenceReport()}
@@ -922,7 +954,7 @@ export function StudentsView({
                           {item.lesson.area} · {item.lesson.album}
                         </p>
                       </div>
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         {STATUS_OPTIONS.map((opt) => (
                           <button
                             key={opt.value}
@@ -940,6 +972,19 @@ export function StudentsView({
                             {opt.label}
                           </button>
                         ))}
+                        <button
+                          type="button"
+                          disabled={savingLessonId === item.curriculumItemId}
+                          onClick={() =>
+                            void removeProgress(item.curriculumItemId, item.lesson.title)
+                          }
+                          title="Remove lesson from student"
+                          aria-label={`Remove ${item.lesson.title}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50/70 px-2 py-1 text-[11px] font-medium text-red-700 hover:bg-red-100 disabled:opacity-50 cursor-pointer"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          Remove
+                        </button>
                       </div>
                     </div>
                     {item.lesson.teks.length > 0 && (
@@ -1016,11 +1061,31 @@ export function StudentsView({
 
             {/* Student Multi-Space Observation Timeline */}
             <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3">
-              <h2 className="text-sm font-semibold text-sage-900">
-                Observations Timeline ({detail.observations.length})
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-sage-900">
+                  Observations Timeline ({detail.observations.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => onAddObservation(detail.student.id)}
+                  className="no-print inline-flex items-center gap-1 rounded-xl bg-[#5D1694] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#481278] cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  New Observation
+                </button>
+              </div>
               {detail.observations.length === 0 ? (
-                <p className="text-sm text-sage-700/70">No observations logged for this child yet.</p>
+                <div className="rounded-xl bg-stone-50 border border-stone-200 p-4 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-sm text-sage-700/80">No observations logged for this child yet.</p>
+                  <button
+                    type="button"
+                    onClick={() => onAddObservation(detail.student.id)}
+                    className="inline-flex items-center gap-1 rounded-xl bg-[#EDD015] px-3 py-1.5 text-xs font-semibold text-[#26133B] hover:bg-[#EBD859] cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Log First Observation
+                  </button>
+                </div>
               ) : (
                 <div className="space-y-3">
                   {detail.observations.map((obs) => (

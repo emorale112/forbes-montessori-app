@@ -1,0 +1,82 @@
+# Forbes Academy Montessori — Changelog
+
+> **Living Documentation Rule:** Every push to `main` keeps this changelog (`docs/CHANGELOG.md`), the Lead Guide handbook (`docs/LEAD_GUIDE.md`), and the in-app **Lead Guide & Help** center (`src/client/components/GuideDocsView.tsx`) updated together so staff and leadership always see the latest changes inside the portal.
+
+---
+
+## 2026-12-31 — Observation Shortcuts, Lesson Removal, Scroll Fix & Living Changelog *(latest)*
+- **Added:** **`+ New Observation` buttons** right inside each student's profile header and **Observations Timeline** section (pre-tags that child automatically and jumps straight to the observation note composer).
+- **Added:** **Remove lesson button** (`DELETE /api/students/:id/progress/:curriculumItemId`, staff-only) next to the `Planned / Presented / Practiced / Mastered` buttons on every assigned lesson so mistaken Quick-Assign entries can be undone cleanly.
+- **Added:** Living **`docs/CHANGELOG.md`** and an in-app **What's New (Changelog)** tab inside **Lead Guide & Help**.
+- **Changed:** Renamed the gold **Quick Capture** header button on the **Classroom Hub** to **New Observation** for clarity.
+- **Fixed:** Updating or removing lesson progress on a student profile no longer triggers a full-page loading flash that jumped the screen back to the top.
+
+---
+
+## 2026-12-31 — Lead Guide & Help Center (`1536d93`)
+- **Added:** In-app, searchable, printable **Lead Guide & Help** center accessible to `ADMIN` and `GUIDE` staff from the sidebar and portrait iPad/phone top bar.
+- **Added:** Version-controlled handbook at `docs/LEAD_GUIDE.md` including full **Quick Camera Companion (Phone Mode)** setup and PII-safety guidance.
+- **Added:** One-tap **Copy Phone Link** (`https://portal.forbes.academy/?mode=capture`) and **Launch Quick Camera Mode** shortcuts inside Help.
+
+---
+
+## 2026-12-31 — Medication Schedules & Real-Time Alarms (`5778b64`)
+- **Added:** Staff-only `student_medications` and `medication_logs` D1 tables with daily audit trail (`GIVEN`, `SKIPPED`, `REFUSED`, `ABSENT`, staff name, and timestamp).
+- **Added:** Real-time escalating alarm banner (`Upcoming ≤15m`, `Due Now`, `Overdue >10m`) with Web Audio 2-tone chime, `Snooze 5m`, and daily iPad **Enable Alarm Sound** toggle.
+- **Added:** **Today's Scheduled Medications** card on the Classroom Hub and **Scheduled Medications & Alarms** section on each Student Breakdown Page.
+- **Security:** Strictly blocked `PARENT` accounts (`403`) and excluded from Quick Camera Mode.
+
+---
+
+## 2026-12-31 — iPad-First Polish & PII-Safe Phone Camera Companion (`0149360`)
+- **Added:** **Quick Camera Mode** (`/?mode=capture`, PWA shortcut) streaming phone photos/videos directly to private Cloudflare R2 storage without saving to a personal Camera Roll.
+- **Added:** **First Name + Last Initial only** display and 1-tap **Lock** button in Quick Camera Mode; defaults uploads to `Draft for Lead Review on iPad`.
+- **Changed:** Shifted desktop sidebar breakpoint (`md:` → `lg:`) for full-width portrait iPads and added `16px` coarse-pointer inputs to prevent Safari auto-zoom.
+- **Added:** **Apple Pencil Only (Palm Rejection)** toggle inside the Stylus Handwriting Pad.
+
+---
+
+## 2026-12-31 — Scope & Sequence Importer & Stylus Handwriting Pad (`bcd931b`)
+- **Added:** Bulk CSV/paste **Scope & Sequence Importer** (`POST /api/curriculum/import`) with automatic deduplication.
+- **Added:** **Stylus Handwriting-to-Text Pad** (`HandwritingPad.tsx`, `POST /api/ocr/handwriting`) using Cloudflare Workers AI vision OCR with option to attach handwritten note as an image.
+
+---
+
+## 2026-12-31 — Complete Phases 1 & 2 (`6e9190c`)
+- **Added:** **Today's Guide Dashboard** (Daily Non-Negotiables auto-resetting by date, Guide To-Do List, Ready to Present lessons, Quick Attendance, Infant/Toddler Daily Care Logs, Smart Follow-the-Child Nudges).
+- **Added:** **Community & Comms** (`CommsView.tsx`): 1:1 Parent Messaging with Quiet Hours, Newsletter Studio (classroom or school-wide), and Parent Signups with time slots and capacities.
+- **Added:** Printable **Conference & TEKS Report Builder** with editable on-server narrative draft synthesis.
+- **Added:** Expanded clean Montessori Scope & Sequence (61 lessons) and 22 public TEA Texas Pre-K & K–6 TEKS standards.
+
+---
+
+## 2026-12-31 — Manual Student/Family CRUD, Clear Demo Data & Private R2 Media (`b9f3e2f`)
+- **Added:** Full manual Create/Edit/Delete for Students & Households (with sibling linking and custom fields).
+- **Added:** Safe Admin-only **Clear Demo Data** tool for transitioning from sample data to real students.
+- **Added:** Real private **Cloudflare R2** photo & video uploads (`POST /api/media/upload`, authenticated `GET /api/media/:id/file` with cross-family `403`).
+
+---
+
+## 2026-12-31 — Clickable Curriculum Drawer & Album Grouping (`f9fa727`)
+- **Added:** Clickable **Lesson Detail Drawer** with 3 tabs: *Roster & Group Batch Assign*, *Edit Lesson*, and *Texas TEKS Links*.
+- **Added:** **Grid / By Album** view toggle inside **Curriculum & TEKS**.
+
+---
+
+## 2026-12-30 — Branded Invites & Set-Password Flow (`bd22936`)
+- **Added:** Single-use 48-hour **Set Password** invite links with copy-invite-link fallback in Settings (Resend email key deferred for Phase 2 later).
+
+---
+
+## 2026-12-30 — Official Forbes Academy Brand Theme (`db775b3`)
+- **Changed:** Applied official Forbes Academy Brand Guide palette (`#5D1694` purple, `#EDD015` gold, `#481278` deep plum, `#F8F4FC` lavender-mist), tagline, and custom SVG monogram icon.
+
+---
+
+## 2026-12-30 — Security, Auth & RBAC Lock (`1ee7b22`)
+- **Added:** PBKDF2-SHA256 authentication, SHA-256 hashed D1 sessions, `HttpOnly; Secure; SameSite=Lax` cookies, global `/api/*` auth middleware, strict `ADMIN` / `GUIDE` / `PARENT` RBAC, admin user manager, `robots.txt` (`Disallow: /`), and `noindex, nofollow`.
+
+---
+
+## 2026-12-30 — Production Domain, Settings & Phase 1 MVP (`326f5a5` → `ee4dd61`)
+- **Added:** Cloudflare Workers + Vite + React 19 + Hono + Drizzle (D1/R2) PWA foundation, GitHub Actions auto-deploy to `https://portal.forbes.academy`, School Settings & Classrooms manager, Student Breakdown Page, Multi-Space Observations, 3-Layer Curriculum, Texas TEKS crosswalk, and CSV exports.

@@ -16,6 +16,8 @@ interface ObservationsViewProps {
   selectedClassroomId: string;
   onCreated: () => void;
   onOpenStudent: (id: string) => void;
+  preselectedStudentId?: string | null;
+  onClearPreselectedStudent?: () => void;
 }
 
 interface SpeechRecognitionInstance {
@@ -43,6 +45,8 @@ export function ObservationsView({
   selectedClassroomId,
   onCreated,
   onOpenStudent,
+  preselectedStudentId,
+  onClearPreselectedStudent,
 }: ObservationsViewProps) {
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [selectedDomains, setSelectedDomains] = useState<string[]>([]);
@@ -55,6 +59,18 @@ export function ObservationsView({
   const [feedback, setFeedback] = useState<{ type: "ok" | "error"; text: string } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const obsBodyRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (!preselectedStudentId) return;
+    setSelectedStudentIds((prev) =>
+      prev.includes(preselectedStudentId) ? prev : [...prev, preselectedStudentId]
+    );
+    window.setTimeout(() => {
+      obsBodyRef.current?.focus();
+    }, 80);
+    onClearPreselectedStudent?.();
+  }, [preselectedStudentId, onClearPreselectedStudent]);
 
   // Filters for multi-space view
   const [filterDomain, setFilterDomain] = useState<string>("");
@@ -352,6 +368,7 @@ export function ObservationsView({
             </div>
           </div>
           <textarea
+            ref={obsBodyRef}
             id="obs-body"
             rows={3}
             value={body}

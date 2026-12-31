@@ -5,7 +5,9 @@
 > Live Portal: **https://portal.forbes.academy**
 > Quick Camera Companion (Phone Mode): **https://portal.forbes.academy/?mode=capture**
 
-This is a living, plain-English handbook for Forbes Academy Montessori Lead Guides, Assistants, and Administrators. The same guide is built directly into the portal under **Lead Guide & Help** so staff can search it right from the classroom iPad.
+This is a living, plain-English handbook for Forbes Academy Montessori Lead Guides, Assistants, and Administrators. The same guide—along with a full **What's New (Changelog)**—is built directly into the portal under **Lead Guide & Help** so staff can search it right from the classroom iPad.
+
+> **Always Up to Date:** Every push to `main` updates `docs/LEAD_GUIDE.md`, `docs/CHANGELOG.md`, and the in-app **Lead Guide & Help** center together.
 
 ---
 
@@ -107,17 +109,23 @@ Medication tracking is **100% staff-only** (never visible to parents or in Quick
   - Allergy/medical alerts & linked siblings
   - Scheduled Medications & Alarms
   - Montessori Area Progress Bars
-  - **Student-First Quick-Assign** — search and assign any AMI, NAMC, or Forbes Shared Library lesson directly from the child's profile (no bouncing around tabs!)
-  - Lesson status buttons: `Planned → Presented → Practiced → Mastered`
-  - **Automatic Texas TEKS Alignment Report** — translates Montessori progress into TEA Pre-K Guidelines and K–6 TEKS standards automatically
-  - Multi-space Observation Timeline (shows both lesson-linked and general observations)
+  - **Student-First Quick-Assign** — search and assign any AMI, NAMC, or Forbes Shared Library lesson directly from the child's profile (no bouncing around tabs!).
+  - Lesson status buttons: `Planned → Presented → Practiced → Mastered` (updates smoothly in place without jumping back to the top of the page).
+  - **Remove Mistaken Lesson:** Click **Remove** (trash icon) beside any assigned lesson's status buttons to unassign it cleanly.
+  - **Automatic Texas TEKS Alignment Report** — translates Montessori progress into TEA Pre-K Guidelines and K–6 TEKS standards automatically.
+  - Multi-space Observation Timeline (shows both lesson-linked and general observations, plus a **`+ New Observation`** button that opens the composer pre-tagged for that child).
 - **Printable Conference & TEKS Report:** Tap **Conference Report** on a student profile to generate an editable narrative draft from recorded observations and mastery, then click **Print / PDF**.
 
 ---
 
 ## 6. Observations, Voice & Apple Pencil Handwriting
 
-Open **Observations & Capture** to document classroom moments effortlessly:
+There are three quick ways to create an observation:
+1. Open the **Observations & Capture** tab directly.
+2. Tap the gold **New Observation** button on the **Classroom Hub**.
+3. Open a child's profile under **Students** and tap **`+ New Observation`** (in the profile header or **Observations Timeline**)—it pre-tags that child automatically and focuses the note box.
+
+Document classroom moments effortlessly:
 
 - **Lesson Is Always Optional:** Record general/standalone observations for Social-Emotional, Work Habits, Independence, Peer Interactions, Behavior, Concentration, Grace & Courtesy, Motor Skills, or Overall Development without tying them to a lesson.
 - **Multi-Child Tagging:** Tap multiple student chips to attach one observation (and its photos/videos) to every child involved.
@@ -158,3 +166,11 @@ Open **Community & Comms** to stay connected with families inside one calm platf
 - **Newsletter Studio:** Draft and publish monthly newsletters targeted to either a **specific classroom** or the **Whole School**. Families only see `Published` newsletters relevant to their children.
 - **Parent Signups:** Create signup events for Parent-Teacher Conferences, classroom volunteering, events, or supplies with customizable time slots and capacities.
 - **Strict Family Privacy:** Parent logins can **only** view their own linked household's children, `Published` observations/photos, care logs, published newsletters, messages, and signup slots. Internal notes, draft observations, medications, and other families' data are strictly blocked server-side.
+
+---
+
+## 9. Tracking Changes (Changelog)
+
+Every new feature, adjustment, and bug fix is logged inside:
+- The **What's New (Changelog)** tab inside **Lead Guide & Help** in the portal.
+- **`docs/CHANGELOG.md`** in GitHub for a complete chronological history.

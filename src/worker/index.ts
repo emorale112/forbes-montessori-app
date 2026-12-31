@@ -1779,6 +1779,27 @@ app.post("/api/students/:id/progress", async (c) => {
   });
 });
 
+app.delete("/api/students/:id/progress/:curriculumItemId", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  const studentId = c.req.param("id");
+  const curriculumItemId = c.req.param("curriculumItemId");
+  const db = drizzle(c.env.DB);
+
+  await db
+    .delete(studentLessonProgress)
+    .where(
+      and(
+        eq(studentLessonProgress.studentId, studentId),
+        eq(studentLessonProgress.curriculumItemId, curriculumItemId)
+      )
+    );
+
+  return c.json({ ok: true, studentId, curriculumItemId });
+});
+
 // ---------------------------------------------------------------------------
 // Decoupled Multi-Space Observations
 // ---------------------------------------------------------------------------
