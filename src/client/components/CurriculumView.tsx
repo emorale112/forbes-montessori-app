@@ -1,11 +1,29 @@
-import { useMemo, useState } from "react";
-import { BookOpen, CheckCircle2, Plus, Search, X } from "lucide-react";
-import type { CurriculumItem, Program } from "../types.ts";
+import { useEffect, useMemo, useState } from "react";
+import {
+  BookOpen,
+  CheckCircle2,
+  FolderOpen,
+  LayoutGrid,
+  Plus,
+  Save,
+  Search,
+  Sparkles,
+  Users,
+  X,
+} from "lucide-react";
+import type {
+  CurriculumDetailResponse,
+  CurriculumItem,
+  LessonStatus,
+  Program,
+} from "../types.ts";
 
 interface CurriculumViewProps {
   items: CurriculumItem[];
   areas: string[];
   programs: Program[];
+  selectedClassroomId: string;
+  onOpenStudent: (studentId: string) => void;
   onCreated: () => void;
 }
 
@@ -17,6 +35,13 @@ const LAYER_TABS = [
   { key: "CUSTOM_STUDENT", label: "Custom" },
 ];
 
+const BATCH_STATUS_ACTIONS: Array<{ status: LessonStatus; label: string; style: string }> = [
+  { status: "PLANNED", label: "Planned", style: "bg-stone-100 text-sage-800 hover:bg-stone-200" },
+  { status: "PRESENTED", label: "Presented", style: "bg-sky-100 text-sky-900 hover:bg-sky-200" },
+  { status: "PRACTICED", label: "Practiced", style: "bg-amber-100 text-amber-900 hover:bg-amber-200" },
+  { status: "MASTERED", label: "Mastered", style: "bg-emerald-100 text-emerald-900 hover:bg-emerald-200" },
+];
+
 function layerBadge(layer: string): { label: string; style: string } {
   if (layer === "STANDARD_AMI") {
     return { label: "AMI Album", style: "bg-sage-100 text-sage-800" };
@@ -25,17 +50,35 @@ function layerBadge(layer: string): { label: string; style: string } {
     return { label: "NAMC Album", style: "bg-sky-50 text-sky-800" };
   }
   if (layer === "FORBES_SHARED") {
-    return { label: "Forbes Shared", style: "bg-terracotta-100 text-terracotta-500" };
+    return { label: "Forbes Shared", style: "bg-[#FDF7CC] text-[#481278]" };
   }
   return { label: "Custom", style: "bg-stone-100 text-sage-700" };
 }
 
-export function CurriculumView({ items, areas, programs, onCreated }: CurriculumViewProps) {
+function statusPill(status: LessonStatus | "NOT_STARTED"): { label: string; style: string } {
+  if (status === "MASTERED") return { label: "Mastered", style: "bg-emerald-100 text-emerald-800" };
+  if (status === "PRACTICED") return { label: "Practiced", style: "bg-amber-100 text-amber-800" };
+  if (status === "PRESENTED") return { label: "Presented", style: "bg-sky-100 text-sky-800" };
+  if (status === "PLANNED") return { label: "Planned", style: "bg-stone-200 text-sage-800" };
+  if (status === "REVIEW") return { label: "Review", style: "bg-purple-100 text-purple-800" };
+  return { label: "Not Started", style: "bg-stone-100 text-sage-700/70" };
+}
+
+export function CurriculumView({
+  items,
+  areas,
+  programs,
+  selectedClassroomId,
+  onOpenStudent,
+  onCreated,
+}: CurriculumViewProps) {
   const [layerFilter, setLayerFilter] = useState("");
   const [areaFilter, setAreaFilter] = useState("");
   const [query, setQuery] = useState("");
+  const [groupByAlbum, setGroupByAlbum] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
 
+  // Add supplemental lesson state
   const [title, setTitle] = useState("");
   const [area, setArea] = useState("Practical Life");
   const [programId, setProgramId] = useState(programs[1]?.id ?? "");
@@ -45,6 +88,34 @@ export function CurriculumView({ items, areas, programs, onCreated }: Curriculum
   const [shareToLibrary, setShareToLibrary] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  // Lesson Detail Drawer state
+  const [activeLessonId, setActiveLessonId] = useState<string | null>(null);
+  const [drawerTab, setDrawerTab] = useState<"roster" | "edit" | "teks">("roster");
+  const [detail, setDetail] = useState<CurriculumDetailResponse | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailMessage, setDetailMessage] = useState<{ type: "ok" | "error"; text: string } | null>(
+    null
+  );
+
+  // Roster batch state
+  const [selectedRosterIds, setSelectedRosterIds] = useState<string[]>([]);
+  const [batchSaving, setBatchSaving] = useState(false);
+
+  // Edit lesson state
+  const [editTitle, setEditTitle] = useState("");
+  const [editArea, setEditArea] = useState("");
+  const [editAlbum, setEditAlbum] = useState("");
+  const [editProgramId, setEditProgramId] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editParentSummary, setEditParentSummary] = useState("");
+  const [editLayer, setEditLayer] = useState("STANDARD_AMI");
+  const [editSaving, setEditSaving] = useState(false);
+
+  // TEKS editor state
+  const [teksSearch, setTeksSearch] = useState("");
+  const [selectedTeksIds, setSelectedTeksIds] = useState<string[]>([]);
+  const [teksSaving, setTeksSaving] = useState(false);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -60,6 +131,170 @@ export function CurriculumView({ items, areas, programs, onCreated }: Curriculum
       return true;
     });
   }, [items, layerFilter, areaFilter, query]);
+
+  const groupedAlbums = useMemo(() => {
+    const map = new Map<string, CurriculumItem[]>();
+    for (const item of filtered) {
+      const key = item.album || `${item.area} — General`;
+      const list = map.get(key) ?? [];
+      list.push(item);
+      map.set(key, list);
+    }
+    return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
+  }, [filtered]);
+
+  async function loadLessonDetail(lessonId: string) {
+    setDetailLoading(true);
+    setDetailMessage(null);
+    const qs = selectedClassroomId
+      ? `?classroomId=${encodeURIComponent(selectedClassroomId)}`
+      : "";
+    try {
+      const res = await fetch(`/api/curriculum/${encodeURIComponent(lessonId)}${qs}`);
+      if (!res.ok) throw new Error("Failed to load lesson details");
+      const data = (await res.json()) as CurriculumDetailResponse;
+      setDetail(data);
+      setEditTitle(data.item.title);
+      setEditArea(data.item.area);
+      setEditAlbum(data.item.album ?? "");
+      setEditProgramId(data.item.programId ?? "");
+      setEditDescription(data.item.description ?? "");
+      setEditParentSummary(data.item.parentFriendlySummary ?? "");
+      setEditLayer(data.item.layer);
+      setSelectedTeksIds(data.teks.map((t) => t.id));
+    } catch (err) {
+      setDetailMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not load lesson details",
+      });
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!activeLessonId) {
+      setDetail(null);
+      setSelectedRosterIds([]);
+      return;
+    }
+    void loadLessonDetail(activeLessonId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeLessonId, selectedClassroomId]);
+
+  function openLesson(id: string) {
+    setActiveLessonId(id);
+    setDrawerTab("roster");
+    setSelectedRosterIds([]);
+    setDetailMessage(null);
+  }
+
+  function closeDrawer() {
+    setActiveLessonId(null);
+    setDetail(null);
+    setSelectedRosterIds([]);
+    setDetailMessage(null);
+  }
+
+  function toggleRosterStudent(id: string) {
+    setSelectedRosterIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }
+
+  async function applyBatchStatus(status: LessonStatus) {
+    if (!activeLessonId || selectedRosterIds.length === 0) return;
+    setBatchSaving(true);
+    setDetailMessage(null);
+    try {
+      const res = await fetch(
+        `/api/curriculum/${encodeURIComponent(activeLessonId)}/batch-progress`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ studentIds: selectedRosterIds, status }),
+        }
+      );
+      const data = (await res.json()) as { updatedCount?: number; error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Batch update failed");
+      setDetailMessage({
+        type: "ok",
+        text: `Marked ${data.updatedCount ?? selectedRosterIds.length} student(s) as ${status}.`,
+      });
+      setSelectedRosterIds([]);
+      await loadLessonDetail(activeLessonId);
+      onCreated();
+    } catch (err) {
+      setDetailMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not update progress",
+      });
+    } finally {
+      setBatchSaving(false);
+    }
+  }
+
+  async function handleSaveLessonEdits(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeLessonId || !editTitle.trim()) return;
+    setEditSaving(true);
+    setDetailMessage(null);
+    try {
+      const res = await fetch(`/api/curriculum/${encodeURIComponent(activeLessonId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: editTitle.trim(),
+          area: editArea.trim(),
+          album: editAlbum.trim() || null,
+          programId: editProgramId || null,
+          description: editDescription.trim() || null,
+          parentFriendlySummary: editParentSummary.trim() || null,
+          layer: editLayer,
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Could not save lesson");
+      setDetailMessage({ type: "ok", text: "Lesson details saved!" });
+      await loadLessonDetail(activeLessonId);
+      onCreated();
+    } catch (err) {
+      setDetailMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not save lesson",
+      });
+    } finally {
+      setEditSaving(false);
+    }
+  }
+
+  async function handleSaveTeks() {
+    if (!activeLessonId) return;
+    setTeksSaving(true);
+    setDetailMessage(null);
+    try {
+      const res = await fetch(`/api/curriculum/${encodeURIComponent(activeLessonId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ teksStandardIds: selectedTeksIds }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Could not save TEKS alignment");
+      setDetailMessage({
+        type: "ok",
+        text: `Saved ${selectedTeksIds.length} Texas TEKS link(s).`,
+      });
+      await loadLessonDetail(activeLessonId);
+      onCreated();
+    } catch (err) {
+      setDetailMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not update TEKS links",
+      });
+    } finally {
+      setTeksSaving(false);
+    }
+  }
 
   async function handleAddLesson(e: React.FormEvent) {
     e.preventDefault();
@@ -97,13 +332,75 @@ export function CurriculumView({ items, areas, programs, onCreated }: Curriculum
     }
   }
 
+  function renderLessonCard(item: CurriculumItem) {
+    const badge = layerBadge(item.layer);
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => openLesson(item.id)}
+        className="text-left rounded-2xl bg-white border border-stone-200 p-4 space-y-2.5 flex flex-col justify-between hover:border-sage-800/45 hover:shadow-xs transition-all cursor-pointer"
+      >
+        <div className="space-y-2 w-full">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badge.style}`}>
+              {badge.label}
+            </span>
+            <span className="text-[11px] text-sage-700/80 font-medium">{item.area}</span>
+          </div>
+          <h3 className="text-sm font-semibold text-sage-900 flex items-start gap-1.5">
+            <BookOpen className="h-4 w-4 text-sage-700 shrink-0 mt-0.5" />
+            <span>{item.title}</span>
+          </h3>
+          {item.album && <p className="text-[11px] text-sage-700/75">{item.album}</p>}
+          {item.description && (
+            <p className="text-xs text-sage-900/80 leading-relaxed line-clamp-2">
+              {item.description}
+            </p>
+          )}
+          {item.parentFriendlySummary && (
+            <p className="text-xs text-sage-800 bg-sage-100/60 rounded-lg px-2.5 py-1.5 line-clamp-2">
+              <span className="font-semibold">For parents: </span>
+              {item.parentFriendlySummary}
+            </p>
+          )}
+        </div>
+
+        <div className="w-full pt-1 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-1.5">
+            {item.teks.map((std) => (
+              <span
+                key={std.id}
+                title={std.description}
+                className="rounded-md bg-stone-100 text-sage-800 px-2 py-0.5 text-[10px] font-mono font-semibold"
+              >
+                TEKS {std.code}
+              </span>
+            ))}
+          </div>
+          <span className="text-[11px] font-semibold text-sage-800 ml-auto">
+            Open &amp; assign →
+          </span>
+        </div>
+      </button>
+    );
+  }
+
+  const filteredTeks = (detail?.allTeks ?? []).filter((std) => {
+    const q = teksSearch.trim().toLowerCase();
+    if (!q) return true;
+    return `${std.code} ${std.subject} ${std.gradeBand} ${std.description}`
+      .toLowerCase()
+      .includes(q);
+  });
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-sage-900">Curriculum &amp; TEKS Library</h1>
+          <h1 className="text-2xl font-semibold text-sage-900">Curriculum &amp; Albums</h1>
           <p className="text-sm text-sage-700/80">
-            3-layer Montessori engine: preloaded AMI + NAMC albums plus supplemental lessons shared across Forbes Academy.
+            Click any lesson to view classroom mastery, batch-assign a group presentation, edit notes, or link Texas TEKS standards.
           </p>
         </div>
         <button
@@ -208,23 +505,48 @@ export function CurriculumView({ items, areas, programs, onCreated }: Curriculum
         </form>
       )}
 
-      {/* Filters */}
+      {/* Filters + Album Grouping Toggle */}
       <div className="space-y-3">
-        <div className="flex flex-wrap gap-1.5">
-          {LAYER_TABS.map((tab) => (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-1.5">
+            {LAYER_TABS.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setLayerFilter(tab.key)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-medium border transition-colors cursor-pointer ${
+                  layerFilter === tab.key
+                    ? "bg-sage-800 text-stone-50 border-sage-800"
+                    : "bg-white text-sage-800 border-stone-200 hover:bg-stone-50"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="inline-flex rounded-xl bg-white border border-stone-200 p-1">
             <button
-              key={tab.key}
               type="button"
-              onClick={() => setLayerFilter(tab.key)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-medium border transition-colors cursor-pointer ${
-                layerFilter === tab.key
-                  ? "bg-sage-800 text-stone-50 border-sage-800"
-                  : "bg-white text-sage-800 border-stone-200 hover:bg-stone-50"
+              onClick={() => setGroupByAlbum(false)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                !groupByAlbum ? "bg-sage-100 text-sage-800" : "text-sage-700/70"
               }`}
             >
-              {tab.label}
+              <LayoutGrid className="h-3.5 w-3.5" />
+              Grid
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => setGroupByAlbum(true)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer ${
+                groupByAlbum ? "bg-sage-100 text-sage-800" : "text-sage-700/70"
+              }`}
+            >
+              <FolderOpen className="h-3.5 w-3.5" />
+              By Album
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-2">
@@ -253,55 +575,377 @@ export function CurriculumView({ items, areas, programs, onCreated }: Curriculum
         </div>
       </div>
 
-      {/* Curriculum Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-        {filtered.map((item) => {
-          const badge = layerBadge(item.layer);
-          return (
-            <article
-              key={item.id}
-              className="rounded-2xl bg-white border border-stone-200 p-4 space-y-2.5 flex flex-col justify-between"
-            >
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badge.style}`}>
-                    {badge.label}
-                  </span>
-                  <span className="text-[11px] text-sage-700/80 font-medium">{item.area}</span>
-                </div>
-                <h3 className="text-sm font-semibold text-sage-900 flex items-start gap-1.5">
-                  <BookOpen className="h-4 w-4 text-sage-700 shrink-0 mt-0.5" />
-                  <span>{item.title}</span>
-                </h3>
-                {item.album && <p className="text-[11px] text-sage-700/75">{item.album}</p>}
-                {item.description && (
-                  <p className="text-xs text-sage-900/80 leading-relaxed">{item.description}</p>
-                )}
-                {item.parentFriendlySummary && (
-                  <p className="text-xs text-sage-800 bg-sage-100/60 rounded-lg px-2.5 py-1.5">
-                    <span className="font-semibold">For parents: </span>
-                    {item.parentFriendlySummary}
-                  </p>
-                )}
+      {/* Flat Grid OR Grouped by Album */}
+      {groupByAlbum ? (
+        <div className="space-y-6">
+          {groupedAlbums.map(([albumName, albumItems]) => (
+            <section key={albumName} className="space-y-3">
+              <div className="flex items-center justify-between border-b border-stone-200 pb-1.5">
+                <h2 className="text-sm font-semibold text-sage-900 flex items-center gap-2">
+                  <FolderOpen className="h-4 w-4 text-sage-800" />
+                  {albumName}
+                </h2>
+                <span className="text-xs text-sage-700/75">
+                  {albumItems.length} lesson{albumItems.length === 1 ? "" : "s"}
+                </span>
               </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {albumItems.map(renderLessonCard)}
+              </div>
+            </section>
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {filtered.map(renderLessonCard)}
+        </div>
+      )}
 
-              {item.teks.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {item.teks.map((std) => (
-                    <span
-                      key={std.id}
-                      title={std.description}
-                      className="rounded-md bg-stone-100 text-sage-800 px-2 py-0.5 text-[10px] font-mono font-semibold"
-                    >
-                      TEKS {std.code}
-                    </span>
-                  ))}
+      {/* Lesson Detail Slide-Over Drawer */}
+      {activeLessonId && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-[#26133B]/40 backdrop-blur-xs">
+          <div className="w-full max-w-xl bg-stone-50 h-full shadow-2xl flex flex-col border-l border-stone-200">
+            {/* Drawer Header */}
+            <div className="bg-[#5D1694] text-white px-5 py-4 border-b-4 border-b-[#EDD015] flex items-start justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <p className="text-[11px] font-medium text-[#FDF7CC] uppercase tracking-wider">
+                  {detail?.item.area ?? "Loading..."}
+                  {detail?.item.album ? ` · ${detail.item.album}` : ""}
+                </p>
+                <h2 className="text-lg font-semibold leading-snug mt-0.5 truncate">
+                  {detail?.item.title ?? "Opening lesson..."}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={closeDrawer}
+                aria-label="Close lesson drawer"
+                className="rounded-lg p-1.5 hover:bg-white/15 shrink-0 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Tabs */}
+            <div className="bg-white border-b border-stone-200 px-4 flex gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setDrawerTab("roster")}
+                className={`inline-flex items-center gap-1.5 px-3 py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+                  drawerTab === "roster"
+                    ? "border-sage-800 text-sage-800"
+                    : "border-transparent text-sage-700/70 hover:text-sage-900"
+                }`}
+              >
+                <Users className="h-3.5 w-3.5" />
+                Roster &amp; Group Assign
+              </button>
+              <button
+                type="button"
+                onClick={() => setDrawerTab("edit")}
+                className={`inline-flex items-center gap-1.5 px-3 py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+                  drawerTab === "edit"
+                    ? "border-sage-800 text-sage-800"
+                    : "border-transparent text-sage-700/70 hover:text-sage-900"
+                }`}
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                Edit Lesson
+              </button>
+              <button
+                type="button"
+                onClick={() => setDrawerTab("teks")}
+                className={`inline-flex items-center gap-1.5 px-3 py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+                  drawerTab === "teks"
+                    ? "border-sage-800 text-sage-800"
+                    : "border-transparent text-sage-700/70 hover:text-sage-900"
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                TEKS Links ({selectedTeksIds.length})
+              </button>
+            </div>
+
+            {/* Drawer Body */}
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {detailMessage && (
+                <div
+                  className={`rounded-xl px-3.5 py-2.5 text-xs font-medium flex items-center gap-2 ${
+                    detailMessage.type === "ok"
+                      ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                      : "bg-red-50 text-red-700 border border-red-200"
+                  }`}
+                >
+                  {detailMessage.type === "ok" && <CheckCircle2 className="h-4 w-4 shrink-0" />}
+                  {detailMessage.text}
                 </div>
               )}
-            </article>
-          );
-        })}
-      </div>
+
+              {detailLoading && !detail ? (
+                <p className="text-sm text-sage-700 text-center py-8">Loading lesson details...</p>
+              ) : detail && drawerTab === "roster" ? (
+                <div className="space-y-4">
+                  {/* Batch Action Bar */}
+                  <div className="rounded-xl bg-[#FDF7CC] border border-[#E0C304]/45 p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-[#481278]">
+                        {selectedRosterIds.length === 0
+                          ? "Check students below to batch-assign a presentation"
+                          : `${selectedRosterIds.length} student(s) selected`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedRosterIds(
+                            detail.roster
+                              .filter((r) => r.status === "NOT_STARTED")
+                              .map((r) => r.studentId)
+                          )
+                        }
+                        className="text-[11px] font-semibold text-[#5D1694] underline cursor-pointer"
+                      >
+                        Select Not Started
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {BATCH_STATUS_ACTIONS.map((action) => (
+                        <button
+                          key={action.status}
+                          type="button"
+                          disabled={selectedRosterIds.length === 0 || batchSaving}
+                          onClick={() => void applyBatchStatus(action.status)}
+                          className={`rounded-lg px-2.5 py-1.5 text-[11px] font-semibold disabled:opacity-40 transition-colors cursor-pointer ${action.style}`}
+                        >
+                          Mark {action.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Roster List */}
+                  <div className="space-y-2">
+                    {detail.roster.map((row) => {
+                      const pill = statusPill(row.status);
+                      const checked = selectedRosterIds.includes(row.studentId);
+                      return (
+                        <div
+                          key={row.studentId}
+                          className={`rounded-xl bg-white border p-3 flex items-center justify-between gap-3 transition-colors ${
+                            checked ? "border-sage-800 bg-sage-100/40" : "border-stone-200"
+                          }`}
+                        >
+                          <label className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleRosterStudent(row.studentId)}
+                              className="rounded border-stone-300 text-sage-800 shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-sage-900 truncate">
+                                {row.firstName} {row.lastName}
+                              </p>
+                              <p className="text-[11px] text-sage-700/80 truncate">
+                                {row.classroomName}
+                                {row.masteredAt ? ` · Mastered ${row.masteredAt}` : row.lastPresentedAt ? ` · Presented ${row.lastPresentedAt}` : ""}
+                              </p>
+                            </div>
+                          </label>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${pill.style}`}
+                            >
+                              {pill.label}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                closeDrawer();
+                                onOpenStudent(row.studentId);
+                              }}
+                              className="text-[11px] font-medium text-sage-800 hover:underline cursor-pointer"
+                            >
+                              Profile
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : detail && drawerTab === "edit" ? (
+                <form onSubmit={(e) => void handleSaveLessonEdits(e)} className="space-y-3.5">
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                      Lesson Title
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editTitle}
+                      onChange={(e) => setEditTitle(e.target.value)}
+                      className="w-full rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                        Area
+                      </label>
+                      <select
+                        value={editArea}
+                        onChange={(e) => setEditArea(e.target.value)}
+                        className="w-full rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
+                      >
+                        <option>Practical Life</option>
+                        <option>Sensorial</option>
+                        <option>Mathematics</option>
+                        <option>Language</option>
+                        <option>Culture</option>
+                        <option>Grace &amp; Courtesy</option>
+                        <option>Motor &amp; Movement</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                        Library Layer
+                      </label>
+                      <select
+                        value={editLayer}
+                        onChange={(e) => setEditLayer(e.target.value)}
+                        className="w-full rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
+                      >
+                        <option value="STANDARD_AMI">AMI Album</option>
+                        <option value="STANDARD_NAMC">NAMC Album</option>
+                        <option value="FORBES_SHARED">Forbes Shared Library</option>
+                        <option value="CUSTOM_STUDENT">Custom Supplemental</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                        Album / Binder Name
+                      </label>
+                      <input
+                        type="text"
+                        value={editAlbum}
+                        onChange={(e) => setEditAlbum(e.target.value)}
+                        className="w-full rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                        Program Level
+                      </label>
+                      <select
+                        value={editProgramId}
+                        onChange={(e) => setEditProgramId(e.target.value)}
+                        className="w-full rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
+                      >
+                        <option value="">All Programs</option>
+                        {programs.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} ({p.ageRange})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                      Guide Presentation Notes
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={editDescription}
+                      onChange={(e) => setEditDescription(e.target.value)}
+                      className="w-full rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                      Parent-Friendly Explanation
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={editParentSummary}
+                      onChange={(e) => setEditParentSummary(e.target.value)}
+                      className="w-full rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div className="flex justify-end pt-2">
+                    <button
+                      type="submit"
+                      disabled={editSaving}
+                      className="inline-flex items-center gap-2 rounded-xl bg-sage-800 px-4 py-2 text-sm font-medium text-white hover:bg-sage-700 disabled:opacity-50 cursor-pointer"
+                    >
+                      <Save className="h-4 w-4" />
+                      {editSaving ? "Saving..." : "Save Changes"}
+                    </button>
+                  </div>
+                </form>
+              ) : detail && drawerTab === "teks" ? (
+                <div className="space-y-4">
+                  <div className="relative">
+                    <Search className="h-4 w-4 text-sage-700/60 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="search"
+                      value={teksSearch}
+                      onChange={(e) => setTeksSearch(e.target.value)}
+                      placeholder="Filter TEKS codes or descriptions..."
+                      className="w-full rounded-xl bg-white border border-stone-200 pl-9 pr-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    {filteredTeks.map((std) => {
+                      const checked = selectedTeksIds.includes(std.id);
+                      return (
+                        <label
+                          key={std.id}
+                          className={`rounded-xl bg-white border p-3 flex items-start gap-3 cursor-pointer ${
+                            checked ? "border-sage-800 bg-sage-100/40" : "border-stone-200"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setSelectedTeksIds((prev) =>
+                                prev.includes(std.id)
+                                  ? prev.filter((id) => id !== std.id)
+                                  : [...prev, std.id]
+                              )
+                            }
+                            className="mt-0.5 rounded border-stone-300 text-sage-800"
+                          />
+                          <div className="space-y-0.5">
+                            <p className="text-xs font-mono font-semibold text-sage-900">
+                              {std.code} · {std.subject} ({std.gradeBand})
+                            </p>
+                            <p className="text-xs text-sage-900/80">{std.description}</p>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      disabled={teksSaving}
+                      onClick={() => void handleSaveTeks()}
+                      className="inline-flex items-center gap-2 rounded-xl bg-sage-800 px-4 py-2 text-sm font-medium text-white hover:bg-sage-700 disabled:opacity-50 cursor-pointer"
+                    >
+                      <Save className="h-4 w-4" />
+                      {teksSaving ? "Saving..." : "Save TEKS Alignment"}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

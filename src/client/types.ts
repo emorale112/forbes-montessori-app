@@ -187,3 +187,30 @@ export interface CurriculumResponse {
     description: string;
   }>;
 }
+
+export interface LessonRosterEntry {
+  studentId: string;
+  firstName: string;
+  lastName: string;
+  preferredName: string;
+  classroomId: string | null;
+  classroomName: string;
+  status: LessonStatus | "NOT_STARTED";
+  lastPresentedAt: string | null;
+  masteredAt: string | null;
+  guideNotes: string | null;
+}
+
+export interface CurriculumDetailResponse {
+  item: CurriculumItem;
+  teks: TeksBadge[];
+  allTeks: Array<{
+    id: string;
+    code: string;
+    gradeBand: string;
+    subject: string;
+    strand: string | null;
+    description: string;
+  }>;
+  roster: LessonRosterEntry[];
+}

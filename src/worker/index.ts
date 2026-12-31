@@ -1614,6 +1614,312 @@ app.post("/api/curriculum", async (c) => {
   );
 });
 
+app.get("/api/curriculum/:id", async (c) => {
+  const db = drizzle(c.env.DB);
+  const currentUser = c.get("user");
+  const itemId = c.req.param("id");
+  const classroomId = c.req.query("classroomId")?.trim();
+
+  const [item] = await db
+    .select()
+    .from(curriculumItems)
+    .where(eq(curriculumItems.id, itemId))
+    .limit(1);
+
+  if (!item) {
+    return c.json({ error: "Curriculum lesson not found" }, 404);
+  }
+
+  const [programRows, teksRows, linkRows] = await Promise.all([
+    db.select().from(programs),
+    db.select().from(teksStandards).orderBy(asc(teksStandards.code)),
+    db.select().from(lessonTeksLinks).where(eq(lessonTeksLinks.curriculumItemId, itemId)),
+  ]);
+
+  const programMap = new Map(programRows.map((p) => [p.id, p]));
+  const teksMap = new Map(teksRows.map((t) => [t.id, t]));
+  const linkedTeks = linkRows
+    .map((l) => teksMap.get(l.teksStandardId))
+    .filter((t): t is NonNullable<typeof t> => Boolean(t))
+    .map((t) => ({
+      id: t.id,
+      code: t.code,
+      subject: t.subject,
+      gradeBand: t.gradeBand,
+      description: t.description,
+    }));
+
+  const responseItem = {
+    id: item.id,
+    programId: item.programId,
+    programName: item.programId ? programMap.get(item.programId)?.name ?? "All Programs" : "All Programs",
+    layer: item.layer,
+    area: item.area,
+    album: item.album,
+    title: item.title,
+    description: item.description,
+    parentFriendlySummary: item.parentFriendlySummary,
+    ownerStudentId: item.ownerStudentId,
+    teks: linkedTeks,
+  };
+
+  if (currentUser.role === "PARENT") {
+    return c.json({
+      item: responseItem,
+      teks: linkedTeks,
+      allTeks: [],
+      roster: [],
+    });
+  }
+
+  const [studentRows, classroomRows, progressRows] = await Promise.all([
+    classroomId
+      ? db.select().from(students).where(eq(students.classroomId, classroomId)).orderBy(asc(students.firstName))
+      : db.select().from(students).orderBy(asc(students.firstName)),
+    db.select().from(classrooms),
+    db.select().from(studentLessonProgress).where(eq(studentLessonProgress.curriculumItemId, itemId)),
+  ]);
+
+  const classroomMap = new Map(classroomRows.map((cls) => [cls.id, cls]));
+  const progressMap = new Map(progressRows.map((p) => [p.studentId, p]));
+
+  const roster = studentRows.map((s) => {
+    const p = progressMap.get(s.id);
+    const cls = s.classroomId ? classroomMap.get(s.classroomId) : undefined;
+    return {
+      studentId: s.id,
+      firstName: s.firstName,
+      lastName: s.lastName,
+      preferredName: s.preferredName ?? s.firstName,
+      classroomId: s.classroomId,
+      classroomName: cls?.name ?? "Unassigned",
+      status: (p?.status ?? "NOT_STARTED") as LessonStatus | "NOT_STARTED",
+      lastPresentedAt: p?.lastPresentedAt ?? null,
+      masteredAt: p?.masteredAt ?? null,
+      guideNotes: p?.guideNotes ?? null,
+    };
+  });
+
+  return c.json({
+    item: responseItem,
+    teks: linkedTeks,
+    allTeks: teksRows,
+    roster,
+  });
+});
+
+app.patch("/api/curriculum/:id", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  const db = drizzle(c.env.DB);
+  const itemId = c.req.param("id");
+
+  const [existing] = await db
+    .select()
+    .from(curriculumItems)
+    .where(eq(curriculumItems.id, itemId))
+    .limit(1);
+
+  if (!existing) {
+    return c.json({ error: "Curriculum lesson not found" }, 404);
+  }
+
+  const body = await c.req.json<{
+    title?: string;
+    area?: string;
+    album?: string | null;
+    programId?: string | null;
+    description?: string | null;
+    parentFriendlySummary?: string | null;
+    layer?: string;
+    teksStandardIds?: string[];
+  }>();
+
+  let nextTitle = existing.title;
+  if (body.title !== undefined) {
+    const trimmed = body.title.trim();
+    if (!trimmed) return c.json({ error: "Title cannot be empty" }, 400);
+    nextTitle = trimmed;
+  }
+
+  let nextArea = existing.area;
+  if (body.area !== undefined) {
+    const trimmed = body.area.trim();
+    if (!trimmed) return c.json({ error: "Area cannot be empty" }, 400);
+    nextArea = trimmed;
+  }
+
+  const allowedLayers = ["STANDARD_AMI", "STANDARD_NAMC", "FORBES_SHARED", "CUSTOM_STUDENT"];
+  const nextLayer =
+    body.layer && allowedLayers.includes(body.layer) ? body.layer : existing.layer;
+
+  const nextProgramId = body.programId === undefined ? existing.programId : body.programId || null;
+  const nextAlbum = body.album === undefined ? existing.album : body.album?.trim() || null;
+  const nextDescription =
+    body.description === undefined ? existing.description : body.description?.trim() || null;
+  const nextParentSummary =
+    body.parentFriendlySummary === undefined
+      ? existing.parentFriendlySummary
+      : body.parentFriendlySummary?.trim() || null;
+
+  await db
+    .update(curriculumItems)
+    .set({
+      title: nextTitle,
+      area: nextArea,
+      album: nextAlbum,
+      programId: nextProgramId,
+      description: nextDescription,
+      parentFriendlySummary: nextParentSummary,
+      layer: nextLayer,
+      ownerStudentId: nextLayer === "FORBES_SHARED" ? null : existing.ownerStudentId,
+    })
+    .where(eq(curriculumItems.id, itemId));
+
+  if (Array.isArray(body.teksStandardIds)) {
+    const uniqueTeksIds = Array.from(new Set(body.teksStandardIds)).filter(Boolean);
+    const stmts: D1PreparedStatement[] = [
+      c.env.DB.prepare("DELETE FROM lesson_teks_links WHERE curriculum_item_id = ?").bind(itemId),
+    ];
+    for (const teksId of uniqueTeksIds) {
+      stmts.push(
+        c.env.DB
+          .prepare(
+            "INSERT OR IGNORE INTO lesson_teks_links (curriculum_item_id, teks_standard_id) VALUES (?, ?)"
+          )
+          .bind(itemId, teksId)
+      );
+    }
+    await c.env.DB.batch(stmts);
+  }
+
+  const [updated] = await db
+    .select()
+    .from(curriculumItems)
+    .where(eq(curriculumItems.id, itemId))
+    .limit(1);
+  const [linkRows, teksRows] = await Promise.all([
+    db.select().from(lessonTeksLinks).where(eq(lessonTeksLinks.curriculumItemId, itemId)),
+    db.select().from(teksStandards).orderBy(asc(teksStandards.code)),
+  ]);
+  const teksMap = new Map(teksRows.map((t) => [t.id, t]));
+  const teks = linkRows
+    .map((l) => teksMap.get(l.teksStandardId))
+    .filter((t): t is NonNullable<typeof t> => Boolean(t))
+    .map((t) => ({
+      id: t.id,
+      code: t.code,
+      subject: t.subject,
+      gradeBand: t.gradeBand,
+      description: t.description,
+    }));
+
+  return c.json({
+    item: {
+      id: updated.id,
+      programId: updated.programId,
+      layer: updated.layer,
+      area: updated.area,
+      album: updated.album,
+      title: updated.title,
+      description: updated.description,
+      parentFriendlySummary: updated.parentFriendlySummary,
+      ownerStudentId: updated.ownerStudentId,
+      teks,
+    },
+    teks,
+  });
+});
+
+app.post("/api/curriculum/:id/batch-progress", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  const db = drizzle(c.env.DB);
+  const itemId = c.req.param("id");
+  const body = await c.req.json<{
+    studentIds?: string[];
+    status?: string;
+    guideNotes?: string;
+  }>();
+
+  const uniqueStudentIds = Array.from(new Set(body.studentIds ?? [])).filter(Boolean);
+  if (uniqueStudentIds.length === 0) {
+    return c.json({ error: "Select at least one student." }, 400);
+  }
+
+  const nextStatus = (body.status ?? "PRESENTED").toUpperCase();
+  if (!LESSON_STATUSES.includes(nextStatus as LessonStatus)) {
+    return c.json({ error: `Invalid status. Allowed: ${LESSON_STATUSES.join(", ")}` }, 400);
+  }
+
+  const [lesson] = await db
+    .select({ id: curriculumItems.id })
+    .from(curriculumItems)
+    .where(eq(curriculumItems.id, itemId))
+    .limit(1);
+  if (!lesson) {
+    return c.json({ error: "Curriculum lesson not found" }, 404);
+  }
+
+  const validStudents = await db
+    .select({ id: students.id })
+    .from(students)
+    .where(inArray(students.id, uniqueStudentIds));
+
+  if (validStudents.length === 0) {
+    return c.json({ error: "No matching students found" }, 404);
+  }
+
+  const existingRows = await db
+    .select()
+    .from(studentLessonProgress)
+    .where(
+      and(
+        eq(studentLessonProgress.curriculumItemId, itemId),
+        inArray(studentLessonProgress.studentId, validStudents.map((s) => s.id))
+      )
+    );
+  const existingMap = new Map(existingRows.map((r) => [r.studentId, r]));
+
+  const now = new Date().toISOString();
+  const today = now.slice(0, 10);
+
+  const stmts: D1PreparedStatement[] = validStudents.map((stu) => {
+    const existing = existingMap.get(stu.id);
+    const lastPresentedAt =
+      nextStatus === "PRESENTED" || nextStatus === "PRACTICED" || nextStatus === "MASTERED"
+        ? existing?.lastPresentedAt ?? today
+        : existing?.lastPresentedAt ?? null;
+    const masteredAt = nextStatus === "MASTERED" ? existing?.masteredAt ?? today : null;
+    const guideNotes =
+      body.guideNotes !== undefined ? body.guideNotes : existing?.guideNotes ?? null;
+
+    return c.env.DB
+      .prepare(
+        `INSERT INTO student_lesson_progress (student_id, curriculum_item_id, status, last_presented_at, mastered_at, guide_notes, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(student_id, curriculum_item_id) DO UPDATE SET
+           status = excluded.status,
+           last_presented_at = excluded.last_presented_at,
+           mastered_at = excluded.mastered_at,
+           guide_notes = excluded.guide_notes,
+           updated_at = excluded.updated_at`
+      )
+      .bind(stu.id, itemId, nextStatus, lastPresentedAt, masteredAt, guideNotes, now);
+  });
+
+  await c.env.DB.batch(stmts);
+
+  return c.json({
+    updatedCount: validStudents.length,
+    status: nextStatus,
+  });
+});
+
 // ---------------------------------------------------------------------------
 // One-Click CSV Exports (Staff only: ADMIN or GUIDE)
 // ---------------------------------------------------------------------------

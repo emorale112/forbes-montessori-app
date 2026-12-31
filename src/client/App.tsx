@@ -494,6 +494,8 @@ export default function App() {
               items={curriculum.items}
               areas={curriculum.areas}
               programs={bootstrap?.programs ?? []}
+              selectedClassroomId={selectedClassroomId}
+              onOpenStudent={openStudent}
               onCreated={() => void loadAll(selectedClassroomId)}
             />
           ) : activeNav === "parents" ? (
