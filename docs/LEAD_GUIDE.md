@@ -213,3 +213,14 @@ Administrators (`ADMIN` role only—hidden from `GUIDE` and `PARENT` accounts) h
 ## 11. Leaving Feedback While Testing
 
 Leads and staff can tap **Leave Feedback** anytime (in the sidebar on landscape iPad/desktop, or the message-plus icon in the top bar on portrait iPad/phone) to submit a **Bug / Glitch**, **Idea**, **Nice to Have**, or **Question**. The portal automatically tags the screen you're on so Admins can review, update status (`Open` → `In Review` → `Done`), and leave reply notes right inside the modal.
+
+---
+
+## 12. Data Backups & Archives
+
+- **Current Downloads:**
+  - **JSON (Full School Backup & Per-Student Archive):** Best for complete disaster-recovery backups and future platform migrations because it preserves every table, column, and relationship.
+  - **CSV:** Best for opening directly in Excel or Google Sheets (Students, Progress & TEKS, Per-Student Archive, Lead Activity).
+  - **PDF:** Best for printable Conference Reports and Sign-In Sheets.
+- **Media Note:** JSON backups store observation text and media *references*; the actual photo/video files live in the private Cloudflare R2 bucket (`forbes-montessori-media`).
+- *Logged for later:* 1-click Excel-friendly **ZIP School Backup** (master JSON + individual CSVs per table) and periodic **R2 media archive sync**.

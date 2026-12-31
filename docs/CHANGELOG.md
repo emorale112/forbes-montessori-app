@@ -7,6 +7,7 @@
 ## 2026-12-31 — Cleaner Sub-Pages & Fixed Curriculum Album Click Targets *(latest)*
 - **Changed:** Removed redundant colored summary KPI strips from **Students**, **Observations**, **Curriculum**, and **Community & Comms** so every screen opens directly to its main workspace.
 - **Fixed:** In **Curriculum Album View**, made the entire lesson row and the **`Open →`** link real clickable buttons, and made the right side of each album header (subject name and lesson count badge) toggle the album open/closed.
+- **Logged for Later (Backups & Archives):** 1-click Excel-friendly **ZIP School Backup** (master lossless JSON + individual spreadsheet-ready CSVs per table in one download) and periodic **R2 media archive sync** for photos/videos stored in `forbes-montessori-media`.
 
 ---
 
