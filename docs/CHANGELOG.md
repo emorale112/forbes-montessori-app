@@ -4,7 +4,15 @@
 
 ---
 
-## 2026-12-31 — Cloudflare Deployment Version Tags & Commit Messages *(latest)*
+## 2026-12-31 — Cleaner Student Chips, Standard Textarea Focus, Auto Palm Rejection & OCR Fix *(latest)*
+- **Fixed:** Replaced the faint initial circle in `New Observation` student tag chips with crisp, readable **`First Last`** chips and a clear checkmark when selected.
+- **Fixed:** Removed automatic modal focus on the observation textarea so iPadOS no longer forces a floating keyboard/Scribble bar on open; uses standard `16px` spellcheck/autocorrect textbox behavior.
+- **Fixed:** Upgraded `HandwritingPad` palm rejection to track a single active pointer, **automatically lock onto Apple Pencil** on first pen touch, reject wide palm touches in finger mode, and block iOS text-selection callouts on the canvas.
+- **Fixed:** Hardened `POST /api/ocr/handwriting` to auto-accept Meta's Llama 3.2 Vision license agreement (`5016`) on first run and automatically fall back to `@cf/llava-hf/llava-1.5-7b-hf` if needed, with faster JPEG encoding.
+
+---
+
+## 2026-12-31 — Cloudflare Deployment Version Tags & Commit Messages (`ca4d0d7`)
 - **Added:** GitHub Actions deployments now pass `--tag <short-sha>` and `--message <commit-subject>` to `wrangler deploy`, so every version listed in Cloudflare Workers Deployments displays its exact Git commit hash and change summary.
 
 ---

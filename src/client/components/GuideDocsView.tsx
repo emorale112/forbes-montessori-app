@@ -331,7 +331,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         heading: "Voice-to-Text & Apple Pencil Pad",
         detail:
-          "On desktop Chrome/Android, tap Voice-to-Text to dictate. On iPad/iPhone, use the built-in microphone key on your Apple keyboard. Or open the Stylus Handwriting Pad with Apple Pencil Only (Palm Rejection) and tap Convert to Text.",
+          "On desktop Chrome/Android, tap Voice-to-Text. On iPad/iPhone, use the Apple keyboard's built-in microphone key. In the Stylus Handwriting Pad, Apple Pencil automatically enables palm rejection on first touch—then tap Convert to Text.",
       },
       {
         heading: "Visibility Controls",
@@ -438,8 +438,31 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Cloudflare Deployment Version Tags & Commit Messages",
+    title: "Cleaner Student Chips, Standard Textarea Focus, Auto Palm Rejection & OCR Fix",
     commit: "latest",
+    items: [
+      {
+        type: "Fixed",
+        text: "New Observation student tag chips now display clean, readable full names with a clear checkmark when selected (removed faint initial circle).",
+      },
+      {
+        type: "Fixed",
+        text: "Removed modal auto-focus so iPadOS doesn't force a floating keyboard when opening New Observation.",
+      },
+      {
+        type: "Fixed",
+        text: "HandwritingPad now enforces single-pointer drawing, auto-locks Apple Pencil palm rejection on first pen touch, and blocks iOS selection callouts.",
+      },
+      {
+        type: "Fixed",
+        text: "Workers AI OCR now auto-accepts Llama 3.2 Vision terms (5016) and falls back cleanly to LLaVA 1.5 if needed.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Cloudflare Deployment Version Tags & Commit Messages",
+    commit: "ca4d0d7",
     items: [
       {
         type: "Added",

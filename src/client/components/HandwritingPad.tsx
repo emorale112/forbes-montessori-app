@@ -20,6 +20,7 @@ export function HandwritingPad({ onTranscribed, onAttachImage }: HandwritingPadP
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const strokesRef = useRef<Stroke[]>([]);
   const currentStrokeRef = useRef<Stroke | null>(null);
+  const activePointerIdRef = useRef<number | null>(null);
   const [strokeCount, setStrokeCount] = useState(0);
   const [penWidth, setPenWidth] = useState<number>(3);
   const [penOnly, setPenOnly] = useState<boolean>(false);
@@ -87,9 +88,25 @@ export function HandwritingPad({ onTranscribed, onAttachImage }: HandwritingPadP
   }
 
   function handlePointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
-    if (penOnly && e.pointerType !== "pen") return;
+    // Only allow a single active drawing pointer at once (stops palm creating straight jump lines)
+    if (activePointerIdRef.current !== null && activePointerIdRef.current !== e.pointerId) {
+      return;
+    }
+
+    // Automatically lock into Apple Pencil / stylus-only mode on the first pen contact
+    if (e.pointerType === "pen") {
+      if (!penOnly) setPenOnly(true);
+    } else {
+      if (penOnly) return;
+      // Reject wide palm contacts even when still in finger mode
+      if (e.pointerType === "touch" && (e.width > 24 || e.height > 24)) {
+        return;
+      }
+    }
+
     e.preventDefault();
     setError(null);
+    activePointerIdRef.current = e.pointerId;
     e.currentTarget.setPointerCapture(e.pointerId);
     currentStrokeRef.current = {
       points: [getPoint(e)],
@@ -99,6 +116,7 @@ export function HandwritingPad({ onTranscribed, onAttachImage }: HandwritingPadP
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (activePointerIdRef.current !== e.pointerId) return;
     if (penOnly && e.pointerType !== "pen") return;
     if (!currentStrokeRef.current) return;
     e.preventDefault();
@@ -106,7 +124,9 @@ export function HandwritingPad({ onTranscribed, onAttachImage }: HandwritingPadP
     redrawCanvas();
   }
 
-  function handlePointerUp() {
+  function handlePointerUp(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (activePointerIdRef.current !== e.pointerId) return;
+    activePointerIdRef.current = null;
     if (!currentStrokeRef.current) return;
     strokesRef.current.push(currentStrokeRef.current);
     currentStrokeRef.current = null;
@@ -138,7 +158,7 @@ export function HandwritingPad({ onTranscribed, onAttachImage }: HandwritingPadP
     setConverting(true);
     setError(null);
     try {
-      const imageDataUrl = canvas.toDataURL("image/png");
+      const imageDataUrl = canvas.toDataURL("image/jpeg", 0.92);
       const res = await fetch("/api/ocr/handwriting", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -234,7 +254,10 @@ export function HandwritingPad({ onTranscribed, onAttachImage }: HandwritingPadP
         </div>
       </div>
 
-      <div className="rounded-xl overflow-hidden border border-stone-200 bg-white shadow-inner">
+      <div
+        className="rounded-xl overflow-hidden border border-stone-200 bg-white shadow-inner select-none"
+        style={{ WebkitUserSelect: "none", WebkitTouchCallout: "none", touchAction: "none" }}
+      >
         <canvas
           ref={canvasRef}
           width={900}
@@ -243,8 +266,8 @@ export function HandwritingPad({ onTranscribed, onAttachImage }: HandwritingPadP
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
-          style={{ touchAction: "none" }}
-          className="w-full h-48 sm:h-56 cursor-crosshair block"
+          style={{ touchAction: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}
+          className="w-full h-48 sm:h-56 cursor-crosshair block select-none"
         />
       </div>
 
@@ -256,7 +279,9 @@ export function HandwritingPad({ onTranscribed, onAttachImage }: HandwritingPadP
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[11px] text-sage-700/80">
-          Tip: On iPad, Apple Pencil Scribble also works directly inside the note box above.
+          {penOnly
+            ? "Apple Pencil Only is active — resting your hand won't draw stray marks."
+            : "Tip: Writing with Apple Pencil automatically locks on palm rejection."}
         </p>
         <div className="flex flex-wrap gap-2">
           <button

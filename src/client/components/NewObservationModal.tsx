@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Check,
   CheckCircle2,
   ImagePlus,
   Mic,
@@ -90,15 +91,12 @@ export function NewObservationModal({
     };
   }, []);
 
-  // Pre-tag child and focus note box whenever opened
+  // Pre-tag child whenever opened (avoid auto-focus so iPadOS doesn't force floating keyboard)
   useEffect(() => {
     if (!isOpen) return;
     setFeedback(null);
     setShowHandwritingPad(false);
     setSelectedStudentIds(initialStudentId ? [initialStudentId] : []);
-    window.setTimeout(() => {
-      bodyRef.current?.focus();
-    }, 60);
   }, [isOpen, initialStudentId]);
 
   useEffect(() => {
@@ -282,7 +280,6 @@ export function NewObservationModal({
       if (mode === "another") {
         resetDraft(initialStudentId ?? null);
         setFeedback({ type: "ok", text: `${summary} Ready for another note.` });
-        window.setTimeout(() => bodyRef.current?.focus(), 60);
       } else {
         resetDraft(null);
         setFeedback(null);
@@ -347,16 +344,16 @@ export function NewObservationModal({
                     key={stu.id}
                     type="button"
                     onClick={() => toggleStudent(stu.id)}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium border transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-medium border transition-colors cursor-pointer ${
                       active
-                        ? "bg-[#5D1694] text-white border-[#5D1694]"
-                        : "bg-stone-50 text-sage-900 border-stone-200 hover:bg-sage-100"
+                        ? "bg-[#5D1694] text-white border-[#5D1694] shadow-xs"
+                        : "bg-white text-sage-900 border-stone-300 hover:bg-[#F8F4FC] hover:border-[#5D1694]/40"
                     }`}
                   >
-                    <span className="h-5 w-5 rounded-full bg-white/20 flex items-center justify-center text-[10px] font-semibold">
-                      {stu.firstName[0]}
+                    {active && <Check className="h-3.5 w-3.5 shrink-0" />}
+                    <span>
+                      {stu.preferredName} {stu.lastName}
                     </span>
-                    {stu.preferredName}
                   </button>
                 );
               })}
@@ -410,8 +407,10 @@ export function NewObservationModal({
               rows={4}
               value={body}
               onChange={(e) => setBody(e.target.value)}
-              placeholder="Type, dictate, or write with Apple Pencil..."
-              className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#5D1694]/30"
+              autoCorrect="on"
+              spellCheck={true}
+              placeholder="Write your observation note here..."
+              className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3.5 py-2.5 text-base focus:outline-none focus:ring-2 focus:ring-[#5D1694]/30"
             />
             {showHandwritingPad && (
               <div className="mt-2.5">

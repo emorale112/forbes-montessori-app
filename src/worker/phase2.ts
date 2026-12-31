@@ -1155,36 +1155,67 @@ phase2.post("/ocr/handwriting", async (c) => {
     bytes[i] = binary.charCodeAt(i);
   }
 
-  try {
-    const result = await c.env.AI.run("@cf/meta/llama-3.2-11b-vision-instruct", {
-      prompt:
-        "Transcribe the handwritten classroom observation note in this image into clean, accurate plain text. Fix obvious spacing, keep the author's exact meaning, and return ONLY the transcribed text with no preamble or commentary.",
-      image: Array.from(bytes),
+  const extractAiText = (result: unknown): string => {
+    if (typeof result === "string") return result.trim();
+    if (result && typeof result === "object") {
+      const obj = result as { response?: unknown; description?: unknown; text?: unknown };
+      if (typeof obj.response === "string") return obj.response.trim();
+      if (typeof obj.description === "string") return obj.description.trim();
+      if (typeof obj.text === "string") return obj.text.trim();
+    }
+    return "";
+  };
+
+  const ocrPrompt =
+    "Transcribe the handwritten classroom observation note in this image into clean, accurate plain text. Fix obvious spacing, keep the author's exact meaning, and return ONLY the transcribed text with no preamble or commentary.";
+  const imageBytes = Array.from(bytes);
+
+  const runLlamaVision = async () =>
+    c.env.AI!.run("@cf/meta/llama-3.2-11b-vision-instruct", {
+      prompt: ocrPrompt,
+      image: imageBytes,
       max_tokens: 512,
     });
 
-    let text = "";
-    if (typeof result === "string") {
-      text = result;
-    } else if (result && typeof result === "object") {
-      const obj = result as { response?: unknown; text?: unknown };
-      if (typeof obj.response === "string") text = obj.response;
-      else if (typeof obj.text === "string") text = obj.text;
+  let llamaErrMsg = "";
+  try {
+    let result: unknown;
+    try {
+      result = await runLlamaVision();
+    } catch (firstErr) {
+      const msg = firstErr instanceof Error ? firstErr.message : String(firstErr);
+      // One-time automatic acceptance for Meta Llama 3.2 Vision license agreement (code 5016)
+      if (/5016|agree|license/i.test(msg)) {
+        await c.env.AI.run("@cf/meta/llama-3.2-11b-vision-instruct", { prompt: "agree" });
+        result = await runLlamaVision();
+      } else {
+        throw firstErr;
+      }
     }
 
-    text = text.trim();
+    const text = extractAiText(result);
+    if (text) return c.json({ text, model: "llama-3.2-11b-vision" });
+  } catch (err) {
+    llamaErrMsg = err instanceof Error ? err.message : String(err);
+  }
+
+  // Automatic fallback to LLaVA 1.5 if Llama 3.2 Vision is unavailable or errors
+  try {
+    const fallbackResult = await c.env.AI.run("@cf/llava-hf/llava-1.5-7b-hf", {
+      prompt: ocrPrompt,
+      image: imageBytes,
+      max_tokens: 512,
+    });
+    const text = extractAiText(fallbackResult);
     if (!text) {
       return c.json({ error: "No handwriting text detected. Try writing slightly larger." }, 422);
     }
-
-    return c.json({ text });
-  } catch (err) {
+    return c.json({ text, model: "llava-1.5-7b" });
+  } catch (fallbackErr) {
+    const fallbackMsg = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
     return c.json(
       {
-        error:
-          err instanceof Error
-            ? `OCR failed: ${err.message}`
-            : "Handwriting conversion failed. You can still attach it as an image.",
+        error: `Handwriting conversion failed (${llamaErrMsg || fallbackMsg}). You can still attach your note as an image.`,
       },
       502
     );

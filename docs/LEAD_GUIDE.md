@@ -142,7 +142,7 @@ Document classroom moments effortlessly:
 - **Voice-to-Text Dictation:** Tap **Dictate / Voice-to-Text** on desktop Chrome or Android for hands-free notes. On **iPad/iPhone**, tapping it focuses the box and reminds you to tap the **microphone key on your Apple keyboard** for reliable native dictation.
 - **Stylus Handwriting-to-Text Pad:**
   - Open the handwriting pad to write directly with an **Apple Pencil** or stylus.
-  - Toggle **Apple Pencil Only (Palm Rejection)** so resting your hand on the iPad screen does not create stray marks.
+  - **Automatic Palm Rejection:** Touching the pad with an Apple Pencil automatically locks into **Pencil Only** mode so resting your hand won't draw stray lines (and wide palm contacts are ignored in finger mode).
   - Tap **Convert to Text** to transcribe your handwriting into the observation box (powered privately by Cloudflare Workers AI), or attach the handwritten note as an image.
 - **Visibility Controls:**
   - `Internal Guide Note` — staff only, never visible to families.
