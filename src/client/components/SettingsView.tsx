@@ -11,6 +11,7 @@ import {
   Save,
   Settings,
   Shield,
+  Sparkles,
   Trash2,
   UserPlus,
   X,
@@ -28,6 +29,8 @@ interface SettingsViewProps {
   currentUser: AuthUser;
   classrooms: Classroom[];
   programs: Program[];
+  uiTheme?: "editorial" | "classic";
+  onToggleUiTheme?: (theme: "editorial" | "classic") => void;
   onUpdated: () => void;
   onOpenActivity?: () => void;
 }
@@ -38,6 +41,8 @@ export function SettingsView({
   currentUser,
   classrooms,
   programs,
+  uiTheme = "editorial",
+  onToggleUiTheme,
   onUpdated,
   onOpenActivity,
 }: SettingsViewProps) {
@@ -373,6 +378,45 @@ export function SettingsView({
 
   return (
     <div className="space-y-8">
+      {/* Appearance & Layout Theme Toggle */}
+      {onToggleUiTheme && (
+        <section className="rounded-2xl bg-white border border-stone-200 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-sage-900 flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-[#5D1694]" />
+              Appearance: Editorial Studio Design
+            </h2>
+            <p className="text-xs text-sage-700/85 max-w-2xl">
+              {uiTheme === "editorial"
+                ? "ON — Crisp white canvas, serif editorial greetings, and the 3-column Daily Overview dashboard with weekly activity chart, timeline, and tinted checklist cards."
+                : "OFF — Classic Forbes Academy soft lavender canvas and compact 3-tab Classroom Hub."}
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={uiTheme === "editorial"}
+            onClick={() => onToggleUiTheme(uiTheme === "editorial" ? "classic" : "editorial")}
+            className="inline-flex items-center gap-2.5 shrink-0 cursor-pointer"
+          >
+            <span className="text-xs font-semibold text-sage-800">
+              {uiTheme === "editorial" ? "ON" : "OFF"}
+            </span>
+            <span
+              className={`relative inline-flex h-7 w-12 items-center rounded-full transition-colors ${
+                uiTheme === "editorial" ? "bg-[#5D1694]" : "bg-stone-300"
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition-transform ${
+                  uiTheme === "editorial" ? "translate-x-6" : "translate-x-1"
+                }`}
+              />
+            </span>
+          </button>
+        </section>
+      )}
+
       {/* Classrooms Section */}
       <div className="space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">

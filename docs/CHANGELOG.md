@@ -4,7 +4,13 @@
 
 ---
 
-## 2026-12-31 — Personalized Student Profiles & Montessori Birthday Celebrations *(latest)*
+## 2026-12-31 — Toggleable Editorial Studio Design Mode *(latest)*
+- **Added:** **Editorial Studio** design mode inspired by modern editorial daily-overview layouts—crisp white canvas (`#FCFCFD`), **`Newsreader`** serif display greetings/titles, and a **3-column Daily Overview** on **Classroom Hub** (vertical schedule timeline, tinted left-accent grouped checklist cards, vibrant purple 7-day observation bar-chart hero card, and horizontal classroom progress breakdown bars).
+- **Added:** Persistent **ON / OFF toggle** inside **Settings & Classrooms → Appearance: Editorial Studio Design** so you can switch instantly between **Editorial Studio** and **Forbes Classic** (soft lavender canvas + classic 3-tab Classroom Hub).
+
+---
+
+## 2026-12-31 — Personalized Student Profiles & Montessori Birthday Celebrations (`7b42237`)
 - **Added (Private R2 Portrait Photos):** Staff can upload or snap a student portrait photo right on the Student Breakdown Page (`students.avatar_media_id` with idempotent migration). Photos appear on Student cards, Breakdown headers, Classroom Hub birthday cards, and the Parent Portal (strictly scoped so parents can only view their own child's portrait).
 - **Added ("About This Child" Personalization):** Pick from **6 soft accent themes** (*Lavender*, *Sunflower*, *Sage*, *Clay*, *Sky*, *Berry*) and record **Favorite Works & Interests**, **Greeting & Comfort Notes**, and **Birthday Celebration Notes**.
 - **Added (Montessori "Walk Around the Sun" Birthday Banners):** Automatically highlights birthdays occurring today or within 7 days on the **Student Breakdown Page**, **Students** directory cards, **Classroom Hub (Today's Focus)**, and the **Parent Portal**.

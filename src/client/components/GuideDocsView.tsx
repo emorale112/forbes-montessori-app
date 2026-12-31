@@ -438,8 +438,23 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Personalized Student Profiles & Montessori Birthday Celebrations",
+    title: "Toggleable Editorial Studio Design Mode",
     commit: "latest",
+    items: [
+      {
+        type: "Added",
+        text: "Editorial Studio theme with crisp white canvas, serif greeting typography, and a 3-column Daily Overview (schedule timeline, tinted left-accent checklists, purple weekly observation chart, and progress bars).",
+      },
+      {
+        type: "Added",
+        text: "1-click ON/OFF toggle in Settings & Classrooms → Appearance to switch anytime between Editorial Studio and Forbes Classic.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Personalized Student Profiles & Montessori Birthday Celebrations",
+    commit: "7b42237",
     items: [
       {
         type: "Added",

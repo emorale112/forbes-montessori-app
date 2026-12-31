@@ -4,6 +4,7 @@ import {
   Baby,
   BookOpen,
   Cake,
+  Check,
   CheckCircle2,
   CheckSquare,
   ClipboardCheck,
@@ -35,6 +36,8 @@ interface ClassroomHubProps {
   selectedClassroomId: string;
   selectedClassroomName: string;
   medRefreshTrigger: number;
+  uiTheme?: "editorial" | "classic";
+  userFullName?: string;
   onNewObservation: () => void;
   onOpenObservations: () => void;
   onOpenStudent: (studentId: string) => void;
@@ -51,6 +54,8 @@ export function ClassroomHub({
   selectedClassroomId,
   selectedClassroomName,
   medRefreshTrigger,
+  uiTheme = "editorial",
+  userFullName = "Guide",
   onNewObservation,
   onOpenObservations,
   onOpenStudent,
@@ -260,9 +265,109 @@ export function ClassroomHub({
     (daily?.nudges.staleObservationStudents.length ?? 0) +
     ((daily?.nudges.draftObservationCount ?? 0) > 0 ? 1 : 0);
 
+  const isEditorial = uiTheme === "editorial";
+  const firstName = userFullName.trim().split(/\s+/)[0] || "Guide";
+  const avatarInitials = userFullName
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("") || "FA";
+  const currentHour = new Date().getHours();
+  const greetingText =
+    currentHour < 12 ? "Good morning" : currentHour < 17 ? "Good afternoon" : "Good evening";
+  const weekdayUpper = new Date()
+    .toLocaleDateString("en-US", { weekday: "long" })
+    .toUpperCase();
+  const fullDateLabel = new Date().toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+
+  // 7-day observation bar chart (Mon -> Sun) for Editorial Studio hero card
+  const nowDate = new Date();
+  const dayLabels = ["M", "T", "W", "T", "F", "S", "S"];
+  const todayMonIdx = (nowDate.getDay() + 6) % 7;
+  const startOfWeek = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - todayMonIdx);
+  const weeklyCounts = [0, 0, 0, 0, 0, 0, 0];
+  let weeklyTotal = 0;
+  for (const obs of observations) {
+    const d = new Date(obs.observedAt);
+    if (Number.isNaN(d.getTime())) continue;
+    const diff = Math.floor(
+      (new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - startOfWeek.getTime()) /
+        (1000 * 60 * 60 * 24)
+    );
+    if (diff >= 0 && diff < 7) {
+      weeklyCounts[diff] += 1;
+      weeklyTotal += 1;
+    }
+  }
+  const maxWeeklyBar = Math.max(1, ...weeklyCounts);
+
+  // Classroom mastery breakdown for Editorial Studio horizontal bars
+  const progressTotals = students.reduce(
+    (acc, s) => {
+      acc.mastered += s.progressCounts.mastered;
+      acc.practiced += s.progressCounts.practiced;
+      acc.presented += s.progressCounts.presented;
+      acc.planned += s.progressCounts.planned;
+      return acc;
+    },
+    { mastered: 0, practiced: 0, presented: 0, planned: 0 }
+  );
+  const maxProgressBar = Math.max(
+    1,
+    progressTotals.mastered,
+    progressTotals.practiced,
+    progressTotals.presented,
+    progressTotals.planned
+  );
+
+  const editorialBirthdays = students
+    .map((stu) => ({ stu, bday: getStudentBirthdayInfo(stu.dateOfBirth) }))
+    .filter(
+      (entry): entry is { stu: StudentSummary; bday: NonNullable<ReturnType<typeof getStudentBirthdayInfo>> } =>
+        entry.bday !== null
+    )
+    .sort((a, b) => a.bday.daysUntil - b.bday.daysUntil);
+
   return (
     <div className="space-y-5">
-      {/* Compact Header Banner */}
+      {isEditorial ? (
+        /* Editorial Studio Greeting Header (Dribbble-inspired) */
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 pb-1">
+          <div>
+            <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-[#111827] leading-tight">
+              {greetingText}, {firstName}.
+            </h1>
+            <p className="mt-1 text-sm text-[#6B7280]">
+              Here&apos;s what matters today in {selectedClassroomName}.
+            </p>
+          </div>
+          <div className="flex items-center gap-3 self-start sm:self-auto">
+            <div className="text-right leading-tight hidden sm:block">
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-[#6B7280]">
+                {weekdayUpper}
+              </p>
+              <p className="text-sm font-medium text-[#111827]">{fullDateLabel}</p>
+            </div>
+            <div className="h-10 w-10 rounded-full bg-[#6D28D9] text-white text-xs font-semibold flex items-center justify-center shadow-xs shrink-0">
+              {avatarInitials}
+            </div>
+            <button
+              type="button"
+              onClick={onNewObservation}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#EDD015] px-3.5 py-2 text-xs font-semibold text-[#26133B] hover:bg-[#EBD859] shrink-0 cursor-pointer"
+            >
+              <PenSquare className="h-3.5 w-3.5" />
+              New Observation
+            </button>
+          </div>
+        </div>
+      ) : (
+      /* Compact Header Banner (Classic Mode) */
       <section className="rounded-2xl bg-[#5D1694] text-white p-4 sm:p-5 border-b-4 border-b-[#EDD015] shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
@@ -307,25 +412,38 @@ export function ClassroomHub({
           </div>
         </div>
       </section>
+      )}
 
       {/* Calm 3-Tab Switcher */}
       <div
         role="tablist"
         aria-label="Dashboard sections"
-        className="grid grid-cols-3 gap-1.5 rounded-2xl bg-white border border-stone-200 p-1.5 shadow-2xs"
+        className={
+          isEditorial
+            ? "inline-flex gap-1 border-b border-[#EAECEF] w-full"
+            : "grid grid-cols-3 gap-1.5 rounded-2xl bg-white border border-stone-200 p-1.5 shadow-2xs"
+        }
       >
         <button
           role="tab"
           type="button"
           aria-selected={hubTab === "focus"}
           onClick={() => setHubTab("focus")}
-          className={`rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-            hubTab === "focus"
-              ? "bg-[#5D1694] text-white shadow-xs"
-              : "text-sage-800 hover:bg-stone-50"
-          }`}
+          className={
+            isEditorial
+              ? `px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+                  hubTab === "focus"
+                    ? "border-[#6D28D9] text-[#111827]"
+                    : "border-transparent text-[#6B7280] hover:text-[#111827]"
+                }`
+              : `rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                  hubTab === "focus"
+                    ? "bg-[#5D1694] text-white shadow-xs"
+                    : "text-sage-800 hover:bg-stone-50"
+                }`
+          }
         >
-          Today&apos;s Focus
+          {isEditorial ? "Daily Overview" : "Today's Focus"}
           {todayMeds.filter((m) => !m.log).length > 0 && (
             <span
               className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
@@ -341,16 +459,24 @@ export function ClassroomHub({
           type="button"
           aria-selected={hubTab === "care"}
           onClick={() => setHubTab("care")}
-          className={`rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-            hubTab === "care"
-              ? "bg-[#5D1694] text-white shadow-xs"
-              : "text-sage-800 hover:bg-stone-50"
-          }`}
+          className={
+            isEditorial
+              ? `px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+                  hubTab === "care"
+                    ? "border-[#6D28D9] text-[#111827]"
+                    : "border-transparent text-[#6B7280] hover:text-[#111827]"
+                }`
+              : `rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                  hubTab === "care"
+                    ? "bg-[#5D1694] text-white shadow-xs"
+                    : "text-sage-800 hover:bg-stone-50"
+                }`
+          }
         >
           Attendance &amp; Care
           <span
             className={`ml-1.5 hidden sm:inline rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-              hubTab === "care" ? "bg-white/20 text-white" : "bg-stone-100 text-sage-700"
+              hubTab === "care" && !isEditorial ? "bg-white/20 text-white" : "bg-stone-100 text-sage-700"
             }`}
           >
             {presentCount}/{students.length}
@@ -361,17 +487,25 @@ export function ClassroomHub({
           type="button"
           aria-selected={hubTab === "lessons"}
           onClick={() => setHubTab("lessons")}
-          className={`rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-            hubTab === "lessons"
-              ? "bg-[#5D1694] text-white shadow-xs"
-              : "text-sage-800 hover:bg-stone-50"
-          }`}
+          className={
+            isEditorial
+              ? `px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+                  hubTab === "lessons"
+                    ? "border-[#6D28D9] text-[#111827]"
+                    : "border-transparent text-[#6B7280] hover:text-[#111827]"
+                }`
+              : `rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+                  hubTab === "lessons"
+                    ? "bg-[#5D1694] text-white shadow-xs"
+                    : "text-sage-800 hover:bg-stone-50"
+                }`
+          }
         >
           Lessons &amp; Exports
           {lessonsAndNudgesCount > 0 && (
             <span
               className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                hubTab === "lessons" ? "bg-white/20 text-white" : "bg-stone-100 text-sage-700"
+                hubTab === "lessons" && !isEditorial ? "bg-white/20 text-white" : "bg-stone-100 text-sage-700"
               }`}
             >
               {lessonsAndNudgesCount}
@@ -387,8 +521,466 @@ export function ClassroomHub({
         </div>
       )}
 
-      {/* TAB 1: TODAY'S FOCUS */}
-      {hubTab === "focus" && (
+      {/* TAB 1: EDITORIAL STUDIO 3-COLUMN DAILY OVERVIEW */}
+      {hubTab === "focus" && isEditorial && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* LEFT COLUMN: Vertical Schedule Timeline + Priorities */}
+          <div className="lg:col-span-3 space-y-6">
+            {/* Today's Schedule Timeline */}
+            <div className="space-y-3">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-[#6B7280]">
+                Today&apos;s Schedule
+              </p>
+              <div className="relative pl-5 space-y-4">
+                <div className="absolute left-[5px] top-1.5 bottom-1.5 w-px bg-[#EAECEF]" />
+                {[
+                  { time: "08:30", title: "Morning Work Cycle", sub: selectedClassroomName, dot: "bg-[#2563EB]" },
+                  ...todayMeds.map((med) => ({
+                    time: med.scheduledTime,
+                    title: `${med.studentName} · ${med.medicationName}`,
+                    sub: med.log ? `Logged (${med.log.status})` : `${med.dosage} · Tap to log`,
+                    dot: med.log ? "bg-emerald-500" : "bg-[#D97706]",
+                    med,
+                  })),
+                  { time: "12:00", title: "Lunch & Rest", sub: "Transition", dot: "bg-[#D1D5DB]" },
+                  { time: "14:00", title: "Afternoon Cycle", sub: "Observations & Dismissal", dot: "bg-[#7C3AED]" },
+                ].map((slot, i) => (
+                  <div key={`${slot.time}-${i}`} className="relative">
+                    <span className={`absolute -left-5 top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-[#FCFCFD] ${slot.dot}`} />
+                    <p className="text-[11px] font-medium text-[#6B7280]">{slot.time}</p>
+                    <p className={`text-xs font-semibold ${slot.title === "Lunch & Rest" ? "text-[#9CA3AF]" : "text-[#111827]"}`}>
+                      {slot.title}
+                    </p>
+                    <p className="text-[11px] text-[#6B7280]">{slot.sub}</p>
+                    {"med" in slot && slot.med && !slot.med.log && (
+                      <button
+                        type="button"
+                        disabled={loggingMedId === slot.med.id}
+                        onClick={() => void logMedication(slot.med!.id, "GIVEN")}
+                        className="mt-1 rounded-md bg-[#5D1694] px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-[#481278] cursor-pointer"
+                      >
+                        Mark Given
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Your Priorities & Watch */}
+            <div className="space-y-2.5">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-[#6B7280]">
+                Your Priorities
+              </p>
+
+              {/* Birthday Card (Warm Cream/Gold tint) */}
+              {editorialBirthdays.slice(0, 2).map(({ stu, bday }) => (
+                <button
+                  key={stu.id}
+                  type="button"
+                  onClick={() => onOpenStudent(stu.id)}
+                  className="w-full text-left rounded-xl bg-[#FEF9E7] border border-[#FDE68A] p-3.5 space-y-1.5 hover:bg-[#FDF3CC] transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#111827] flex items-center gap-1.5">
+                      <Cake className="h-3.5 w-3.5 text-[#D97706]" />
+                      {stu.preferredName}&apos;s {ordinalAge(bday.turningAge)} Birthday
+                    </span>
+                    <span className="text-[10px] font-semibold text-[#B45309]">{bday.label}</span>
+                  </div>
+                  <p className="text-[11px] text-[#92400E]">Walk Around the Sun</p>
+                </button>
+              ))}
+
+              {/* Allergy Watch Card */}
+              {allergyStudents.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onOpenStudent(allergyStudents[0].id)}
+                  className="w-full text-left rounded-xl bg-[#FEF9E7] border border-[#FDE68A] p-3.5 space-y-1 hover:bg-[#FDF3CC] transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#111827]">Allergy Watch</span>
+                    <span className="text-[11px] font-semibold text-[#B45309]">{allergyStudents.length}</span>
+                  </div>
+                  <p className="text-[11px] text-[#92400E] truncate">
+                    {allergyStudents.map((s) => s.preferredName).join(", ")}
+                  </p>
+                </button>
+              )}
+
+              {/* Non-Negotiables Progress Priority Card */}
+              <div className="rounded-xl bg-white border border-[#EAECEF] p-3.5 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-[#111827]">Daily Non-Negotiables</span>
+                  <span className="text-[11px] text-[#6B7280] font-medium">{nnPct}%</span>
+                </div>
+                <p className="text-[11px] text-[#6B7280]">{nnDone} of {nnTotal} checked off</p>
+                <div className="h-1.5 w-full rounded-full bg-[#F4F5F7] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-[#2563EB] transition-all"
+                    style={{ width: `${nnPct}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* Observation Nudge Card */}
+              <div className="rounded-xl bg-white border border-[#EAECEF] p-3.5 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-[#111827]">Needs Observation (7d+)</span>
+                  <span className="text-[11px] text-[#6B7280] font-medium">
+                    {daily?.nudges.staleObservationStudents.length ?? 0}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#6B7280]">
+                  {(daily?.nudges.staleObservationStudents.length ?? 0) === 0
+                    ? "Every child observed recently!"
+                    : daily!.nudges.staleObservationStudents
+                        .slice(0, 3)
+                        .map((s) => s.firstName)
+                        .join(", ")}
+                </p>
+                <div className="h-1.5 w-full rounded-full bg-[#F4F5F7] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-[#7C3AED] transition-all"
+                    style={{
+                      width: `${
+                        students.length > 0
+                          ? Math.round(
+                              ((students.length - (daily?.nudges.staleObservationStudents.length ?? 0)) /
+                                students.length) *
+                                100
+                            )
+                          : 100
+                      }%`,
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* CENTER COLUMN: Tinted Left-Accent Grouped Checklists */}
+          <div className="lg:col-span-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-[#6B7280]">
+                Daily Checklist &amp; Tasks
+              </p>
+              <button
+                type="button"
+                onClick={() => setHubTab("care")}
+                className="text-xs font-semibold text-[#2563EB] hover:underline cursor-pointer"
+              >
+                Attendance &amp; Care
+              </button>
+            </div>
+
+            {/* Card 1: Daily Non-Negotiables (Lavender tint + Purple bar) */}
+            <section className="rounded-2xl bg-white border border-[#EAECEF] overflow-hidden">
+              <div className="bg-[#F5F3FF] border-l-4 border-l-[#7C3AED] px-4 py-3 flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold text-[#111827]">Daily Non-Negotiables</h2>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#6D28D9]">
+                    {nnDone}/{nnTotal} Completed
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAddNn((v) => !v)}
+                  className="text-xs font-medium text-[#6D28D9] hover:underline cursor-pointer"
+                >
+                  {showAddNn ? "Close" : "+ Add"}
+                </button>
+              </div>
+              {showAddNn && (
+                <form
+                  onSubmit={(e) => void handleAddNonNegotiable(e)}
+                  className="px-4 py-2.5 bg-[#FCFCFD] border-b border-[#EAECEF] flex gap-2"
+                >
+                  <input
+                    type="text"
+                    required
+                    value={newNnTitle}
+                    onChange={(e) => setNewNnTitle(e.target.value)}
+                    placeholder="New daily checklist item..."
+                    className="flex-1 rounded-lg bg-white border border-[#EAECEF] px-2.5 py-1.5 text-xs"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-[#6D28D9] px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    Add
+                  </button>
+                </form>
+              )}
+              <div className="divide-y divide-[#F1F3F5]">
+                {(daily?.nonNegotiables ?? []).length === 0 ? (
+                  <p className="px-4 py-4 text-xs text-[#6B7280]">No non-negotiables added yet.</p>
+                ) : (
+                  (daily?.nonNegotiables ?? []).map((item) => (
+                    <label
+                      key={item.id}
+                      className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#FCFCFD] cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={item.completed}
+                          onChange={() => void toggleNonNegotiable(item.id, !item.completed)}
+                          className="sr-only"
+                        />
+                        <span
+                          className={`h-4 w-4 rounded flex items-center justify-center border shrink-0 transition-colors ${
+                            item.completed
+                              ? "bg-[#7C3AED] border-[#7C3AED] text-white"
+                              : "bg-white border-[#D1D5DB]"
+                          }`}
+                        >
+                          {item.completed && <Check className="h-3 w-3" />}
+                        </span>
+                        <span
+                          className={`text-xs truncate ${
+                            item.completed ? "line-through text-[#9CA3AF]" : "text-[#111827] font-medium"
+                          }`}
+                        >
+                          {item.title}
+                        </span>
+                      </span>
+                      <span className="text-[10px] text-[#9CA3AF] shrink-0">
+                        {item.completedByName ? item.completedByName.split(" ")[0] : item.category}
+                      </span>
+                    </label>
+                  ))
+                )}
+              </div>
+            </section>
+
+            {/* Card 2: Ready to Present Lessons (Ice Blue tint + Blue bar) */}
+            <section className="rounded-2xl bg-white border border-[#EAECEF] overflow-hidden">
+              <div className="bg-[#EFF6FF] border-l-4 border-l-[#2563EB] px-4 py-3 flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold text-[#111827]">Ready to Present</h2>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#2563EB]">
+                    Planned Montessori Lessons
+                  </p>
+                </div>
+                <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#2563EB]">
+                  {daily?.plannedLessons.length ?? 0}
+                </span>
+              </div>
+              <div className="divide-y divide-[#F1F3F5]">
+                {(daily?.plannedLessons ?? []).length === 0 ? (
+                  <p className="px-4 py-4 text-xs text-[#6B7280]">
+                    Assign a lesson as &ldquo;Planned&rdquo; on any student profile to queue it here.
+                  </p>
+                ) : (
+                  (daily?.plannedLessons ?? []).slice(0, 6).map((pl) => (
+                    <div
+                      key={`${pl.studentId}-${pl.curriculumItemId}`}
+                      className="px-4 py-3 flex items-center justify-between gap-2"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onOpenStudent(pl.studentId)}
+                        className="text-left min-w-0 cursor-pointer"
+                      >
+                        <p className="text-xs font-medium text-[#111827] truncate">{pl.lessonTitle}</p>
+                        <p className="text-[11px] text-[#6B7280] truncate">
+                          {pl.studentName} · {pl.area}
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void markPlannedAsPresented(pl.studentId, pl.curriculumItemId, pl.lessonTitle)
+                        }
+                        className="rounded-lg bg-[#EFF6FF] border border-[#BFDBFE] px-2.5 py-1 text-[10px] font-semibold text-[#1D4ED8] hover:bg-[#DBEAFE] shrink-0 cursor-pointer"
+                      >
+                        Presented
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </section>
+
+            {/* Card 3: Guide To-Dos (Warm Gold tint + Gold bar) */}
+            <section className="rounded-2xl bg-white border border-[#EAECEF] overflow-hidden">
+              <div className="bg-[#FEF9E7] border-l-4 border-l-[#EDD015] px-4 py-3 flex items-center justify-between">
+                <div>
+                  <h2 className="text-sm font-semibold text-[#111827]">Guide To-Dos</h2>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#B45309]">
+                    Classroom Prep &amp; Reminders
+                  </p>
+                </div>
+              </div>
+              <div className="divide-y divide-[#F1F3F5]">
+                {(daily?.todos ?? []).map((todo) => (
+                  <div key={todo.id} className="px-4 py-2.5 flex items-center justify-between gap-2">
+                    <label className="flex items-center gap-2.5 min-w-0 cursor-pointer flex-1">
+                      <input
+                        type="checkbox"
+                        checked={todo.completed}
+                        onChange={() => void toggleTodo(todo.id, !todo.completed)}
+                        className="sr-only"
+                      />
+                      <span
+                        className={`h-4 w-4 rounded flex items-center justify-center border shrink-0 transition-colors ${
+                          todo.completed
+                            ? "bg-[#2563EB] border-[#2563EB] text-white"
+                            : "bg-white border-[#D1D5DB]"
+                        }`}
+                      >
+                        {todo.completed && <Check className="h-3 w-3" />}
+                      </span>
+                      <span
+                        className={`text-xs truncate ${
+                          todo.completed ? "line-through text-[#9CA3AF]" : "text-[#111827]"
+                        }`}
+                      >
+                        {todo.title}
+                      </span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => void deleteTodo(todo.id)}
+                      aria-label="Delete task"
+                      className="text-[#9CA3AF] hover:text-red-600 p-0.5 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* Bottom "+ Add a task..." input matching Dribbble shot */}
+            <form onSubmit={(e) => void handleAddTodo(e)} className="flex gap-2">
+              <div className="relative flex-1">
+                <Plus className="h-3.5 w-3.5 text-[#9CA3AF] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  required
+                  value={newTodoTitle}
+                  onChange={(e) => setNewTodoTitle(e.target.value)}
+                  placeholder="Add a task..."
+                  className="w-full rounded-xl bg-white border border-dashed border-[#D1D5DB] pl-9 pr-3 py-2.5 text-xs text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#6D28D9]"
+                />
+              </div>
+              {newTodoTitle.trim() && (
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[#6D28D9] px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                >
+                  Add
+                </button>
+              )}
+            </form>
+          </div>
+
+          {/* RIGHT COLUMN: Hero Purple Weekly Chart + Progress Breakdown + Quick Actions */}
+          <div className="lg:col-span-4 space-y-4">
+            {/* Vibrant Purple Hero Card */}
+            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#5D1694] via-[#6D28D9] to-[#7E34B3] text-white p-5 shadow-md">
+              <div className="pointer-events-none absolute -top-10 -right-10 h-32 w-32 rounded-full bg-white/10" />
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-white/80">
+                Observations This Week
+              </p>
+              <p className="font-editorial mt-1 text-4xl font-bold leading-none">
+                {weeklyTotal} <span className="text-xl font-normal font-sans text-white/80">notes</span>
+              </p>
+              <p className="mt-1.5 text-xs text-white/80">
+                {presentCount}/{students.length} checked in today · {students.length} active students
+              </p>
+
+              {/* 7-Day Vertical Bar Chart */}
+              <div className="mt-5 grid grid-cols-7 gap-2 items-end h-20">
+                {dayLabels.map((lbl, idx) => {
+                  const cnt = weeklyCounts[idx];
+                  const pct = Math.max(18, Math.round((cnt / maxWeeklyBar) * 100));
+                  const isToday = idx === todayMonIdx;
+                  return (
+                    <div key={`${lbl}-${idx}`} className="flex flex-col items-center gap-1.5 h-full justify-end">
+                      <div
+                        title={`${cnt} observation${cnt === 1 ? "" : "s"}`}
+                        className={`w-full rounded-t-md transition-all ${
+                          isToday ? "bg-white shadow-xs" : "bg-white/30"
+                        }`}
+                        style={{ height: `${cnt === 0 ? 18 : pct}%` }}
+                      />
+                      <span className={`text-[10px] font-semibold ${isToday ? "text-white" : "text-white/65"}`}>
+                        {lbl}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* By Progress Stage Horizontal Bars */}
+            <section className="rounded-2xl bg-white border border-[#EAECEF] p-4 space-y-3">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-[#6B7280]">
+                Classroom Progress
+              </p>
+              <div className="space-y-3">
+                {[
+                  { label: "Mastered", value: progressTotals.mastered, color: "bg-[#2563EB]" },
+                  { label: "Practiced", value: progressTotals.practiced, color: "bg-[#7C3AED]" },
+                  { label: "Presented", value: progressTotals.presented, color: "bg-[#903DB3]" },
+                  { label: "Planned", value: progressTotals.planned, color: "bg-[#EDD015]" },
+                ].map((row) => (
+                  <div key={row.label} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-[#111827]">{row.label}</span>
+                      <span className="text-[11px] text-[#6B7280] font-medium">{row.value} lessons</span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-[#F4F5F7] overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${row.color} transition-all`}
+                        style={{ width: `${row.value === 0 ? 0 : Math.max(6, Math.round((row.value / maxProgressBar) * 100))}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* Quick Action Card */}
+            <section className="rounded-2xl bg-white border border-[#EAECEF] p-4 space-y-2.5">
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-[#6B7280]">
+                Quick Shortcuts
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setHubTab("care")}
+                  className="rounded-xl bg-[#F5F3FF] px-3 py-2.5 text-xs font-semibold text-[#5D1694] hover:bg-[#EDE9FE] cursor-pointer text-left"
+                >
+                  Attendance &amp; Care →
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenObservations}
+                  className="rounded-xl bg-[#EFF6FF] px-3 py-2.5 text-xs font-semibold text-[#1D4ED8] hover:bg-[#DBEAFE] cursor-pointer text-left"
+                >
+                  Observations →
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHubTab("lessons")}
+                className="w-full rounded-xl bg-[#F9FAFB] border border-[#EAECEF] px-3 py-2 text-xs font-medium text-[#374151] hover:bg-[#F3F4F6] cursor-pointer flex items-center justify-between"
+              >
+                <span>CSV Exports &amp; Follow-the-Child Nudges</span>
+                <Download className="h-3.5 w-3.5 text-[#6B7280]" />
+              </button>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 1: TODAY'S FOCUS (Classic Mode) */}
+      {hubTab === "focus" && !isEditorial && (
         <div className="space-y-4">
           {/* Today's Scheduled Medications — sleek single line when empty */}
           {todayMeds.length === 0 ? (

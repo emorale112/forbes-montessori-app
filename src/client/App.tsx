@@ -130,6 +130,15 @@ export default function App() {
   const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
   const [commsRefreshTrigger, setCommsRefreshTrigger] = useState(0);
   const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
+  const [uiTheme, setUiTheme] = useState<"editorial" | "classic">(() => {
+    if (typeof window === "undefined") return "editorial";
+    return window.localStorage.getItem("forbes_ui_theme") === "classic" ? "classic" : "editorial";
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.uiTheme = uiTheme;
+    window.localStorage.setItem("forbes_ui_theme", uiTheme);
+  }, [uiTheme]);
 
   const [bootstrap, setBootstrap] = useState<BootstrapResponse | null>(null);
   const [students, setStudents] = useState<StudentSummary[]>([]);
@@ -704,6 +713,8 @@ export default function App() {
               selectedClassroomId={selectedClassroomId}
               selectedClassroomName={selectedClassroomName}
               medRefreshTrigger={medRefreshTrigger}
+              uiTheme={uiTheme}
+              userFullName={authUser.fullName}
               onNewObservation={() => openNewObservationModal(null)}
               onOpenObservations={() => setActiveNav("observations")}
               onOpenStudent={openStudent}
@@ -764,6 +775,8 @@ export default function App() {
               currentUser={authUser}
               classrooms={bootstrap?.classrooms ?? []}
               programs={bootstrap?.programs ?? []}
+              uiTheme={uiTheme}
+              onToggleUiTheme={(next) => setUiTheme(next)}
               onUpdated={() => void loadAll(selectedClassroomId, { silent: true })}
               onOpenActivity={() => {
                 setActiveNav("activity");
@@ -802,6 +815,8 @@ export default function App() {
               selectedClassroomId={selectedClassroomId}
               selectedClassroomName={selectedClassroomName}
               medRefreshTrigger={medRefreshTrigger}
+              uiTheme={uiTheme}
+              userFullName={authUser.fullName}
               onNewObservation={() => openNewObservationModal(null)}
               onOpenObservations={() => setActiveNav("observations")}
               onOpenStudent={openStudent}
