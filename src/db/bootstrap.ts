@@ -43,6 +43,7 @@ const SCHEMA_STATEMENTS = [
     date_of_birth TEXT,
     enrollment_status TEXT NOT NULL DEFAULT 'ACTIVE',
     allergy_medical_alerts TEXT,
+    avatar_media_id TEXT,
     custom_fields_json TEXT NOT NULL DEFAULT '{}',
     external_cordelia_id TEXT,
     external_mrx_id TEXT,
@@ -339,6 +340,15 @@ export async function ensureDatabaseReady(db: D1Database): Promise<void> {
   }
   if (!nlColNames.has("blocks_json")) {
     await db.prepare("ALTER TABLE newsletters ADD COLUMN blocks_json TEXT").run();
+  }
+
+  // Safe idempotent migration for student profile photo column on existing production D1
+  const studentCols = await db.prepare("PRAGMA table_info(students)").all<{ name: string }>();
+  const hasAvatarMediaId = (studentCols.results ?? []).some(
+    (col) => col.name === "avatar_media_id"
+  );
+  if (!hasAvatarMediaId) {
+    await db.prepare("ALTER TABLE students ADD COLUMN avatar_media_id TEXT").run();
   }
 
   const countRow = await db

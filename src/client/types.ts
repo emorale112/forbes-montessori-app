@@ -93,6 +93,8 @@ export interface StudentSummary {
   dateOfBirth: string | null;
   enrollmentStatus: string;
   allergyMedicalAlerts: string | null;
+  avatarMediaId?: string | null;
+  avatarUrl?: string | null;
   customFields: Record<string, string>;
   externalCordeliaId: string | null;
   externalMrxId: string | null;

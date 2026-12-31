@@ -438,8 +438,23 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Full Parent Signups Suite (Resend Emails, Reminders & Slot Generator)",
+    title: "Personalized Student Profiles & Montessori Birthday Celebrations",
     commit: "latest",
+    items: [
+      {
+        type: "Added",
+        text: "Private R2 student portrait photos (tap the camera badge on any child's profile), 6 soft accent color themes, and Favorite Works, Comfort, and Birthday Celebration notes.",
+      },
+      {
+        type: "Added",
+        text: "Automatic Montessori Walk Around the Sun birthday banners (today & upcoming 7 days) on Student profiles, Classroom Hub, and Parent Portal.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Full Parent Signups Suite (Resend Emails, Reminders & Slot Generator)",
+    commit: "3493832",
     items: [
       {
         type: "Added",

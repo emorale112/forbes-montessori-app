@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  Cake,
   CalendarCheck,
   CalendarPlus,
   Clock,
@@ -11,6 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { NewsletterCard } from "./NewsletterCard.tsx";
+import { getProfileTheme, getStudentBirthdayInfo, ordinalAge } from "../studentTheme.ts";
 import type {
   CareLogItem,
   MessageItem,
@@ -235,19 +237,38 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
   const publishedObservations = (detail?.observations ?? []).filter(
     (o) => o.visibility === "PUBLISHED"
   );
+  const activeStudent = students.find((s) => s.id === selectedId) ?? null;
+  const activeTheme = getProfileTheme(activeStudent?.customFields.profile_theme);
+  const activeBday = getStudentBirthdayInfo(activeStudent?.dateOfBirth);
 
   return (
     <div className="space-y-5">
       <div className="rounded-2xl bg-[#5D1694] text-white p-5 sm:p-6 border-b-4 border-b-[#EDD015] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-xs">
-        <div>
-          <p className="inline-flex items-center gap-1.5 rounded-full bg-[#EDD015]/20 border border-[#EDD015]/50 px-2.5 py-0.5 text-[11px] font-semibold text-[#FDF7CC]">
-            <Lock className="h-3 w-3 text-[#EDD015]" />
-            Family Portal · Strictly Scoped to One Family
-          </p>
-          <h1 className="mt-2 text-2xl font-semibold">Forbes Academy Parent Portal</h1>
-          <p className="mt-1 text-sm text-white/85">
-            Your child&apos;s published moments, Montessori journey, daily care logs, messages, newsletters, and signups.
-          </p>
+        <div className="flex items-center gap-3.5">
+          {activeStudent?.avatarUrl ? (
+            <img
+              src={activeStudent.avatarUrl}
+              alt={`${activeStudent.preferredName} portrait`}
+              className="h-14 w-14 rounded-2xl object-cover ring-2 ring-[#EDD015] shrink-0"
+            />
+          ) : activeStudent ? (
+            <div
+              className={`h-14 w-14 rounded-2xl ${activeTheme.avatarBgClass} ${activeTheme.avatarTextClass} ring-2 ring-[#EDD015] font-semibold text-lg flex items-center justify-center shrink-0`}
+            >
+              {activeStudent.firstName[0]}
+              {activeStudent.lastName[0]}
+            </div>
+          ) : null}
+          <div>
+            <p className="inline-flex items-center gap-1.5 rounded-full bg-[#EDD015]/20 border border-[#EDD015]/50 px-2.5 py-0.5 text-[11px] font-semibold text-[#FDF7CC]">
+              <Lock className="h-3 w-3 text-[#EDD015]" />
+              Family Portal · Strictly Scoped to One Family
+            </p>
+            <h1 className="mt-1.5 text-2xl font-semibold">Forbes Academy Parent Portal</h1>
+            <p className="mt-0.5 text-sm text-white/85">
+              Your child&apos;s published moments, Montessori journey, daily care logs, messages, newsletters, and signups.
+            </p>
+          </div>
         </div>
         {students.length > 0 && (
           <select
@@ -264,6 +285,24 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
           </select>
         )}
       </div>
+
+      {activeStudent && activeBday && (
+        <div className="rounded-2xl bg-[#FDF7CC] border border-[#EDD015] p-4 flex items-center gap-3 text-[#26133B]">
+          <div className="h-10 w-10 rounded-full bg-[#5D1694] text-[#EDD015] flex items-center justify-center shrink-0">
+            <Cake className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold">
+              {activeBday.isToday
+                ? `Happy ${ordinalAge(activeBday.turningAge)} Birthday, ${activeStudent.preferredName}!`
+                : `${activeStudent.preferredName}'s ${ordinalAge(activeBday.turningAge)} Birthday is ${activeBday.label.toLowerCase()}!`}
+            </p>
+            <p className="text-xs text-[#481278]">
+              Celebrating another joyful Montessori Walk Around the Sun at Forbes Academy.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Parent Tabs */}
       <div className="flex flex-wrap gap-2">

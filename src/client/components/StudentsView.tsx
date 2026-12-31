@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Archive,
   ArrowLeft,
   BookOpen,
+  Cake,
+  Camera,
   CheckCircle2,
   Download,
   FileText,
   GraduationCap,
+  Heart,
   Lock,
   Pencil,
   PenSquare,
@@ -25,6 +28,13 @@ import {
   X,
 } from "lucide-react";
 import { formatTime12h, localIsoDate } from "./MedicationAlarmBanner.tsx";
+import {
+  getProfileTheme,
+  getStudentBirthdayInfo,
+  ordinalAge,
+  PROFILE_THEME_LIST,
+  type ProfileThemeKey,
+} from "../studentTheme.ts";
 import type {
   Classroom,
   HouseholdSummary,
@@ -119,6 +129,12 @@ export function StudentsView({
   const [editFamilyPhone, setEditFamilyPhone] = useState("");
   const [editExtendedDay, setEditExtendedDay] = useState("");
   const [editPickup, setEditPickup] = useState("");
+  const [editProfileTheme, setEditProfileTheme] = useState<ProfileThemeKey>("lavender");
+  const [editFavoriteWorks, setEditFavoriteWorks] = useState("");
+  const [editComfortNotes, setEditComfortNotes] = useState("");
+  const [editBirthdayNotes, setEditBirthdayNotes] = useState("");
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -503,7 +519,61 @@ export function StudentsView({
     setEditFamilyPhone(detail.student.primaryPhone ?? "");
     setEditExtendedDay(detail.student.customFields.extended_day ?? "");
     setEditPickup(detail.student.customFields.pickup_authorized ?? "");
+    setEditProfileTheme(getProfileTheme(detail.student.customFields.profile_theme).key);
+    setEditFavoriteWorks(detail.student.customFields.favorite_works ?? "");
+    setEditComfortNotes(detail.student.customFields.comfort_notes ?? "");
+    setEditBirthdayNotes(detail.student.customFields.birthday_notes ?? "");
     setEditingStudent(true);
+  }
+
+  async function handleAvatarUpload(file: File | null) {
+    if (!file || !selectedStudentId) return;
+    setUploadingAvatar(true);
+    setDetailError(null);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      form.append("caption", "Student profile portrait");
+      const upRes = await fetch("/api/media/upload", { method: "POST", body: form });
+      const upData = (await upRes.json()) as { asset?: { id: string }; error?: string };
+      if (!upRes.ok || !upData.asset?.id) {
+        throw new Error(upData.error ?? "Could not upload photo.");
+      }
+      const patchRes = await fetch(`/api/students/${encodeURIComponent(selectedStudentId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatarMediaId: upData.asset.id }),
+      });
+      if (!patchRes.ok) throw new Error("Could not save profile photo.");
+      await fetchDetail(selectedStudentId, { silent: true });
+      onDataChanged();
+      setStatusMessage("Profile photo updated!");
+      setTimeout(() => setStatusMessage(null), 3000);
+    } catch (err) {
+      setDetailError(err instanceof Error ? err.message : "Photo upload failed.");
+    } finally {
+      setUploadingAvatar(false);
+    }
+  }
+
+  async function handleRemoveAvatar() {
+    if (!selectedStudentId) return;
+    setUploadingAvatar(true);
+    try {
+      const res = await fetch(`/api/students/${encodeURIComponent(selectedStudentId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatarMediaId: null }),
+      });
+      if (res.ok) {
+        await fetchDetail(selectedStudentId, { silent: true });
+        onDataChanged();
+        setStatusMessage("Profile photo removed.");
+        setTimeout(() => setStatusMessage(null), 2500);
+      }
+    } finally {
+      setUploadingAvatar(false);
+    }
   }
 
   async function handleSaveStudentEdit(e: React.FormEvent) {
@@ -517,6 +587,13 @@ export function StudentsView({
       else delete mergedCustomFields.extended_day;
       if (editPickup.trim()) mergedCustomFields.pickup_authorized = editPickup.trim();
       else delete mergedCustomFields.pickup_authorized;
+      mergedCustomFields.profile_theme = editProfileTheme;
+      if (editFavoriteWorks.trim()) mergedCustomFields.favorite_works = editFavoriteWorks.trim();
+      else delete mergedCustomFields.favorite_works;
+      if (editComfortNotes.trim()) mergedCustomFields.comfort_notes = editComfortNotes.trim();
+      else delete mergedCustomFields.comfort_notes;
+      if (editBirthdayNotes.trim()) mergedCustomFields.birthday_notes = editBirthdayNotes.trim();
+      else delete mergedCustomFields.birthday_notes;
 
       const res = await fetch(`/api/students/${encodeURIComponent(selectedStudentId)}`, {
         method: "PATCH",
@@ -661,9 +738,46 @@ export function StudentsView({
             {detailError}
           </div>
         ) : detail ? (
+          (() => {
+            const theme = getProfileTheme(detail.student.customFields.profile_theme);
+            const bday = getStudentBirthdayInfo(detail.student.dateOfBirth);
+            const favoriteWorks = detail.student.customFields.favorite_works;
+            const comfortNotes = detail.student.customFields.comfort_notes;
+            const birthdayNotes = detail.student.customFields.birthday_notes;
+            const otherCustomFields = Object.entries(detail.student.customFields).filter(
+              ([k]) =>
+                !["profile_theme", "favorite_works", "comfort_notes", "birthday_notes"].includes(k)
+            );
+            return (
           <>
+            {/* Montessori "Walk Around the Sun" Birthday Celebration Banner */}
+            {bday && (
+              <div className="rounded-2xl bg-gradient-to-r from-[#5D1694] via-[#6F23AB] to-[#5D1694] text-white p-4 sm:p-5 border-b-4 border-b-[#EDD015] flex flex-wrap items-center justify-between gap-3 shadow-xs">
+                <div className="flex items-center gap-3">
+                  <div className="h-10 w-10 rounded-full bg-[#EDD015] text-[#26133B] flex items-center justify-center shrink-0">
+                    <Cake className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#FDF7CC]">
+                      Montessori Walk Around the Sun · {bday.label}
+                    </p>
+                    <p className="text-base font-semibold">
+                      {bday.isToday
+                        ? `Happy ${ordinalAge(bday.turningAge)} Birthday, ${detail.student.preferredName}!`
+                        : `${detail.student.preferredName} turns ${bday.turningAge} ${bday.label.toLowerCase()}!`}
+                    </p>
+                    {birthdayNotes && (
+                      <p className="text-xs text-white/85 mt-0.5">
+                        Celebration notes: {birthdayNotes}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Profile Header */}
-            <section className="rounded-2xl bg-white border border-stone-200 p-5 sm:p-6 space-y-4">
+            <section className={`rounded-2xl bg-white border border-stone-200 ${theme.headerBorderClass} p-5 sm:p-6 space-y-4`}>
               {editingStudent ? (
                 <form onSubmit={(e) => void handleSaveStudentEdit(e)} className="space-y-3">
                   <div className="flex items-center justify-between">
@@ -767,6 +881,57 @@ export function StudentsView({
                       className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
                     />
                   </div>
+
+                  {/* Personalization & Montessori Celebration Notes */}
+                  <div className="rounded-xl bg-[#F8F4FC]/70 border border-[#5D1694]/15 p-3.5 space-y-3">
+                    <p className="text-xs font-semibold text-[#481278]">
+                      Personalize Profile &amp; Birthday Preferences
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-medium text-sage-700">Accent color:</span>
+                      {PROFILE_THEME_LIST.map((t) => (
+                        <button
+                          key={t.key}
+                          type="button"
+                          onClick={() => setEditProfileTheme(t.key)}
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium border cursor-pointer ${
+                            editProfileTheme === t.key
+                              ? "bg-white border-sage-900 text-sage-900 shadow-xs"
+                              : "bg-white/60 border-stone-200 text-sage-700 hover:bg-white"
+                          }`}
+                        >
+                          <span
+                            className="h-3 w-3 rounded-full"
+                            style={{ backgroundColor: t.swatchHex }}
+                          />
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      type="text"
+                      value={editFavoriteWorks}
+                      onChange={(e) => setEditFavoriteWorks(e.target.value)}
+                      placeholder="Favorite works & interests (e.g. Pouring water, Pink Tower, gardening)"
+                      className="w-full rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
+                    />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <input
+                        type="text"
+                        value={editComfortNotes}
+                        onChange={(e) => setEditComfortNotes(e.target.value)}
+                        placeholder="Greeting & comfort notes (e.g. Prefers a quiet morning wave)"
+                        className="rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
+                      />
+                      <input
+                        type="text"
+                        value={editBirthdayNotes}
+                        onChange={(e) => setEditBirthdayNotes(e.target.value)}
+                        placeholder="Birthday celebration notes (e.g. Loves sunflowers, fruit kabobs)"
+                        className="rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
+                      />
+                    </div>
+                  </div>
                   <div className="flex justify-end gap-2">
                     <button
                       type="button"
@@ -787,47 +952,94 @@ export function StudentsView({
               ) : (
                 <>
                   <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h1 className="text-2xl font-semibold text-sage-900">
-                          {detail.student.firstName} {detail.student.lastName}
-                        </h1>
-                        <span className="rounded-full bg-sage-100 text-sage-800 px-2.5 py-0.5 text-xs font-medium">
-                          {detail.student.classroomName} · {detail.student.curriculumFramework}
-                        </span>
-                        {detail.student.enrollmentStatus !== "ACTIVE" && (
-                          <span className="rounded-full bg-[#EDD015]/40 text-[#26133B] border border-[#E0C304] px-2.5 py-0.5 text-xs font-semibold">
-                            {detail.student.enrollmentStatus} · Archived
-                          </span>
+                    <div className="flex items-start gap-3.5">
+                      <div className="relative shrink-0">
+                        <input
+                          ref={avatarInputRef}
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            void handleAvatarUpload(e.target.files?.[0] ?? null);
+                            e.target.value = "";
+                          }}
+                        />
+                        {detail.student.avatarUrl ? (
+                          <img
+                            src={detail.student.avatarUrl}
+                            alt={`${detail.student.preferredName} portrait`}
+                            className={`h-16 w-16 rounded-2xl object-cover ${theme.ringClass}`}
+                          />
+                        ) : (
+                          <div
+                            className={`h-16 w-16 rounded-2xl ${theme.avatarBgClass} ${theme.avatarTextClass} ${theme.ringClass} font-semibold text-xl flex items-center justify-center`}
+                          >
+                            {detail.student.firstName[0]}
+                            {detail.student.lastName[0]}
+                          </div>
                         )}
-                        {detail.student.dateOfBirth && (
-                          <span className="text-xs text-sage-700/80">
-                            {calculateAge(detail.student.dateOfBirth)}
+                        <button
+                          type="button"
+                          disabled={uploadingAvatar}
+                          onClick={() => avatarInputRef.current?.click()}
+                          title="Upload or change portrait photo"
+                          className="no-print absolute -bottom-1.5 -right-1.5 h-7 w-7 rounded-full bg-white border border-stone-200 shadow-xs flex items-center justify-center text-sage-800 hover:bg-[#F8F4FC] hover:text-[#5D1694] cursor-pointer"
+                        >
+                          <Camera className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h1 className="text-2xl font-semibold text-sage-900">
+                            {detail.student.firstName} {detail.student.lastName}
+                          </h1>
+                          <span className="rounded-full bg-sage-100 text-sage-800 px-2.5 py-0.5 text-xs font-medium">
+                            {detail.student.classroomName} · {detail.student.curriculumFramework}
                           </span>
+                          {detail.student.enrollmentStatus !== "ACTIVE" && (
+                            <span className="rounded-full bg-[#EDD015]/40 text-[#26133B] border border-[#E0C304] px-2.5 py-0.5 text-xs font-semibold">
+                              {detail.student.enrollmentStatus} · Archived
+                            </span>
+                          )}
+                          {detail.student.dateOfBirth && (
+                            <span className="text-xs text-sage-700/80">
+                              {calculateAge(detail.student.dateOfBirth)}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-sm text-sage-700/85">
+                          {detail.student.householdName}
+                          {detail.student.primaryEmail ? ` · ${detail.student.primaryEmail}` : ""}
+                          {detail.student.primaryPhone ? ` · ${detail.student.primaryPhone}` : ""}
+                        </p>
+                        {detail.student.avatarUrl && (
+                          <button
+                            type="button"
+                            disabled={uploadingAvatar}
+                            onClick={() => void handleRemoveAvatar()}
+                            className="no-print mt-0.5 text-[11px] text-sage-700/70 hover:text-red-600 hover:underline cursor-pointer"
+                          >
+                            Remove photo
+                          </button>
+                        )}
+                        {detail.siblings.length > 0 && (
+                          <p className="mt-1 text-xs text-sage-700 flex items-center gap-1.5">
+                            <Users className="h-3.5 w-3.5" />
+                            Linked sibling{detail.siblings.length === 1 ? "" : "s"}:{" "}
+                            {detail.siblings.map((sib, idx) => (
+                              <button
+                                key={sib.id}
+                                type="button"
+                                onClick={() => onSelectStudent(sib.id)}
+                                className="underline font-medium hover:text-sage-900 cursor-pointer"
+                              >
+                                {sib.firstName}
+                                {idx < detail.siblings.length - 1 ? "," : ""}
+                              </button>
+                            ))}
+                          </p>
                         )}
                       </div>
-                      <p className="mt-1 text-sm text-sage-700/85">
-                        {detail.student.householdName}
-                        {detail.student.primaryEmail ? ` · ${detail.student.primaryEmail}` : ""}
-                        {detail.student.primaryPhone ? ` · ${detail.student.primaryPhone}` : ""}
-                      </p>
-                      {detail.siblings.length > 0 && (
-                        <p className="mt-1 text-xs text-sage-700 flex items-center gap-1.5">
-                          <Users className="h-3.5 w-3.5" />
-                          Linked sibling{detail.siblings.length === 1 ? "" : "s"}:{" "}
-                          {detail.siblings.map((sib, idx) => (
-                            <button
-                              key={sib.id}
-                              type="button"
-                              onClick={() => onSelectStudent(sib.id)}
-                              className="underline font-medium hover:text-sage-900 cursor-pointer"
-                            >
-                              {sib.firstName}
-                              {idx < detail.siblings.length - 1 ? "," : ""}
-                            </button>
-                          ))}
-                        </p>
-                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 no-print">
                       <button
@@ -910,9 +1122,41 @@ export function StudentsView({
                     </div>
                   )}
 
-                  {Object.keys(detail.student.customFields).length > 0 && (
+                  {(favoriteWorks || comfortNotes || birthdayNotes) && (
+                    <div className={`rounded-xl ${theme.accentBgClass} border border-stone-200/80 p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-3`}>
+                      {favoriteWorks && (
+                        <div>
+                          <p className="text-[11px] font-semibold text-sage-800 flex items-center gap-1">
+                            <Heart className="h-3 w-3 text-[#5D1694]" />
+                            Favorite Works &amp; Interests
+                          </p>
+                          <p className="text-xs text-sage-900 mt-0.5">{favoriteWorks}</p>
+                        </div>
+                      )}
+                      {comfortNotes && (
+                        <div>
+                          <p className="text-[11px] font-semibold text-sage-800 flex items-center gap-1">
+                            <Sparkles className="h-3 w-3 text-[#5D1694]" />
+                            Greeting &amp; Comfort Notes
+                          </p>
+                          <p className="text-xs text-sage-900 mt-0.5">{comfortNotes}</p>
+                        </div>
+                      )}
+                      {birthdayNotes && (
+                        <div>
+                          <p className="text-[11px] font-semibold text-sage-800 flex items-center gap-1">
+                            <Cake className="h-3 w-3 text-[#5D1694]" />
+                            Birthday Celebration Notes
+                          </p>
+                          <p className="text-xs text-sage-900 mt-0.5">{birthdayNotes}</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {otherCustomFields.length > 0 && (
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-                      {Object.entries(detail.student.customFields).map(([key, val]) => (
+                      {otherCustomFields.map(([key, val]) => (
                         <div key={key} className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2">
                           <p className="text-[11px] font-medium uppercase tracking-wide text-sage-700/75">
                             {key.replace(/_/g, " ")}
@@ -1691,6 +1935,8 @@ export function StudentsView({
               </div>
             )}
           </>
+            );
+          })()
         ) : null}
       </div>
     );
@@ -1877,6 +2123,8 @@ export function StudentsView({
               stu.progressCounts.practiced +
               stu.progressCounts.mastered +
               stu.progressCounts.review;
+            const stuTheme = getProfileTheme(stu.customFields.profile_theme);
+            const stuBday = getStudentBirthdayInfo(stu.dateOfBirth);
             return (
               <button
                 key={stu.id}
@@ -1886,16 +2134,34 @@ export function StudentsView({
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="h-11 w-11 rounded-full bg-sage-100 text-sage-800 font-semibold flex items-center justify-center shrink-0">
-                      {stu.firstName[0]}
-                      {stu.lastName[0]}
-                    </div>
+                    {stu.avatarUrl ? (
+                      <img
+                        src={stu.avatarUrl}
+                        alt={`${stu.preferredName} portrait`}
+                        className={`h-11 w-11 rounded-full object-cover shrink-0 ${stuTheme.ringClass}`}
+                      />
+                    ) : (
+                      <div
+                        className={`h-11 w-11 rounded-full ${stuTheme.avatarBgClass} ${stuTheme.avatarTextClass} ${stuTheme.ringClass} font-semibold flex items-center justify-center shrink-0`}
+                      >
+                        {stu.firstName[0]}
+                        {stu.lastName[0]}
+                      </div>
+                    )}
                     <div className="min-w-0">
-                      {stu.enrollmentStatus !== "ACTIVE" && (
-                        <span className="inline-block mb-1 rounded-full bg-[#EDD015]/35 text-[#26133B] px-2 py-0.5 text-[10px] font-semibold">
-                          {stu.enrollmentStatus}
-                        </span>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1">
+                        {stu.enrollmentStatus !== "ACTIVE" && (
+                          <span className="inline-block mb-0.5 rounded-full bg-[#EDD015]/35 text-[#26133B] px-2 py-0.5 text-[10px] font-semibold">
+                            {stu.enrollmentStatus}
+                          </span>
+                        )}
+                        {stuBday && (
+                          <span className="inline-flex items-center gap-1 mb-0.5 rounded-full bg-[#FDF7CC] border border-[#EDD015] text-[#481278] px-2 py-0.5 text-[10px] font-semibold">
+                            <Cake className="h-2.5 w-2.5" />
+                            {stuBday.isToday ? `Turns ${stuBday.turningAge} today!` : `${stuBday.label}`}
+                          </span>
+                        )}
+                      </div>
                       <p className="font-semibold text-sage-900 truncate">
                         {stu.firstName} {stu.lastName}
                       </p>

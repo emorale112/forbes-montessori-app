@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Baby,
   BookOpen,
+  Cake,
   CheckCircle2,
   CheckSquare,
   ClipboardCheck,
@@ -17,6 +18,7 @@ import {
   Users,
 } from "lucide-react";
 import { formatTime12h, getMedUrgency, localIsoDate } from "./MedicationAlarmBanner.tsx";
+import { getProfileTheme, getStudentBirthdayInfo, ordinalAge } from "../studentTheme.ts";
 import type {
   BootstrapResponse,
   DailyDashboardResponse,
@@ -675,6 +677,79 @@ export function ClassroomHub({
           )}
         </section>
           </div>
+
+          {/* Upcoming Birthdays — Montessori Walk Around the Sun (only shown when within 7 days) */}
+          {(() => {
+            const upcomingBirthdays = students
+              .map((stu) => ({ stu, bday: getStudentBirthdayInfo(stu.dateOfBirth) }))
+              .filter(
+                (entry): entry is { stu: StudentSummary; bday: NonNullable<ReturnType<typeof getStudentBirthdayInfo>> } =>
+                  entry.bday !== null
+              )
+              .sort((a, b) => a.bday.daysUntil - b.bday.daysUntil);
+
+            if (upcomingBirthdays.length === 0) return null;
+            return (
+              <section className="rounded-2xl bg-[#F8F4FC] border border-[#5D1694]/25 p-4 space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <Cake className="h-4 w-4 text-[#5D1694]" />
+                  <h2 className="text-sm font-semibold text-[#26133B]">
+                    Upcoming Birthdays — Walk Around the Sun ({upcomingBirthdays.length})
+                  </h2>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  {upcomingBirthdays.map(({ stu, bday }) => {
+                    const theme = getProfileTheme(stu.customFields.profile_theme);
+                    return (
+                      <button
+                        key={stu.id}
+                        type="button"
+                        onClick={() => onOpenStudent(stu.id)}
+                        className="w-full text-left rounded-xl bg-white border border-[#5D1694]/15 p-3 flex items-center justify-between gap-2.5 hover:bg-[#FDF7CC]/40 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {stu.avatarUrl ? (
+                            <img
+                              src={stu.avatarUrl}
+                              alt={`${stu.preferredName} portrait`}
+                              className={`h-9 w-9 rounded-full object-cover shrink-0 ${theme.ringClass}`}
+                            />
+                          ) : (
+                            <div
+                              className={`h-9 w-9 rounded-full ${theme.avatarBgClass} ${theme.avatarTextClass} font-semibold text-xs flex items-center justify-center shrink-0`}
+                            >
+                              {stu.firstName[0]}
+                              {stu.lastName[0]}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-sage-900 truncate">
+                              {stu.preferredName} {stu.lastName} · Turning {ordinalAge(bday.turningAge)}
+                            </p>
+                            <p className="text-[11px] text-sage-700/80 truncate">
+                              {stu.classroomName}
+                              {stu.customFields.birthday_notes
+                                ? ` · ${stu.customFields.birthday_notes}`
+                                : ""}
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold shrink-0 ${
+                            bday.isToday
+                              ? "bg-[#EDD015] text-[#26133B]"
+                              : "bg-[#F8F4FC] text-[#481278]"
+                          }`}
+                        >
+                          {bday.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })()}
 
           {/* Allergy & Medical Watch (only shown when flags exist) */}
           {allergyStudents.length > 0 && (

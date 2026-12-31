@@ -1113,6 +1113,7 @@ app.patch("/api/students/:id", async (c) => {
     classroomId?: string | null;
     enrollmentStatus?: string;
     allergyMedicalAlerts?: string | null;
+    avatarMediaId?: string | null;
     customFields?: Record<string, string>;
     household?: {
       familyName?: string;
@@ -1156,6 +1157,10 @@ app.patch("/api/students/:id", async (c) => {
         body.allergyMedicalAlerts !== undefined
           ? body.allergyMedicalAlerts?.trim() || null
           : existing.allergyMedicalAlerts,
+      avatarMediaId:
+        body.avatarMediaId !== undefined
+          ? body.avatarMediaId?.trim() || null
+          : existing.avatarMediaId,
       customFieldsJson: nextCustomFieldsJson,
       updatedAt: now,
     })
@@ -1396,39 +1401,53 @@ app.get("/api/media/:id/file", async (c) => {
     }
 
     if (!asset.observationId) {
-      // Allow viewing published newsletter header banners OR inline gallery photos scoped to the family's classrooms
-      const pubNewsletters = await db
-        .select({
-          classroomId: newsletters.classroomId,
-          status: newsletters.status,
-          bannerMediaId: newsletters.bannerMediaId,
-          blocksJson: newsletters.blocksJson,
-        })
-        .from(newsletters)
-        .where(eq(newsletters.status, "PUBLISHED"));
-
-      const matchingNewsletters = pubNewsletters.filter((n) => {
-        if (n.bannerMediaId === asset.id) return true;
-        if (!n.blocksJson) return false;
-        const parsed = safeJsonParse<{ galleryMediaIds?: string[] }>(n.blocksJson, {});
-        return Array.isArray(parsed.galleryMediaIds) && parsed.galleryMediaIds.includes(asset.id);
-      });
-
-      if (matchingNewsletters.length === 0) {
-        return c.json({ error: "Access denied" }, 403);
-      }
-      const familyStudents = await db
-        .select({ classroomId: students.classroomId })
+      // 1. Allow viewing own child's student profile avatar photo
+      const matchingAvatars = await db
+        .select({ id: students.id })
         .from(students)
-        .where(eq(students.householdId, currentUser.householdId));
-      const familyClassrooms = new Set(
-        familyStudents.map((s) => s.classroomId).filter((id): id is string => Boolean(id))
-      );
-      const allowedBanner = matchingNewsletters.some(
-        (n) => !n.classroomId || familyClassrooms.has(n.classroomId)
-      );
-      if (!allowedBanner) {
-        return c.json({ error: "Access denied" }, 403);
+        .where(
+          and(
+            eq(students.householdId, currentUser.householdId),
+            eq(students.avatarMediaId, asset.id)
+          )
+        )
+        .limit(1);
+
+      if (matchingAvatars.length === 0) {
+        // 2. Otherwise allow viewing published newsletter header banners OR inline gallery photos scoped to the family's classrooms
+        const pubNewsletters = await db
+          .select({
+            classroomId: newsletters.classroomId,
+            status: newsletters.status,
+            bannerMediaId: newsletters.bannerMediaId,
+            blocksJson: newsletters.blocksJson,
+          })
+          .from(newsletters)
+          .where(eq(newsletters.status, "PUBLISHED"));
+
+        const matchingNewsletters = pubNewsletters.filter((n) => {
+          if (n.bannerMediaId === asset.id) return true;
+          if (!n.blocksJson) return false;
+          const parsed = safeJsonParse<{ galleryMediaIds?: string[] }>(n.blocksJson, {});
+          return Array.isArray(parsed.galleryMediaIds) && parsed.galleryMediaIds.includes(asset.id);
+        });
+
+        if (matchingNewsletters.length === 0) {
+          return c.json({ error: "Access denied" }, 403);
+        }
+        const familyStudents = await db
+          .select({ classroomId: students.classroomId })
+          .from(students)
+          .where(eq(students.householdId, currentUser.householdId));
+        const familyClassrooms = new Set(
+          familyStudents.map((s) => s.classroomId).filter((id): id is string => Boolean(id))
+        );
+        const allowedBanner = matchingNewsletters.some(
+          (n) => !n.classroomId || familyClassrooms.has(n.classroomId)
+        );
+        if (!allowedBanner) {
+          return c.json({ error: "Access denied" }, 403);
+        }
       }
     } else {
       const [obs] = await db
@@ -1569,6 +1588,8 @@ app.get("/api/students", async (c) => {
       dateOfBirth: s.dateOfBirth,
       enrollmentStatus: s.enrollmentStatus,
       allergyMedicalAlerts: s.allergyMedicalAlerts,
+      avatarMediaId: s.avatarMediaId ?? null,
+      avatarUrl: s.avatarMediaId ? `/api/media/${encodeURIComponent(s.avatarMediaId)}/file` : null,
       customFields: safeJsonParse<Record<string, string>>(s.customFieldsJson, {}),
       externalCordeliaId: currentUser.role === "PARENT" ? null : s.externalCordeliaId,
       externalMrxId: currentUser.role === "PARENT" ? null : s.externalMrxId,
@@ -1815,6 +1836,10 @@ app.get("/api/students/:id", async (c) => {
       dateOfBirth: student.dateOfBirth,
       enrollmentStatus: student.enrollmentStatus,
       allergyMedicalAlerts: student.allergyMedicalAlerts,
+      avatarMediaId: student.avatarMediaId ?? null,
+      avatarUrl: student.avatarMediaId
+        ? `/api/media/${encodeURIComponent(student.avatarMediaId)}/file`
+        : null,
       customFields: safeJsonParse<Record<string, string>>(student.customFieldsJson, {}),
       externalCordeliaId: currentUser.role === "PARENT" ? null : student.externalCordeliaId,
       externalMrxId: currentUser.role === "PARENT" ? null : student.externalMrxId,

@@ -103,6 +103,8 @@ export const students = sqliteTable("students", {
   enrollmentStatus: text("enrollment_status").notNull().default("ACTIVE"),
   /** Prominent allergy / medical alert summary rendered on classroom views */
   allergyMedicalAlerts: text("allergy_medical_alerts"),
+  /** Optional private R2 portrait photo media_assets.id */
+  avatarMediaId: text("avatar_media_id"),
   /** Unlimited Cordelia-style custom school fields stored as JSON */
   customFieldsJson: text("custom_fields_json").notNull().default("{}"),
   externalCordeliaId: text("external_cordelia_id"),

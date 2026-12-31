@@ -4,7 +4,14 @@
 
 ---
 
-## 2026-12-31 — Full Parent Signups Suite (Resend Confirmations, Reminders & Slot Generator) *(latest)*
+## 2026-12-31 — Personalized Student Profiles & Montessori Birthday Celebrations *(latest)*
+- **Added (Private R2 Portrait Photos):** Staff can upload or snap a student portrait photo right on the Student Breakdown Page (`students.avatar_media_id` with idempotent migration). Photos appear on Student cards, Breakdown headers, Classroom Hub birthday cards, and the Parent Portal (strictly scoped so parents can only view their own child's portrait).
+- **Added ("About This Child" Personalization):** Pick from **6 soft accent themes** (*Lavender*, *Sunflower*, *Sage*, *Clay*, *Sky*, *Berry*) and record **Favorite Works & Interests**, **Greeting & Comfort Notes**, and **Birthday Celebration Notes**.
+- **Added (Montessori "Walk Around the Sun" Birthday Banners):** Automatically highlights birthdays occurring today or within 7 days on the **Student Breakdown Page**, **Students** directory cards, **Classroom Hub (Today's Focus)**, and the **Parent Portal**.
+
+---
+
+## 2026-12-31 — Full Parent Signups Suite (Resend Confirmations, Reminders & Slot Generator) (`3493832`)
 - **Added (Resend Emails):** Automatic branded confirmation & cancellation emails when families reserve or release signup slots (`src/worker/email.ts`, replies routed to `erik@forbes.academy`).
 - **Added (1-Click Reminders):** **`Send Reminders`** (emails every signed-up family their exact slot) and **`Remind Unsigned`** (emails active families in that room/school who haven't signed up yet) via `POST /api/signups/:eventId/remind`.
 - **Added (Conference Slot Generator):** Auto-generate `15 / 20 / 30 / 45 / 60 min` conference slots between start/end times with optional day prefix.
