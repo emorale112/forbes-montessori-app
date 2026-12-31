@@ -373,7 +373,13 @@ export interface SignupSlotItem {
   claimedCount: number;
   isFull: boolean;
   claimedByMe: boolean;
-  claims: Array<{ id: string; label: string; householdId?: string; mine: boolean }>;
+  claims: Array<{
+    id: string;
+    label: string;
+    householdId?: string;
+    notes?: string | null;
+    mine: boolean;
+  }>;
 }
 
 export interface SignupEventItem {

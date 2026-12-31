@@ -4,7 +4,17 @@
 
 ---
 
-## 2026-12-31 — Calmer, Plain-English "Apple Notes" Styling for Curriculum, Students & Observations *(latest)*
+## 2026-12-31 — Full Parent Signups Suite (Resend Confirmations, Reminders & Slot Generator) *(latest)*
+- **Added (Resend Emails):** Automatic branded confirmation & cancellation emails when families reserve or release signup slots (`src/worker/email.ts`, replies routed to `erik@forbes.academy`).
+- **Added (1-Click Reminders):** **`Send Reminders`** (emails every signed-up family their exact slot) and **`Remind Unsigned`** (emails active families in that room/school who haven't signed up yet) via `POST /api/signups/:eventId/remind`.
+- **Added (Conference Slot Generator):** Auto-generate `15 / 20 / 30 / 45 / 60 min` conference slots between start/end times with optional day prefix.
+- **Added (Classroom Scoping):** Events now target **Whole School** or a specific classroom (parents only see signups relevant to their child's room).
+- **Added (Calendar & Notes):** Parents get an optional note box and 1-tap **`Add to Calendar` (`.ics`)** download on reserved slots.
+- **Added (Staff Roster Tools):** Staff can **Assign Family** / remove claims on any slot, **Print** a clean sign-in sheet, and delete past events (`DELETE /api/signups/:eventId`).
+
+---
+
+## 2026-12-31 — Calmer, Plain-English "Apple Notes" Styling for Curriculum, Students & Observations (`3ba33b4`)
 - **Changed:** Removed extra visual clutter and technical labels across **Curriculum & Albums**, **Students**, and **Observations**.
 - **Curriculum & Albums:** Clean search bar, understated subject tabs, quiet **`Import CSV`** link, and all advanced options (`Sort`, `Age level`, `Source`, `Texas TEKS`, and `Albums / Cards`) tucked quietly under **`More`**.
 - **Students:** Inline plain-English **`Sort: A–Z ▾`** selector beside `Active / Archived` tabs, with classroom and alert toggles tucked under **`More`**.

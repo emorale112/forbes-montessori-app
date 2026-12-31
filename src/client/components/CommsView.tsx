@@ -10,8 +10,10 @@ import {
   Newspaper,
   Pencil,
   Plus,
+  Printer,
   Send,
   Trash2,
+  UserPlus,
   X,
 } from "lucide-react";
 import { NEWSLETTER_TEMPLATES, NewsletterCard } from "./NewsletterCard.tsx";
@@ -75,11 +77,22 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
   const [events, setEvents] = useState<SignupEventItem[]>([]);
   const [evTitle, setEvTitle] = useState("");
   const [evCategory, setEvCategory] = useState("CONFERENCE");
+  const [evClassroomId, setEvClassroomId] = useState("");
   const [evDate, setEvDate] = useState("");
   const [evDesc, setEvDesc] = useState("");
   const [slotDrafts, setSlotDrafts] = useState<Array<{ label: string; capacity: number }>>([
     { label: "", capacity: 1 },
   ]);
+  const [showSlotGen, setShowSlotGen] = useState(false);
+  const [genPrefix, setGenPrefix] = useState("");
+  const [genStart, setGenStart] = useState("08:30");
+  const [genEnd, setGenEnd] = useState("15:00");
+  const [genMinutes, setGenMinutes] = useState(20);
+  const [assigningSlotId, setAssigningSlotId] = useState<string | null>(null);
+  const [assignHouseholdId, setAssignHouseholdId] = useState("");
+  const [assignNote, setAssignNote] = useState("");
+  const [confirmDeleteEventId, setConfirmDeleteEventId] = useState<string | null>(null);
+  const [remindingEventId, setRemindingEventId] = useState<string | null>(null);
 
   function flash(msg: string) {
     setToast(msg);
@@ -390,6 +403,38 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
     }
   }
 
+  function formatMinutes12h(totalMins: number): string {
+    const h24 = Math.floor(totalMins / 60) % 24;
+    const m = totalMins % 60;
+    const ampm = h24 >= 12 ? "PM" : "AM";
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    return `${h12}:${String(m).padStart(2, "0")} ${ampm}`;
+  }
+
+  function handleGenerateTimeSlots() {
+    const [sh, sm] = genStart.split(":").map(Number);
+    const [eh, em] = genEnd.split(":").map(Number);
+    if (Number.isNaN(sh) || Number.isNaN(sm) || Number.isNaN(eh) || Number.isNaN(em)) return;
+    const startMins = sh * 60 + sm;
+    const endMins = eh * 60 + em;
+    const step = Math.max(5, Math.min(120, genMinutes));
+    const generated: Array<{ label: string; capacity: number }> = [];
+    const prefix = genPrefix.trim() ? `${genPrefix.trim()} ` : "";
+    for (let t = startMins; t + step <= endMins && generated.length < 40; t += step) {
+      generated.push({
+        label: `${prefix}${formatMinutes12h(t)} – ${formatMinutes12h(t + step)}`,
+        capacity: 1,
+      });
+    }
+    if (generated.length === 0) {
+      flash("End time must be after start time.");
+      return;
+    }
+    setSlotDrafts(generated);
+    setShowSlotGen(false);
+    flash(`Generated ${generated.length} time slots!`);
+  }
+
   async function handleCreateSignupEvent(e: React.FormEvent) {
     e.preventDefault();
     const cleanSlots = slotDrafts.filter((s) => s.label.trim());
@@ -400,6 +445,7 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
       body: JSON.stringify({
         title: evTitle.trim(),
         category: evCategory,
+        classroomId: evClassroomId || null,
         eventDate: evDate || null,
         description: evDesc.trim() || null,
         slots: cleanSlots,
@@ -409,10 +455,122 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
       setEvTitle("");
       setEvDesc("");
       setEvDate("");
+      setEvClassroomId("");
       setSlotDrafts([{ label: "", capacity: 1 }]);
       await loadSignups();
       flash("Signup event published for families!");
     }
+  }
+
+  async function handleDeleteSignupEvent(eventId: string) {
+    const res = await fetch(`/api/signups/${encodeURIComponent(eventId)}`, { method: "DELETE" });
+    if (res.ok) {
+      setConfirmDeleteEventId(null);
+      await loadSignups();
+      flash("Signup event deleted.");
+    }
+  }
+
+  async function handleSendSignupReminders(eventId: string, mode: "SIGNED_UP" | "UNSIGNED") {
+    setRemindingEventId(`${eventId}:${mode}`);
+    try {
+      const res = await fetch(`/api/signups/${encodeURIComponent(eventId)}/remind`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode }),
+      });
+      const data = (await res.json()) as {
+        sentCount?: number;
+        failedCount?: number;
+        skippedNoEmail?: number;
+        totalTargets?: number;
+        error?: string;
+      };
+      if (!res.ok) {
+        flash(data.error ?? "Could not send reminders.");
+        return;
+      }
+      if ((data.totalTargets ?? 0) === 0) {
+        flash(mode === "SIGNED_UP" ? "No families have claimed a slot yet." : "Every family has already signed up!");
+      } else {
+        const extra = (data.skippedNoEmail ?? 0) > 0 ? ` (${data.skippedNoEmail} missing email)` : "";
+        flash(`Sent ${data.sentCount ?? 0} of ${data.totalTargets ?? 0} reminder email(s)${extra}.`);
+      }
+    } finally {
+      setRemindingEventId(null);
+    }
+  }
+
+  async function handleStaffAssignSlot(slotId: string) {
+    if (!assignHouseholdId) return;
+    const res = await fetch(`/api/signups/slots/${encodeURIComponent(slotId)}/claim`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        householdId: assignHouseholdId,
+        notes: assignNote.trim() || undefined,
+      }),
+    });
+    const data = (await res.json()) as { emailSent?: boolean; error?: string };
+    if (!res.ok) {
+      flash(data.error ?? "Could not assign family.");
+      return;
+    }
+    setAssigningSlotId(null);
+    setAssignHouseholdId("");
+    setAssignNote("");
+    await loadSignups();
+    flash(data.emailSent ? "Family assigned & confirmation email sent!" : "Family assigned to slot.");
+  }
+
+  async function handleStaffRemoveClaim(slotId: string, householdId: string) {
+    const res = await fetch(
+      `/api/signups/slots/${encodeURIComponent(slotId)}/claim?householdId=${encodeURIComponent(householdId)}`,
+      { method: "DELETE" }
+    );
+    if (res.ok) {
+      await loadSignups();
+      flash("Removed family from slot.");
+    }
+  }
+
+  function handlePrintSignupSheet(ev: SignupEventItem) {
+    const w = window.open("", "_blank", "width=800,height=600");
+    if (!w) return;
+    const rows = ev.slots
+      .map(
+        (s) => `
+          <tr>
+            <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;font-weight:600;">${s.label}</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;">${s.claimedCount}/${s.capacity}</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;">${
+              s.claims.length > 0
+                ? s.claims.map((cl) => `${cl.label}${cl.notes ? ` (${cl.notes})` : ""}`).join("<br/>")
+                : "<span style='color:#9ca3af;'>Open</span>"
+            }</td>
+            <td style="padding:10px 12px;border-bottom:1px solid #e5e7eb;width:120px;">&nbsp;</td>
+          </tr>`
+      )
+      .join("");
+    w.document.write(`<!doctype html><html><head><title>${ev.title} — Sign-In Sheet</title></head>
+      <body style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;padding:28px;color:#26133B;">
+        <h1 style="margin:0 0 4px;color:#5D1694;">${ev.title}</h1>
+        <p style="margin:0 0 18px;font-size:13px;color:#4b5563;">Forbes Academy Montessori · ${ev.classroomName}${ev.eventDate ? ` · ${ev.eventDate}` : ""}</p>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;">
+          <thead>
+            <tr style="background:#F8F4FC;text-align:left;">
+              <th style="padding:10px 12px;border-bottom:2px solid #5D1694;">Time Slot / Item</th>
+              <th style="padding:10px 12px;border-bottom:2px solid #5D1694;">Filled</th>
+              <th style="padding:10px 12px;border-bottom:2px solid #5D1694;">Family &amp; Notes</th>
+              <th style="padding:10px 12px;border-bottom:2px solid #5D1694;">Check-In</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </body></html>`);
+    w.document.close();
+    w.focus();
+    w.print();
   }
 
   const totalUnread = threads.reduce((sum, t) => sum + (t.unreadCount ?? 0), 0);
@@ -1036,14 +1194,19 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
             onSubmit={(e) => void handleCreateSignupEvent(e)}
             className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3 shadow-xs"
           >
-            <h2 className="text-sm font-semibold text-sage-900">Create Parent Signup Event</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-sage-900">Create Parent Signup Event</h2>
+              <span className="text-[11px] text-sage-700/80">
+                Auto-sends confirmation emails via Resend when families claim or cancel
+              </span>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <input
                 type="text"
                 required
                 value={evTitle}
                 onChange={(e) => setEvTitle(e.target.value)}
-                placeholder="e.g., Fall Classroom Volunteering"
+                placeholder="e.g., Spring Parent-Teacher Conferences"
                 className="sm:col-span-2 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
               />
               <select
@@ -1058,6 +1221,19 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
               </select>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <select
+                value={evClassroomId}
+                onChange={(e) => setEvClassroomId(e.target.value)}
+                aria-label="Target classroom or whole school"
+                className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+              >
+                <option value="">Whole School</option>
+                {classrooms.map((cls) => (
+                  <option key={cls.id} value={cls.id}>
+                    {cls.name} only
+                  </option>
+                ))}
+              </select>
               <input
                 type="date"
                 value={evDate}
@@ -1069,12 +1245,77 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
                 value={evDesc}
                 onChange={(e) => setEvDesc(e.target.value)}
                 placeholder="Short description for parents"
-                className="sm:col-span-2 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
               />
             </div>
 
             <div className="space-y-2 pt-1">
-              <p className="text-xs font-semibold text-sage-700">Available Time Slots / Items</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-sage-700">Available Time Slots / Items</p>
+                <button
+                  type="button"
+                  onClick={() => setShowSlotGen((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#F8F4FC] border border-[#5D1694]/25 px-2.5 py-1 text-[11px] font-semibold text-[#481278] hover:bg-[#5D1694] hover:text-white transition-colors cursor-pointer"
+                >
+                  <Clock className="h-3 w-3" />
+                  {showSlotGen ? "Hide Slot Generator" : "Auto-Generate Conference Times"}
+                </button>
+              </div>
+
+              {showSlotGen && (
+                <div className="rounded-xl bg-[#F8F4FC] border border-[#5D1694]/20 p-3 grid grid-cols-2 sm:grid-cols-5 gap-2 items-end">
+                  <div>
+                    <label className="block text-[10px] font-semibold text-sage-800 mb-0.5">Day Prefix</label>
+                    <input
+                      type="text"
+                      value={genPrefix}
+                      onChange={(e) => setGenPrefix(e.target.value)}
+                      placeholder="e.g. Fri"
+                      className="w-full rounded-lg bg-white border border-stone-200 px-2 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-sage-800 mb-0.5">Start</label>
+                    <input
+                      type="time"
+                      value={genStart}
+                      onChange={(e) => setGenStart(e.target.value)}
+                      className="w-full rounded-lg bg-white border border-stone-200 px-2 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-sage-800 mb-0.5">End</label>
+                    <input
+                      type="time"
+                      value={genEnd}
+                      onChange={(e) => setGenEnd(e.target.value)}
+                      className="w-full rounded-lg bg-white border border-stone-200 px-2 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-sage-800 mb-0.5">Length</label>
+                    <select
+                      value={genMinutes}
+                      onChange={(e) => setGenMinutes(Number(e.target.value))}
+                      className="w-full rounded-lg bg-white border border-stone-200 px-2 py-1.5 text-xs"
+                    >
+                      <option value={15}>15 min</option>
+                      <option value={20}>20 min</option>
+                      <option value={30}>30 min</option>
+                      <option value={45}>45 min</option>
+                      <option value={60}>60 min</option>
+                    </select>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleGenerateTimeSlots}
+                    className="col-span-2 sm:col-span-1 rounded-lg bg-[#5D1694] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#481278] cursor-pointer"
+                  >
+                    Generate
+                  </button>
+                </div>
+              )}
+
               {slotDrafts.map((slot, idx) => (
                 <div key={idx} className="flex gap-2">
                   <input
@@ -1135,42 +1376,204 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
           </form>
 
           <div className="space-y-4">
-            {events.map((ev) => (
-              <article key={ev.id} className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3">
-                <div>
-                  <span className="rounded-full bg-[#FDF7CC] text-[#481278] px-2.5 py-0.5 text-[10px] font-semibold">
-                    {ev.category}
-                  </span>
-                  <h3 className="text-base font-semibold text-sage-900 mt-1">{ev.title}</h3>
-                  {ev.description && <p className="text-xs text-sage-700/85 mt-0.5">{ev.description}</p>}
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {ev.slots.map((slot) => (
-                    <div
-                      key={slot.id}
-                      className="rounded-xl bg-stone-50 border border-stone-200 p-3 flex items-center justify-between gap-2 text-xs"
-                    >
-                      <div>
-                        <p className="font-semibold text-sage-900">{slot.label}</p>
-                        <p className="text-[11px] text-sage-700/80">
-                          {slot.claimedCount}/{slot.capacity} filled
-                          {slot.claims.length > 0
-                            ? ` · ${slot.claims.map((cl) => cl.label).join(", ")}`
-                            : ""}
-                        </p>
+            {events.map((ev) => {
+              const totalSpots = ev.slots.reduce((s, sl) => s + sl.capacity, 0);
+              const filledSpots = ev.slots.reduce((s, sl) => s + sl.claimedCount, 0);
+              return (
+                <article key={ev.id} className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded-full bg-[#FDF7CC] text-[#481278] px-2.5 py-0.5 text-[10px] font-semibold">
+                          {ev.category}
+                        </span>
+                        <span className="rounded-full bg-[#F8F4FC] text-[#481278] px-2.5 py-0.5 text-[10px] font-medium">
+                          {ev.classroomName}
+                        </span>
+                        {ev.eventDate && (
+                          <span className="rounded-full bg-stone-100 text-sage-700 px-2.5 py-0.5 text-[10px] font-medium">
+                            {ev.eventDate}
+                          </span>
+                        )}
+                        <span className="text-[11px] font-medium text-sage-700/80">
+                          {filledSpots}/{totalSpots} spots filled
+                        </span>
                       </div>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold shrink-0 ${
-                          slot.isFull ? "bg-emerald-100 text-emerald-800" : "bg-sage-100 text-sage-800"
-                        }`}
-                      >
-                        {slot.isFull ? "Full" : "Open"}
-                      </span>
+                      <h3 className="text-base font-semibold text-sage-900 mt-1.5">{ev.title}</h3>
+                      {ev.description && <p className="text-xs text-sage-700/85 mt-0.5">{ev.description}</p>}
                     </div>
-                  ))}
-                </div>
-              </article>
-            ))}
+
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={remindingEventId === `${ev.id}:SIGNED_UP`}
+                        onClick={() => void handleSendSignupReminders(ev.id, "SIGNED_UP")}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#5D1694] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#481278] disabled:opacity-50 cursor-pointer"
+                      >
+                        <Mail className="h-3 w-3" />
+                        {remindingEventId === `${ev.id}:SIGNED_UP` ? "Sending..." : "Send Reminders"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={remindingEventId === `${ev.id}:UNSIGNED`}
+                        onClick={() => void handleSendSignupReminders(ev.id, "UNSIGNED")}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#5D1694]/25 bg-[#F8F4FC] px-2.5 py-1.5 text-[11px] font-semibold text-[#481278] hover:bg-[#5D1694] hover:text-white disabled:opacity-50 transition-colors cursor-pointer"
+                      >
+                        <Send className="h-3 w-3" />
+                        Remind Unsigned
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handlePrintSignupSheet(ev)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-sage-800 hover:bg-stone-50 cursor-pointer"
+                      >
+                        <Printer className="h-3 w-3" />
+                        Print
+                      </button>
+                      {confirmDeleteEventId === ev.id ? (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => void handleDeleteSignupEvent(ev.id)}
+                            className="rounded-lg bg-red-600 px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteEventId(null)}
+                            className="rounded-lg border border-stone-200 px-2 py-1.5 text-[11px] cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteEventId(ev.id)}
+                          aria-label="Delete signup event"
+                          className="rounded-lg border border-red-200 bg-red-50 p-1.5 text-red-700 hover:bg-red-100 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {ev.slots.map((slot) => (
+                      <div
+                        key={slot.id}
+                        className="rounded-xl bg-stone-50 border border-stone-200 p-3 space-y-2 text-xs"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="font-semibold text-sage-900">{slot.label}</p>
+                            <p className="text-[11px] text-sage-700/80">
+                              {slot.claimedCount}/{slot.capacity} filled
+                            </p>
+                          </div>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold shrink-0 ${
+                              slot.isFull ? "bg-emerald-100 text-emerald-800" : "bg-sage-100 text-sage-800"
+                            }`}
+                          >
+                            {slot.isFull ? "Full" : "Open"}
+                          </span>
+                        </div>
+
+                        {slot.claims.length > 0 && (
+                          <div className="space-y-1">
+                            {slot.claims.map((cl) => (
+                              <div
+                                key={cl.id}
+                                className="flex items-center justify-between gap-2 rounded-lg bg-white border border-stone-200/80 px-2.5 py-1.5"
+                              >
+                                <div className="min-w-0">
+                                  <span className="font-medium text-sage-900">{cl.label}</span>
+                                  {cl.notes && (
+                                    <p className="text-[10px] text-sage-700/80 truncate">{cl.notes}</p>
+                                  )}
+                                </div>
+                                {cl.householdId && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleStaffRemoveClaim(slot.id, cl.householdId!)}
+                                    aria-label="Remove family from slot"
+                                    className="text-stone-400 hover:text-red-600 p-0.5 cursor-pointer"
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {!slot.isFull && (
+                          assigningSlotId === slot.id ? (
+                            <div className="rounded-lg bg-white border border-[#5D1694]/25 p-2 space-y-1.5">
+                              <select
+                                value={assignHouseholdId}
+                                onChange={(e) => setAssignHouseholdId(e.target.value)}
+                                className="w-full rounded-lg bg-stone-50 border border-stone-200 px-2 py-1 text-[11px]"
+                              >
+                                <option value="">Select family...</option>
+                                {threads.map((t) => (
+                                  <option key={t.householdId} value={t.householdId}>
+                                    {t.familyName}
+                                  </option>
+                                ))}
+                              </select>
+                              <input
+                                type="text"
+                                value={assignNote}
+                                onChange={(e) => setAssignNote(e.target.value)}
+                                placeholder="Optional note (e.g. bringing fruit)"
+                                className="w-full rounded-lg bg-stone-50 border border-stone-200 px-2 py-1 text-[11px]"
+                              />
+                              <div className="flex justify-end gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAssigningSlotId(null);
+                                    setAssignHouseholdId("");
+                                    setAssignNote("");
+                                  }}
+                                  className="rounded-md border border-stone-200 px-2 py-0.5 text-[10px] cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={!assignHouseholdId}
+                                  onClick={() => void handleStaffAssignSlot(slot.id)}
+                                  className="rounded-md bg-[#5D1694] px-2.5 py-0.5 text-[10px] font-semibold text-white disabled:opacity-40 cursor-pointer"
+                                >
+                                  Assign
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAssigningSlotId(slot.id);
+                                setAssignHouseholdId(threads[0]?.householdId ?? "");
+                              }}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#5D1694] hover:underline cursor-pointer"
+                            >
+                              <UserPlus className="h-3 w-3" />
+                              Assign Family
+                            </button>
+                          )
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </div>
       )}

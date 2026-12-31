@@ -438,8 +438,23 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Calmer, Plain-English Layout for Curriculum, Students & Observations",
+    title: "Full Parent Signups Suite (Resend Emails, Reminders & Slot Generator)",
     commit: "latest",
+    items: [
+      {
+        type: "Added",
+        text: "Automatic branded Resend confirmation & cancellation emails when families claim or release signup slots, plus 1-click Send Reminders and Remind Unsigned buttons.",
+      },
+      {
+        type: "Added",
+        text: "Auto-Generate Conference Times (15–60 min slots), Classroom vs. Whole School scoping, parent optional notes, 1-tap Add to Calendar (.ics), staff Assign/Remove family, printable sign-in sheet, and Delete event.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Calmer, Plain-English Layout for Curriculum, Students & Observations",
+    commit: "3ba33b4",
     items: [
       {
         type: "Changed",

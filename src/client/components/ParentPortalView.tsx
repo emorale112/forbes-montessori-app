@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   CalendarCheck,
+  CalendarPlus,
   Clock,
   Heart,
   Lock,
@@ -147,9 +148,57 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
     }
   }
 
+  const [slotNotes, setSlotNotes] = useState<Record<string, string>>({});
+
+  function downloadSignupIcs(ev: SignupEventItem, slotLabel: string) {
+    const cleanSlug = ev.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "event";
+    const dateDigits = ev.eventDate ? ev.eventDate.replace(/-/g, "") : new Date().toISOString().slice(0, 10).replace(/-/g, "");
+
+    // Parse optional "9:00 AM – 9:20 AM" style range from slot label
+    const timeMatches = [...slotLabel.matchAll(/(\d{1,2}):(\d{2})\s*(AM|PM)/gi)];
+    const to24 = (hStr: string, mStr: string, ap: string) => {
+      let h = Number(hStr);
+      if (ap.toUpperCase() === "PM" && h < 12) h += 12;
+      if (ap.toUpperCase() === "AM" && h === 12) h = 0;
+      return `${String(h).padStart(2, "0")}${mStr}00`;
+    };
+
+    const dtLines =
+      timeMatches.length >= 2
+        ? [
+            `DTSTART:${dateDigits}T${to24(timeMatches[0][1], timeMatches[0][2], timeMatches[0][3])}`,
+            `DTEND:${dateDigits}T${to24(timeMatches[1][1], timeMatches[1][2], timeMatches[1][3])}`,
+          ]
+        : [`DTSTART;VALUE=DATE:${dateDigits}`];
+
+    const escapeIcs = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\n/g, "\\n");
+    const ics = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Forbes Academy Montessori//Parent Portal//EN",
+      "BEGIN:VEVENT",
+      `UID:${ev.id}-${Date.now()}@portal.forbes.academy`,
+      ...dtLines,
+      `SUMMARY:${escapeIcs(`${ev.title} (${slotLabel})`)}`,
+      `DESCRIPTION:${escapeIcs([ev.description, ev.classroomName].filter(Boolean).join(" · "))}`,
+      "LOCATION:Forbes Academy Montessori",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+
+    const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${cleanSlug}.ics`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   async function toggleSlotClaim(slotId: string, currentlyMine: boolean) {
     setSignupMessage(null);
     const activeHouseholdId = students.find((s) => s.id === selectedId)?.householdId;
+    const note = (slotNotes[slotId] ?? "").trim();
     const res = currentlyMine
       ? await fetch(
           `/api/signups/slots/${encodeURIComponent(slotId)}/claim${
@@ -160,15 +209,26 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
       : await fetch(`/api/signups/slots/${encodeURIComponent(slotId)}/claim`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ householdId: activeHouseholdId }),
+          body: JSON.stringify({ householdId: activeHouseholdId, notes: note || undefined }),
         });
 
-    const data = (await res.json()) as { error?: string };
+    const data = (await res.json()) as { emailSent?: boolean; error?: string };
     if (!res.ok) {
       setSignupMessage(data.error ?? "Could not update signup slot.");
       return;
     }
-    setSignupMessage(currentlyMine ? "Signup slot released." : "Slot reserved for your family!");
+    if (!currentlyMine) {
+      setSlotNotes((prev) => ({ ...prev, [slotId]: "" }));
+    }
+    setSignupMessage(
+      currentlyMine
+        ? data.emailSent
+          ? "Signup slot released. Cancellation email sent!"
+          : "Signup slot released."
+        : data.emailSent
+        ? "Slot reserved! Confirmation email sent to your inbox."
+        : "Slot reserved for your family!"
+    );
     await loadFamilyComms();
   }
 
@@ -433,53 +493,104 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
               <CalendarCheck className="h-4 w-4 text-sage-800" />
               Conferences &amp; Volunteer Signups
             </h2>
-            {signupEvents.map((ev) => (
-              <article key={ev.id} className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3">
-                <div>
-                  <span className="rounded-full bg-[#FDF7CC] text-[#481278] px-2.5 py-0.5 text-[10px] font-semibold">
-                    {ev.category}
-                  </span>
-                  <h3 className="text-base font-semibold text-sage-900 mt-1">{ev.title}</h3>
-                  {ev.description && <p className="text-xs text-sage-700/85 mt-0.5">{ev.description}</p>}
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {ev.slots.map((slot) => (
-                    <div
-                      key={slot.id}
-                      className="rounded-xl bg-stone-50 border border-stone-200 p-3 flex items-center justify-between gap-2 text-xs"
-                    >
-                      <div>
-                        <p className="font-semibold text-sage-900">{slot.label}</p>
-                        <p className="text-[11px] text-sage-700/80">
-                          {slot.claimedCount}/{slot.capacity} reserved
-                        </p>
-                      </div>
-                      {slot.claimedByMe ? (
-                        <button
-                          type="button"
-                          onClick={() => void toggleSlotClaim(slot.id, true)}
-                          className="rounded-lg bg-emerald-100 text-emerald-800 px-2.5 py-1 text-[11px] font-semibold hover:bg-red-50 hover:text-red-700 cursor-pointer"
-                        >
-                          Reserved (Cancel)
-                        </button>
-                      ) : slot.isFull ? (
-                        <span className="rounded-full bg-stone-200 text-sage-700 px-2 py-0.5 text-[10px] font-semibold">
-                          Full
+            {signupEvents.length === 0 ? (
+              <p className="text-sm text-sage-700/75 rounded-2xl bg-white border border-stone-200 p-5">
+                No open signups right now.
+              </p>
+            ) : (
+              signupEvents.map((ev) => (
+                <article key={ev.id} className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-full bg-[#FDF7CC] text-[#481278] px-2.5 py-0.5 text-[10px] font-semibold">
+                        {ev.category}
+                      </span>
+                      <span className="rounded-full bg-[#F8F4FC] text-[#481278] px-2.5 py-0.5 text-[10px] font-medium">
+                        {ev.classroomName}
+                      </span>
+                      {ev.eventDate && (
+                        <span className="rounded-full bg-stone-100 text-sage-700 px-2.5 py-0.5 text-[10px] font-medium">
+                          {ev.eventDate}
                         </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => void toggleSlotClaim(slot.id, false)}
-                          className="rounded-lg bg-sage-800 text-white px-2.5 py-1 text-[11px] font-semibold hover:bg-sage-700 cursor-pointer"
-                        >
-                          Reserve
-                        </button>
                       )}
                     </div>
-                  ))}
-                </div>
-              </article>
-            ))}
+                    <h3 className="text-base font-semibold text-sage-900 mt-1.5">{ev.title}</h3>
+                    {ev.description && <p className="text-xs text-sage-700/85 mt-0.5">{ev.description}</p>}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {ev.slots.map((slot) => {
+                      const myClaim = slot.claims.find((cl) => cl.mine);
+                      return (
+                        <div
+                          key={slot.id}
+                          className={`rounded-xl border p-3 space-y-2 text-xs ${
+                            slot.claimedByMe
+                              ? "bg-emerald-50/60 border-emerald-200"
+                              : "bg-stone-50 border-stone-200"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="font-semibold text-sage-900">{slot.label}</p>
+                              <p className="text-[11px] text-sage-700/80">
+                                {slot.claimedCount}/{slot.capacity} reserved
+                              </p>
+                              {myClaim?.notes && (
+                                <p className="text-[11px] text-emerald-800 mt-0.5">
+                                  Note: {myClaim.notes}
+                                </p>
+                              )}
+                            </div>
+                            {slot.claimedByMe ? (
+                              <button
+                                type="button"
+                                onClick={() => void toggleSlotClaim(slot.id, true)}
+                                className="rounded-lg bg-emerald-100 text-emerald-800 px-2.5 py-1 text-[11px] font-semibold hover:bg-red-50 hover:text-red-700 cursor-pointer shrink-0"
+                              >
+                                Cancel
+                              </button>
+                            ) : slot.isFull ? (
+                              <span className="rounded-full bg-stone-200 text-sage-700 px-2 py-0.5 text-[10px] font-semibold shrink-0">
+                                Full
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => void toggleSlotClaim(slot.id, false)}
+                                className="rounded-lg bg-sage-800 text-white px-2.5 py-1 text-[11px] font-semibold hover:bg-sage-700 cursor-pointer shrink-0"
+                              >
+                                Reserve
+                              </button>
+                            )}
+                          </div>
+
+                          {slot.claimedByMe ? (
+                            <button
+                              type="button"
+                              onClick={() => downloadSignupIcs(ev, slot.label)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-white border border-emerald-200 px-2.5 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                            >
+                              <CalendarPlus className="h-3.5 w-3.5" />
+                              Add to Calendar
+                            </button>
+                          ) : !slot.isFull ? (
+                            <input
+                              type="text"
+                              value={slotNotes[slot.id] ?? ""}
+                              onChange={(e) =>
+                                setSlotNotes((prev) => ({ ...prev, [slot.id]: e.target.value }))
+                              }
+                              placeholder="Optional note (e.g. bringing grapes)"
+                              className="w-full rounded-lg bg-white border border-stone-200 px-2.5 py-1 text-[11px]"
+                            />
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </article>
+              ))
+            )}
           </section>
 
           <section className="space-y-3">

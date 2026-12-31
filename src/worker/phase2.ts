@@ -40,6 +40,7 @@ import {
   type UserRole,
 } from "../db/schema.ts";
 import { centralIsoDate } from "./auth.ts";
+import { sendSignupEmail } from "./email.ts";
 
 export interface Phase2AuthUser {
   id: string;
@@ -963,17 +964,55 @@ phase2.patch("/newsletters/:id", async (c) => {
 // Integrated Parent Signups (Conferences, Volunteering, Events)
 // ---------------------------------------------------------------------------
 
+async function resolveHouseholdRecipient(
+  d1: D1Database,
+  householdId: string
+): Promise<{ email: string | null; familyName: string }> {
+  const db = drizzle(d1);
+  const [hhRows, parentUsers] = await Promise.all([
+    db.select().from(households).where(eq(households.id, householdId)).limit(1),
+    db
+      .select({ email: users.email, fullName: users.fullName })
+      .from(users)
+      .where(and(eq(users.householdId, householdId), eq(users.role, "PARENT")))
+      .limit(1),
+  ]);
+  const hh = hhRows[0];
+  const parent = parentUsers[0];
+  return {
+    email: parent?.email || hh?.primaryEmail || null,
+    familyName: hh?.familyName || parent?.fullName || "Family",
+  };
+}
+
 phase2.get("/signups", async (c) => {
   const user = c.get("user");
   const db = drizzle(c.env.DB);
-  const [eventRows, slotRows, claimRows, clsRows] = await Promise.all([
+  const [eventRows, slotRows, claimRows, clsRows, studentRows] = await Promise.all([
     db.select().from(signupEvents).orderBy(desc(signupEvents.createdAt)),
     db.select().from(signupSlots).orderBy(asc(signupSlots.sortOrder)),
     db.select().from(signupClaims),
     db.select().from(classrooms),
+    user.role === "PARENT" && user.householdId
+      ? db
+          .select({ classroomId: students.classroomId, enrollmentStatus: students.enrollmentStatus })
+          .from(students)
+          .where(eq(students.householdId, user.householdId))
+      : Promise.resolve([]),
   ]);
 
   const clsMap = new Map(clsRows.map((cls) => [cls.id, cls]));
+  const familyClassrooms = new Set(
+    studentRows
+      .filter((s) => s.enrollmentStatus === "ACTIVE" && s.classroomId)
+      .map((s) => s.classroomId as string)
+  );
+
+  const visibleEvents =
+    user.role === "PARENT"
+      ? eventRows.filter((ev) => !ev.classroomId || familyClassrooms.has(ev.classroomId))
+      : eventRows;
+
   const claimsBySlot = new Map<string, typeof claimRows>();
   for (const cl of claimRows) {
     const list = claimsBySlot.get(cl.slotId) ?? [];
@@ -981,7 +1020,7 @@ phase2.get("/signups", async (c) => {
     claimsBySlot.set(cl.slotId, list);
   }
 
-  const events = eventRows.map((ev) => {
+  const events = visibleEvents.map((ev) => {
     const slots = slotRows
       .filter((s) => s.eventId === ev.id)
       .map((s) => {
@@ -1001,12 +1040,14 @@ phase2.get("/signups", async (c) => {
               ? rawClaims.map((cl) => ({
                   id: cl.id,
                   label: cl.householdId === user.householdId ? "Your Family" : "Reserved",
+                  notes: cl.householdId === user.householdId ? cl.notes : null,
                   mine: cl.householdId === user.householdId,
                 }))
               : rawClaims.map((cl) => ({
                   id: cl.id,
                   label: cl.claimedByName,
                   householdId: cl.householdId,
+                  notes: cl.notes,
                   mine: false,
                 })),
         };
@@ -1075,6 +1116,23 @@ phase2.post("/signups", async (c) => {
   return c.json({ eventId }, 201);
 });
 
+phase2.delete("/signups/:eventId", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+  const eventId = c.req.param("eventId");
+  const db = drizzle(c.env.DB);
+  const [existing] = await db
+    .select({ id: signupEvents.id })
+    .from(signupEvents)
+    .where(eq(signupEvents.id, eventId))
+    .limit(1);
+  if (!existing) return c.json({ error: "Signup event not found" }, 404);
+
+  await db.delete(signupEvents).where(eq(signupEvents.id, eventId));
+  return c.json({ ok: true });
+});
+
 phase2.post("/signups/slots/:slotId/claim", async (c) => {
   const user = c.get("user");
   const slotId = c.req.param("slotId");
@@ -1089,13 +1147,19 @@ phase2.post("/signups/slots/:slotId/claim", async (c) => {
   const [slot] = await db.select().from(signupSlots).where(eq(signupSlots.id, slotId)).limit(1);
   if (!slot) return c.json({ error: "Signup slot not found" }, 404);
 
+  const [ev] = await db.select().from(signupEvents).where(eq(signupEvents.id, slot.eventId)).limit(1);
   const existingClaims = await db.select().from(signupClaims).where(eq(signupClaims.slotId, slotId));
   if (existingClaims.some((cl) => cl.householdId === householdId)) {
-    return c.json({ error: "Your family has already claimed this slot." }, 409);
+    return c.json({ error: "This family has already claimed this slot." }, 409);
   }
   if (existingClaims.length >= slot.capacity) {
     return c.json({ error: "This slot is already full." }, 409);
   }
+
+  const recipient = await resolveHouseholdRecipient(c.env.DB, householdId);
+  const claimedByName =
+    user.role === "PARENT" ? user.fullName : recipient.familyName || user.fullName;
+  const noteText = body.notes?.trim() || null;
 
   const id = createId("clm");
   await db.insert(signupClaims).values({
@@ -1103,12 +1167,32 @@ phase2.post("/signups/slots/:slotId/claim", async (c) => {
     slotId,
     householdId,
     claimedByUserId: user.id,
-    claimedByName: user.fullName,
-    notes: body.notes?.trim() || null,
+    claimedByName,
+    notes: noteText,
     createdAt: new Date().toISOString(),
   });
 
-  return c.json({ ok: true, id });
+  let emailSent = false;
+  if (recipient.email && ev) {
+    const clsName = ev.classroomId
+      ? (await db.select({ name: classrooms.name }).from(classrooms).where(eq(classrooms.id, ev.classroomId)).limit(1))[0]?.name ?? "Classroom"
+      : "Whole School";
+    const result = await sendSignupEmail(c.env, {
+      kind: "CONFIRMED",
+      to: recipient.email,
+      familyName: recipient.familyName,
+      eventTitle: ev.title,
+      category: ev.category,
+      classroomName: clsName,
+      eventDate: ev.eventDate,
+      description: ev.description,
+      slotLabel: slot.label,
+      notes: noteText,
+    });
+    emailSent = result.sent;
+  }
+
+  return c.json({ ok: true, id, emailSent });
 });
 
 phase2.delete("/signups/slots/:slotId/claim", async (c) => {
@@ -1117,11 +1201,129 @@ phase2.delete("/signups/slots/:slotId/claim", async (c) => {
   const householdId = user.role === "PARENT" ? user.householdId : c.req.query("householdId")?.trim() || user.householdId;
   if (!householdId) return c.json({ error: "householdId required" }, 400);
 
-  await drizzle(c.env.DB)
+  const db = drizzle(c.env.DB);
+  const [slot] = await db.select().from(signupSlots).where(eq(signupSlots.id, slotId)).limit(1);
+  const [existingClaim] = await db
+    .select()
+    .from(signupClaims)
+    .where(and(eq(signupClaims.slotId, slotId), eq(signupClaims.householdId, householdId)))
+    .limit(1);
+
+  await db
     .delete(signupClaims)
     .where(and(eq(signupClaims.slotId, slotId), eq(signupClaims.householdId, householdId)));
 
-  return c.json({ ok: true });
+  let emailSent = false;
+  if (slot && existingClaim) {
+    const [ev] = await db.select().from(signupEvents).where(eq(signupEvents.id, slot.eventId)).limit(1);
+    const recipient = await resolveHouseholdRecipient(c.env.DB, householdId);
+    if (recipient.email && ev) {
+      const clsName = ev.classroomId
+        ? (await db.select({ name: classrooms.name }).from(classrooms).where(eq(classrooms.id, ev.classroomId)).limit(1))[0]?.name ?? "Classroom"
+        : "Whole School";
+      const result = await sendSignupEmail(c.env, {
+        kind: "CANCELLED",
+        to: recipient.email,
+        familyName: recipient.familyName,
+        eventTitle: ev.title,
+        category: ev.category,
+        classroomName: clsName,
+        eventDate: ev.eventDate,
+        slotLabel: slot.label,
+      });
+      emailSent = result.sent;
+    }
+  }
+
+  return c.json({ ok: true, emailSent });
+});
+
+phase2.post("/signups/:eventId/remind", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+  const eventId = c.req.param("eventId");
+  const body = (await c.req.json().catch(() => ({}))) as { mode?: string };
+  const mode = (body.mode ?? "SIGNED_UP").toUpperCase() === "UNSIGNED" ? "UNSIGNED" : "SIGNED_UP";
+
+  const db = drizzle(c.env.DB);
+  const [ev] = await db.select().from(signupEvents).where(eq(signupEvents.id, eventId)).limit(1);
+  if (!ev) return c.json({ error: "Signup event not found" }, 404);
+
+  const [slots, allClaims, clsRows, studentRows] = await Promise.all([
+    db.select().from(signupSlots).where(eq(signupSlots.eventId, eventId)),
+    db.select().from(signupClaims),
+    db.select().from(classrooms),
+    db.select().from(students),
+  ]);
+
+  const clsName = ev.classroomId
+    ? clsRows.find((r) => r.id === ev.classroomId)?.name ?? "Classroom"
+    : "Whole School";
+
+  const slotMap = new Map(slots.map((s) => [s.id, s]));
+  const eventClaims = allClaims.filter((cl) => slotMap.has(cl.slotId));
+
+  let sentCount = 0;
+  let failedCount = 0;
+  let skippedNoEmail = 0;
+
+  if (mode === "SIGNED_UP") {
+    for (const cl of eventClaims) {
+      const slot = slotMap.get(cl.slotId);
+      const recipient = await resolveHouseholdRecipient(c.env.DB, cl.householdId);
+      if (!recipient.email) {
+        skippedNoEmail += 1;
+        continue;
+      }
+      const res = await sendSignupEmail(c.env, {
+        kind: "REMINDER",
+        to: recipient.email,
+        familyName: recipient.familyName,
+        eventTitle: ev.title,
+        category: ev.category,
+        classroomName: clsName,
+        eventDate: ev.eventDate,
+        description: ev.description,
+        slotLabel: slot?.label ?? null,
+        notes: cl.notes,
+      });
+      if (res.sent) sentCount += 1;
+      else failedCount += 1;
+    }
+    return c.json({ sentCount, failedCount, skippedNoEmail, totalTargets: eventClaims.length });
+  }
+
+  // UNSIGNED mode: notify active families in the target classroom (or whole school) who haven't claimed a slot yet
+  const claimedHouseholdIds = new Set(eventClaims.map((cl) => cl.householdId));
+  const targetHouseholdIds = new Set(
+    studentRows
+      .filter((s) => s.enrollmentStatus === "ACTIVE" && (!ev.classroomId || s.classroomId === ev.classroomId))
+      .map((s) => s.householdId)
+      .filter((hhId) => !claimedHouseholdIds.has(hhId))
+  );
+
+  for (const hhId of targetHouseholdIds) {
+    const recipient = await resolveHouseholdRecipient(c.env.DB, hhId);
+    if (!recipient.email) {
+      skippedNoEmail += 1;
+      continue;
+    }
+    const res = await sendSignupEmail(c.env, {
+      kind: "UNSIGNED_REMINDER",
+      to: recipient.email,
+      familyName: recipient.familyName,
+      eventTitle: ev.title,
+      category: ev.category,
+      classroomName: clsName,
+      eventDate: ev.eventDate,
+      description: ev.description,
+    });
+    if (res.sent) sentCount += 1;
+    else failedCount += 1;
+  }
+
+  return c.json({ sentCount, failedCount, skippedNoEmail, totalTargets: targetHouseholdIds.size });
 });
 
 // ---------------------------------------------------------------------------
