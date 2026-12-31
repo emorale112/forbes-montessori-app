@@ -14,5 +14,14 @@
       "type": "image/svg+xml",
       "purpose": "any maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Quick Camera Capture",
+      "short_name": "Camera",
+      "description": "Snap classroom photos/videos straight to private R2 storage (PII-safe mode)",
+      "url": "/?mode=capture",
+      "icons": [{ "src": "/icon.svg", "sizes": "any" }]
+    }
   ]
 }

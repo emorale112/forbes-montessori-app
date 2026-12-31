@@ -22,6 +22,7 @@ export function HandwritingPad({ onTranscribed, onAttachImage }: HandwritingPadP
   const currentStrokeRef = useRef<Stroke | null>(null);
   const [strokeCount, setStrokeCount] = useState(0);
   const [penWidth, setPenWidth] = useState<number>(3);
+  const [penOnly, setPenOnly] = useState<boolean>(false);
   const [converting, setConverting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -86,6 +87,7 @@ export function HandwritingPad({ onTranscribed, onAttachImage }: HandwritingPadP
   }
 
   function handlePointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (penOnly && e.pointerType !== "pen") return;
     e.preventDefault();
     setError(null);
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -97,6 +99,7 @@ export function HandwritingPad({ onTranscribed, onAttachImage }: HandwritingPadP
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
+    if (penOnly && e.pointerType !== "pen") return;
     if (!currentStrokeRef.current) return;
     e.preventDefault();
     currentStrokeRef.current.points.push(getPoint(e));
@@ -176,6 +179,18 @@ export function HandwritingPad({ onTranscribed, onAttachImage }: HandwritingPadP
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setPenOnly((prev) => !prev)}
+            className={`rounded-lg px-2 py-1 text-[11px] font-medium border cursor-pointer ${
+              penOnly
+                ? "bg-[#5D1694] text-white border-[#5D1694]"
+                : "bg-white text-sage-800 border-stone-200"
+            }`}
+            title="Ignore finger/palm touches and draw only with Apple Pencil or stylus"
+          >
+            {penOnly ? "Pencil Only ✓" : "Palm Reject"}
+          </button>
           <button
             type="button"
             onClick={() => setPenWidth(2.5)}

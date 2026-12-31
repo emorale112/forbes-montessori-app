@@ -37,6 +37,20 @@
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
+/* Tablet & phone touch polish: prevent iOS/iPadOS Safari auto-zoom on form focus */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
 @media print {
   aside,
   header,

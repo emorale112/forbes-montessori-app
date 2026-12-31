@@ -20,6 +20,7 @@ import { CurriculumView } from "./components/CurriculumView.tsx";
 import { CommsView } from "./components/CommsView.tsx";
 import { ParentPortalView } from "./components/ParentPortalView.tsx";
 import { SettingsView } from "./components/SettingsView.tsx";
+import { PhoneCaptureView } from "./components/PhoneCaptureView.tsx";
 import type {
   AuthMeResponse,
   AuthUser,
@@ -90,6 +91,10 @@ export default function App() {
   const [inviteToken, setInviteToken] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
     return new URLSearchParams(window.location.search).get("invite");
+  });
+  const [captureMode, setCaptureMode] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return new URLSearchParams(window.location.search).get("mode") === "capture";
   });
 
   const [activeNav, setActiveNav] = useState<NavKey>("hub");
@@ -264,6 +269,24 @@ export default function App() {
     );
   }
 
+  // PII-Safe Companion Phone Camera Mode (Staff only: ADMIN or GUIDE)
+  if (captureMode) {
+    return (
+      <PhoneCaptureView
+        students={students}
+        selectedClassroomId={selectedClassroomId}
+        onBackToPortal={() => {
+          setCaptureMode(false);
+          if (window.location.search.includes("mode=capture")) {
+            window.history.replaceState({}, "", "/");
+          }
+        }}
+        onSignOut={() => void handleLogout()}
+        onUploaded={() => void loadAll(selectedClassroomId)}
+      />
+    );
+  }
+
   const selectedClassroomName =
     bootstrap?.classrooms.find((c) => c.id === selectedClassroomId)?.name ?? "All Classrooms";
 
@@ -288,9 +311,9 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-stone-50 text-sage-900 flex flex-col md:flex-row">
-      {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:w-64 lg:w-72 md:flex-col md:fixed md:inset-y-0 bg-white border-r border-stone-200 px-4 py-6">
+    <div className="min-h-screen bg-stone-50 text-sage-900 flex flex-col lg:flex-row">
+      {/* Landscape iPad & Desktop Sidebar */}
+      <aside className="hidden lg:flex lg:w-64 xl:w-72 lg:flex-col lg:fixed lg:inset-y-0 bg-white border-r border-stone-200 px-4 py-6">
         <div className="flex items-center gap-3 px-2 mb-6">
           <img
             src="/icon.svg"
@@ -356,7 +379,15 @@ export default function App() {
         </nav>
 
         <div className="mt-6 rounded-xl bg-sage-100/70 p-3 text-xs text-sage-800 border border-sage-800/10 space-y-2">
-          <div className="flex items-center gap-2 font-medium">
+          <button
+            type="button"
+            onClick={() => setCaptureMode(true)}
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#EDD015] px-2.5 py-2 text-[11px] font-semibold text-[#26133B] hover:bg-[#EBD859] cursor-pointer"
+          >
+            <Camera className="h-3.5 w-3.5" />
+            Quick Camera Mode
+          </button>
+          <div className="flex items-center gap-2 font-medium pt-1">
             <ShieldCheck className="h-4 w-4 text-sage-800 shrink-0" />
             <span className="truncate">{authUser.fullName}</span>
           </div>
@@ -375,10 +406,10 @@ export default function App() {
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 md:pl-64 lg:pl-72 pb-24 md:pb-12">
+      <div className="flex-1 lg:pl-64 xl:pl-72 pb-24 lg:pb-12">
         {/* Top Bar */}
         <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-stone-200 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 md:hidden">
+          <div className="flex items-center gap-2 lg:hidden">
             <img src="/icon.svg" alt="Forbes Academy" className="h-8 w-8 rounded-lg" />
             <select
               value={selectedClassroomId}
@@ -416,7 +447,7 @@ export default function App() {
             )}
           </div>
 
-          <div className="hidden md:flex items-center gap-2 text-xs text-sage-700">
+          <div className="hidden lg:flex items-center gap-2 text-xs text-sage-700">
             <span className="h-2 w-2 rounded-full bg-emerald-600" />
             <span>
               Secured D1 · {bootstrap?.stats.students ?? 0} students ·{" "}
@@ -426,6 +457,15 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setCaptureMode(true)}
+              aria-label="Open Quick Camera Mode"
+              className="lg:hidden inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 bg-[#EDD015] text-[#26133B] text-xs font-semibold cursor-pointer"
+            >
+              <Camera className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Camera</span>
+            </button>
             {/* Guide View / Parent View Toggle */}
             <div className="inline-flex rounded-xl bg-stone-100 p-1 border border-stone-200">
               <button
@@ -455,7 +495,7 @@ export default function App() {
               type="button"
               onClick={() => void handleLogout()}
               aria-label="Sign out"
-              className="md:hidden rounded-lg p-1.5 border border-stone-200 bg-stone-50 text-sage-800 cursor-pointer"
+              className="lg:hidden rounded-lg p-1.5 border border-stone-200 bg-stone-50 text-sage-800 cursor-pointer"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -551,10 +591,10 @@ export default function App() {
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation */}
+      {/* Portrait iPad & Phone Bottom Navigation */}
       <nav
-        className="md:hidden fixed bottom-0 inset-x-0 z-20 bg-white/95 backdrop-blur border-t border-stone-200 safe-bottom"
-        aria-label="Mobile navigation"
+        className="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-white/95 backdrop-blur border-t border-stone-200 safe-bottom"
+        aria-label="Mobile and tablet navigation"
       >
         <div className="grid grid-cols-5">
           {visibleNavItems
