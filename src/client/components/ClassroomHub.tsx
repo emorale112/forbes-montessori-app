@@ -1,114 +1,659 @@
+import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
+  Baby,
   BookOpen,
   Camera,
+  CheckCircle2,
+  CheckSquare,
+  ClipboardCheck,
   Download,
   FileSpreadsheet,
+  ListTodo,
+  Plus,
   Sparkles,
+  Trash2,
   Users,
 } from "lucide-react";
-import type { BootstrapResponse, ObservationItem, StudentSummary } from "../types.ts";
+import type {
+  BootstrapResponse,
+  DailyDashboardResponse,
+  ObservationItem,
+  StudentSummary,
+} from "../types.ts";
 
 interface ClassroomHubProps {
   bootstrap: BootstrapResponse | null;
   students: StudentSummary[];
   observations: ObservationItem[];
+  selectedClassroomId: string;
   selectedClassroomName: string;
   onQuickCapture: () => void;
   onOpenStudent: (studentId: string) => void;
+  onDataChanged: () => void;
 }
 
-function formatDate(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
+const CARE_CATEGORIES = ["MEAL", "NAP", "DIAPER", "SUPPLIES_NEEDED", "MOOD"] as const;
 
 export function ClassroomHub({
   bootstrap,
   students,
   observations,
+  selectedClassroomId,
   selectedClassroomName,
   onQuickCapture,
   onOpenStudent,
+  onDataChanged,
 }: ClassroomHubProps) {
+  const [daily, setDaily] = useState<DailyDashboardResponse | null>(null);
+  const [newNnTitle, setNewNnTitle] = useState("");
+  const [newNnCategory, setNewNnCategory] = useState("Operations");
+  const [showAddNn, setShowAddNn] = useState(false);
+
+  const [newTodoTitle, setNewTodoTitle] = useState("");
+  const [newTodoDue, setNewTodoDue] = useState("");
+
+  const [careStudentId, setCareStudentId] = useState("");
+  const [careCategory, setCareCategory] = useState<string>("MEAL");
+  const [careSummary, setCareSummary] = useState("");
+  const [savingCare, setSavingCare] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const loadDaily = useCallback(async () => {
+    const qs = selectedClassroomId
+      ? `?classroomId=${encodeURIComponent(selectedClassroomId)}`
+      : "";
+    const res = await fetch(`/api/dashboard/daily${qs}`);
+    if (!res.ok) return;
+    const data = (await res.json()) as DailyDashboardResponse;
+    setDaily(data);
+  }, [selectedClassroomId]);
+
+  useEffect(() => {
+    void loadDaily();
+  }, [loadDaily, students.length, observations.length]);
+
+  useEffect(() => {
+    if (!careStudentId && students[0]) {
+      setCareStudentId(students[0].id);
+    }
+  }, [students, careStudentId]);
+
+  function flash(msg: string) {
+    setToast(msg);
+    window.setTimeout(() => setToast(null), 3000);
+  }
+
+  async function toggleNonNegotiable(id: string, nextCompleted: boolean) {
+    await fetch(`/api/dashboard/non-negotiables/${encodeURIComponent(id)}/toggle`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date: daily?.date, completed: nextCompleted }),
+    });
+    await loadDaily();
+  }
+
+  async function handleAddNonNegotiable(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newNnTitle.trim()) return;
+    const res = await fetch("/api/dashboard/non-negotiables", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: newNnTitle.trim(),
+        category: newNnCategory,
+        classroomId: selectedClassroomId || null,
+      }),
+    });
+    if (res.ok) {
+      setNewNnTitle("");
+      setShowAddNn(false);
+      await loadDaily();
+      flash("Added daily non-negotiable.");
+    }
+  }
+
+  async function deleteNonNegotiable(id: string) {
+    await fetch(`/api/dashboard/non-negotiables/${encodeURIComponent(id)}`, { method: "DELETE" });
+    await loadDaily();
+  }
+
+  async function handleAddTodo(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newTodoTitle.trim()) return;
+    const res = await fetch("/api/dashboard/todos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: newTodoTitle.trim(),
+        dueDate: newTodoDue || null,
+        classroomId: selectedClassroomId || null,
+      }),
+    });
+    if (res.ok) {
+      setNewTodoTitle("");
+      setNewTodoDue("");
+      await loadDaily();
+    }
+  }
+
+  async function toggleTodo(id: string, nextCompleted: boolean) {
+    await fetch(`/api/dashboard/todos/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ completed: nextCompleted }),
+    });
+    await loadDaily();
+  }
+
+  async function deleteTodo(id: string) {
+    await fetch(`/api/dashboard/todos/${encodeURIComponent(id)}`, { method: "DELETE" });
+    await loadDaily();
+  }
+
+  async function markAttendance(studentId: string, status: string) {
+    await fetch("/api/attendance", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ studentId, date: daily?.date, status }),
+    });
+    await loadDaily();
+  }
+
+  async function handleLogCare(e: React.FormEvent) {
+    e.preventDefault();
+    if (!careStudentId || !careSummary.trim()) return;
+    setSavingCare(true);
+    try {
+      const res = await fetch("/api/care-logs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          studentId: careStudentId,
+          date: daily?.date,
+          category: careCategory,
+          summary: careSummary.trim(),
+        }),
+      });
+      if (res.ok) {
+        setCareSummary("");
+        await loadDaily();
+        flash("Care log saved and visible to family!");
+      }
+    } finally {
+      setSavingCare(false);
+    }
+  }
+
+  async function markPlannedAsPresented(studentId: string, curriculumItemId: string, lessonTitle: string) {
+    await fetch(`/api/students/${encodeURIComponent(studentId)}/progress`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ curriculumItemId, status: "PRESENTED" }),
+    });
+    await loadDaily();
+    onDataChanged();
+    flash(`Marked "${lessonTitle}" as Presented.`);
+  }
+
   const allergyStudents = students.filter((s) => Boolean(s.allergyMedicalAlerts));
+  const nnTotal = daily?.nonNegotiables.length ?? 0;
+  const nnDone = (daily?.nonNegotiables ?? []).filter((n) => n.completed).length;
+  const nnPct = nnTotal > 0 ? Math.round((nnDone / nnTotal) * 100) : 0;
+  const attByStudent = new Map((daily?.attendance ?? []).map((a) => [a.studentId, a.status]));
+  const presentCount = (daily?.attendance ?? []).filter(
+    (a) => a.status === "PRESENT" || a.status === "LATE" || a.status === "EXTENDED_DAY"
+  ).length;
+
+  const todayDisplay = new Date().toLocaleDateString("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  });
 
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <section className="rounded-2xl bg-white border border-stone-200 p-5 sm:p-7 shadow-xs">
+      <section className="rounded-2xl bg-[#5D1694] text-white p-5 sm:p-6 border-b-4 border-b-[#EDD015] shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-sage-700">
-              Classroom Hub · {selectedClassroomName}
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#FDF7CC]">
+              Today&apos;s Guide Dashboard · {selectedClassroomName}
             </p>
-            <h1 className="mt-1 text-2xl sm:text-3xl font-semibold text-sage-900 tracking-tight">
-              Good morning, Guides
-            </h1>
-            <p className="mt-1 text-sm text-sage-900/75">
-              One calm workspace for student breakdowns, multi-space observations, AMI/NAMC lessons, and TEKS progress.
+            <h1 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight">{todayDisplay}</h1>
+            <p className="mt-1 text-sm text-white/85">
+              Non-negotiables, attendance, care logs, ready-to-present lessons, and follow-the-child nudges in one calm screen.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={onQuickCapture}
-              className="inline-flex items-center gap-2 rounded-xl bg-sage-800 px-4 py-2.5 text-sm font-medium text-stone-50 shadow-xs hover:bg-sage-700 transition-colors cursor-pointer"
-            >
-              <Camera className="h-4 w-4" />
-              New Observation
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onQuickCapture}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#EDD015] px-4 py-2.5 text-sm font-semibold text-[#26133B] hover:bg-[#EBD859] shrink-0 cursor-pointer"
+          >
+            <Camera className="h-4 w-4" />
+            Quick Capture
+          </button>
         </div>
 
-        {/* Stat Tiles */}
-        <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="rounded-xl bg-stone-50 border border-stone-200 p-4">
-            <div className="flex items-center justify-between text-sage-700/80">
-              <span className="text-xs font-medium">Students</span>
-              <Users className="h-4 w-4" />
-            </div>
-            <p className="mt-2 text-2xl font-semibold text-sage-900">{students.length}</p>
-            <p className="text-[11px] text-sage-700/70 mt-0.5">
-              {allergyStudents.length} medical/allergy flag{allergyStudents.length === 1 ? "" : "s"}
+        {/* Summary KPI Strip */}
+        <div className="mt-5 grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="rounded-xl bg-white/12 border border-white/15 p-3.5">
+            <p className="text-[11px] font-medium text-[#FDF7CC]">Non-Negotiables</p>
+            <p className="mt-1 text-xl font-bold">
+              {nnDone}/{nnTotal}
             </p>
           </div>
-
-          <div className="rounded-xl bg-stone-50 border border-stone-200 p-4">
-            <div className="flex items-center justify-between text-sage-700/80">
-              <span className="text-xs font-medium">Observations</span>
-              <Camera className="h-4 w-4" />
-            </div>
-            <p className="mt-2 text-2xl font-semibold text-sage-900">{observations.length}</p>
-            <p className="text-[11px] text-sage-700/70 mt-0.5">Standalone &amp; lesson-linked</p>
-          </div>
-
-          <div className="rounded-xl bg-stone-50 border border-stone-200 p-4">
-            <div className="flex items-center justify-between text-sage-700/80">
-              <span className="text-xs font-medium">Curriculum Library</span>
-              <BookOpen className="h-4 w-4" />
-            </div>
-            <p className="mt-2 text-2xl font-semibold text-sage-900">
-              {bootstrap?.stats.curriculumItems ?? "—"}
+          <div className="rounded-xl bg-white/12 border border-white/15 p-3.5">
+            <p className="text-[11px] font-medium text-[#FDF7CC]">Checked In Today</p>
+            <p className="mt-1 text-xl font-bold">
+              {presentCount}/{students.length}
             </p>
-            <p className="text-[11px] text-sage-700/70 mt-0.5">AMI + NAMC + Forbes Shared</p>
           </div>
-
-          <div className="rounded-xl bg-stone-50 border border-stone-200 p-4">
-            <div className="flex items-center justify-between text-sage-700/80">
-              <span className="text-xs font-medium">TEKS Standards</span>
-              <Sparkles className="h-4 w-4" />
-            </div>
-            <p className="mt-2 text-2xl font-semibold text-sage-900">
-              {bootstrap?.stats.teksStandards ?? "—"}
+          <div className="rounded-xl bg-white/12 border border-white/15 p-3.5">
+            <p className="text-[11px] font-medium text-[#FDF7CC]">Curriculum / TEKS</p>
+            <p className="mt-1 text-xl font-bold">
+              {bootstrap?.stats.curriculumItems ?? 0} / {bootstrap?.stats.teksStandards ?? 0}
             </p>
-            <p className="text-[11px] text-sage-700/70 mt-0.5">Mapped in background</p>
+          </div>
+          <div className="rounded-xl bg-white/12 border border-white/15 p-3.5">
+            <p className="text-[11px] font-medium text-[#FDF7CC]">Allergy Flags</p>
+            <p className="mt-1 text-xl font-bold">{allergyStudents.length}</p>
           </div>
         </div>
       </section>
 
-      {/* Allergy Watch + Exports */}
+      {toast && (
+        <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs font-medium text-emerald-800 flex items-center gap-2">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          {toast}
+        </div>
+      )}
+
+      {/* Non-Negotiables + Guide To-Dos */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-sage-900 flex items-center gap-2">
+                <ClipboardCheck className="h-4 w-4 text-sage-800" />
+                Daily Non-Negotiables
+              </h2>
+              <p className="text-[11px] text-sage-700/80">Auto-resets every morning · Tracks who completed each item</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAddNn((prev) => !prev)}
+              className="rounded-lg bg-sage-100 px-2.5 py-1 text-[11px] font-semibold text-sage-800 hover:bg-sage-800 hover:text-white cursor-pointer"
+            >
+              {showAddNn ? "Close" : "+ Add"}
+            </button>
+          </div>
+
+          <div className="h-2 rounded-full bg-stone-100 overflow-hidden">
+            <div className="h-full bg-[#5D1694] transition-all" style={{ width: `${nnPct}%` }} />
+          </div>
+
+          {showAddNn && (
+            <form onSubmit={(e) => void handleAddNonNegotiable(e)} className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                required
+                value={newNnTitle}
+                onChange={(e) => setNewNnTitle(e.target.value)}
+                placeholder="e.g., Check outdoor playground gate"
+                className="flex-1 rounded-xl bg-stone-50 border border-stone-200 px-3 py-1.5 text-xs"
+              />
+              <select
+                value={newNnCategory}
+                onChange={(e) => setNewNnCategory(e.target.value)}
+                className="rounded-xl bg-stone-50 border border-stone-200 px-2 py-1.5 text-xs"
+              >
+                <option>Safety</option>
+                <option>Compliance</option>
+                <option>Pedagogy</option>
+                <option>Daily Care</option>
+                <option>Families</option>
+                <option>Operations</option>
+              </select>
+              <button
+                type="submit"
+                className="rounded-xl bg-sage-800 px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+              >
+                Save
+              </button>
+            </form>
+          )}
+
+          <div className="space-y-2">
+            {(daily?.nonNegotiables ?? []).map((item) => (
+              <div
+                key={item.id}
+                className={`rounded-xl border p-3 flex items-start justify-between gap-2 transition-colors ${
+                  item.completed ? "bg-emerald-50/70 border-emerald-200" : "bg-stone-50/60 border-stone-200"
+                }`}
+              >
+                <label className="flex items-start gap-2.5 flex-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={item.completed}
+                    onChange={(e) => void toggleNonNegotiable(item.id, e.target.checked)}
+                    className="mt-0.5 rounded border-stone-300 text-sage-800"
+                  />
+                  <div className="min-w-0">
+                    <p
+                      className={`text-xs font-medium ${
+                        item.completed ? "line-through text-emerald-900/80" : "text-sage-900"
+                      }`}
+                    >
+                      {item.title}
+                    </p>
+                    <p className="text-[10px] text-sage-700/75 mt-0.5">
+                      {item.category}
+                      {item.completed && item.completedByName
+                        ? ` · Done by ${item.completedByName}`
+                        : ""}
+                    </p>
+                  </div>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => void deleteNonNegotiable(item.id)}
+                  aria-label="Remove non-negotiable"
+                  className="text-stone-400 hover:text-red-600 p-0.5 cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Guide To-Do List */}
+        <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3.5">
+          <div>
+            <h2 className="text-sm font-semibold text-sage-900 flex items-center gap-2">
+              <ListTodo className="h-4 w-4 text-sage-800" />
+              Guide To-Do List
+            </h2>
+            <p className="text-[11px] text-sage-700/80">Quick shelf prep, material repairs, and classroom follow-ups</p>
+          </div>
+
+          <form onSubmit={(e) => void handleAddTodo(e)} className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              required
+              value={newTodoTitle}
+              onChange={(e) => setNewTodoTitle(e.target.value)}
+              placeholder="Add classroom task..."
+              className="flex-1 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs"
+            />
+            <input
+              type="date"
+              value={newTodoDue}
+              onChange={(e) => setNewTodoDue(e.target.value)}
+              className="rounded-xl bg-stone-50 border border-stone-200 px-2.5 py-2 text-xs"
+            />
+            <button
+              type="submit"
+              className="inline-flex items-center justify-center gap-1 rounded-xl bg-sage-800 px-3 py-2 text-xs font-semibold text-white hover:bg-sage-700 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add
+            </button>
+          </form>
+
+          {(daily?.todos ?? []).length === 0 ? (
+            <p className="text-xs text-sage-700/70 py-4 text-center">
+              All clear! Add a classroom reminder above anytime.
+            </p>
+          ) : (
+            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              {(daily?.todos ?? []).map((todo) => (
+                <div
+                  key={todo.id}
+                  className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2.5 flex items-center justify-between gap-2"
+                >
+                  <label className="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={todo.completed}
+                      onChange={(e) => void toggleTodo(todo.id, e.target.checked)}
+                      className="rounded border-stone-300 text-sage-800"
+                    />
+                    <span
+                      className={`text-xs truncate ${
+                        todo.completed ? "line-through text-sage-700/60" : "text-sage-900 font-medium"
+                      }`}
+                    >
+                      {todo.title}
+                    </span>
+                    {todo.dueDate && (
+                      <span className="text-[10px] rounded-full bg-white border border-stone-200 px-2 py-0.5 text-sage-700 shrink-0">
+                        Due {todo.dueDate}
+                      </span>
+                    )}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => void deleteTodo(todo.id)}
+                    aria-label="Delete task"
+                    className="text-stone-400 hover:text-red-600 p-0.5 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Quick Daily Attendance + Toddler Care Logs */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3">
+          <h2 className="text-sm font-semibold text-sage-900 flex items-center gap-2">
+            <Users className="h-4 w-4 text-sage-800" />
+            Quick Daily Attendance
+          </h2>
+          {students.length === 0 ? (
+            <p className="text-xs text-sage-700/75">Add students under the Students tab to take attendance.</p>
+          ) : (
+            <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+              {students.map((stu) => {
+                const status = attByStudent.get(stu.id);
+                return (
+                  <div
+                    key={stu.id}
+                    className="rounded-xl bg-stone-50 border border-stone-200 p-2.5 flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onOpenStudent(stu.id)}
+                      className="text-xs font-semibold text-sage-900 hover:text-sage-800 hover:underline cursor-pointer"
+                    >
+                      {stu.preferredName} {stu.lastName}
+                    </button>
+                    <div className="flex gap-1">
+                      {(["PRESENT", "EXTENDED_DAY", "ABSENT"] as const).map((opt) => (
+                        <button
+                          key={opt}
+                          type="button"
+                          onClick={() => void markAttendance(stu.id, opt)}
+                          className={`rounded-lg px-2 py-1 text-[10px] font-semibold border transition-colors cursor-pointer ${
+                            status === opt
+                              ? opt === "ABSENT"
+                                ? "bg-red-100 text-red-800 border-red-200"
+                                : opt === "EXTENDED_DAY"
+                                ? "bg-[#5D1694] text-white border-[#5D1694]"
+                                : "bg-emerald-100 text-emerald-800 border-emerald-200"
+                              : "bg-white text-sage-700/75 border-stone-200 hover:bg-stone-100"
+                          }`}
+                        >
+                          {opt === "EXTENDED_DAY" ? "Ext. Day" : opt === "PRESENT" ? "Present" : "Absent"}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3">
+          <h2 className="text-sm font-semibold text-sage-900 flex items-center gap-2">
+            <Baby className="h-4 w-4 text-sage-800" />
+            Infant / Toddler Daily Care Log
+          </h2>
+          <form onSubmit={(e) => void handleLogCare(e)} className="space-y-2.5">
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                value={careStudentId}
+                onChange={(e) => setCareStudentId(e.target.value)}
+                className="rounded-xl bg-stone-50 border border-stone-200 px-2.5 py-2 text-xs"
+              >
+                <option value="">Select child...</option>
+                {students.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.preferredName} {s.lastName}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={careCategory}
+                onChange={(e) => setCareCategory(e.target.value)}
+                className="rounded-xl bg-stone-50 border border-stone-200 px-2.5 py-2 text-xs"
+              >
+                {CARE_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat.replace("_", " ")}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                required
+                value={careSummary}
+                onChange={(e) => setCareSummary(e.target.value)}
+                placeholder="e.g., Ate all lunch pasta & berries, nap 12:30–2:15 PM"
+                className="flex-1 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs"
+              />
+              <button
+                type="submit"
+                disabled={savingCare || !careStudentId}
+                className="rounded-xl bg-sage-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sage-700 disabled:opacity-50 cursor-pointer"
+              >
+                Log
+              </button>
+            </div>
+          </form>
+
+          {(daily?.careLogs ?? []).length > 0 && (
+            <div className="space-y-1.5 max-h-36 overflow-y-auto pt-1">
+              {(daily?.careLogs ?? []).map((log) => (
+                <div
+                  key={log.id}
+                  className="rounded-lg bg-sage-100/50 border border-stone-200 px-3 py-1.5 text-xs flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <span className="font-semibold text-sage-900">{log.studentName}: </span>
+                    <span className="text-sage-800">{log.summary}</span>
+                  </div>
+                  <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-sage-700 shrink-0">
+                    {log.category.replace("_", " ")}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Planned Lessons ("Ready to Present") + Smart Nudges */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3">
+          <h2 className="text-sm font-semibold text-sage-900 flex items-center gap-2">
+            <BookOpen className="h-4 w-4 text-sage-800" />
+            Ready to Present (Planned Lessons)
+          </h2>
+          {(daily?.plannedLessons ?? []).length === 0 ? (
+            <p className="text-xs text-sage-700/75">
+              Mark any lesson as <strong>Planned</strong> on a student&apos;s profile and it will appear right here for today&apos;s work cycle.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {(daily?.plannedLessons ?? []).map((pl) => (
+                <div
+                  key={`${pl.studentId}-${pl.curriculumItemId}`}
+                  className="rounded-xl bg-stone-50 border border-stone-200 p-3 flex items-center justify-between gap-3"
+                >
+                  <div>
+                    <p className="text-xs font-semibold text-sage-900">{pl.lessonTitle}</p>
+                    <p className="text-[11px] text-sage-700/80">
+                      {pl.studentName} · {pl.area}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void markPlannedAsPresented(pl.studentId, pl.curriculumItemId, pl.lessonTitle)
+                    }
+                    className="rounded-lg bg-sage-800 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-sage-700 shrink-0 cursor-pointer"
+                  >
+                    Mark Presented
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3">
+          <h2 className="text-sm font-semibold text-sage-900 flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-[#5D1694]" />
+            Follow-the-Child Nudges
+          </h2>
+          {(daily?.nudges.draftObservationCount ?? 0) > 0 && (
+            <button
+              type="button"
+              onClick={onQuickCapture}
+              className="w-full text-left rounded-xl bg-sky-50 border border-sky-200 px-3 py-2.5 text-xs text-sky-900 font-medium cursor-pointer"
+            >
+              {daily?.nudges.draftObservationCount} draft observation(s) waiting for Lead review →
+            </button>
+          )}
+          {(daily?.nudges.staleObservationStudents ?? []).length === 0 ? (
+            <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2.5 flex items-center gap-2">
+              <CheckSquare className="h-4 w-4 shrink-0" />
+              Every student has a recent observation logged within the last 7 days!
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {(daily?.nudges.staleObservationStudents ?? []).map((stu) => (
+                <button
+                  key={stu.id}
+                  type="button"
+                  onClick={() => onOpenStudent(stu.id)}
+                  className="w-full text-left rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs flex items-center justify-between hover:border-sage-800/40 cursor-pointer"
+                >
+                  <span className="font-medium text-sage-900">
+                    {stu.firstName} {stu.lastName}
+                  </span>
+                  <span className="text-sage-700">
+                    {stu.daysSinceLast === null
+                      ? "No observation yet"
+                      : `${stu.daysSinceLast} days since last note`}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Allergy Watch + One-Click Exports */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <section className="lg:col-span-2 rounded-2xl bg-white border border-stone-200 p-5">
           <div className="flex items-center gap-2 mb-3">
@@ -151,7 +696,7 @@ export function ClassroomHub({
               One-Click Exports
             </div>
             <p className="mt-1.5 text-xs text-sage-900/75 leading-relaxed">
-              Export clean CSV spreadsheets ready for Excel or Google Sheets anytime. Demo data is active until your Cordelia &amp; MRX CSVs are placed in <code className="px-1 py-0.5 rounded bg-white/70 font-mono">imports/</code>.
+              Export clean CSV spreadsheets ready for Excel or Google Sheets anytime.
             </p>
           </div>
           <div className="space-y-2">
@@ -172,56 +717,6 @@ export function ClassroomHub({
           </div>
         </section>
       </div>
-
-      {/* Recent Classroom Feed */}
-      <section className="rounded-2xl bg-white border border-stone-200 p-5">
-        <h2 className="text-sm font-semibold text-sage-900 mb-3">Recent Classroom Observations</h2>
-        {observations.length === 0 ? (
-          <p className="text-sm text-sage-700/70">No observations recorded yet for this classroom.</p>
-        ) : (
-          <div className="divide-y divide-stone-100">
-            {observations.slice(0, 4).map((obs) => (
-              <div key={obs.id} className="py-3 first:pt-0 last:pb-0 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {(obs.students ?? []).map((stu) => (
-                      <button
-                        key={stu.id}
-                        type="button"
-                        onClick={() => onOpenStudent(stu.id)}
-                        className="rounded-full bg-sage-100 text-sage-800 px-2.5 py-0.5 font-medium hover:bg-sage-800 hover:text-stone-50 transition-colors cursor-pointer"
-                      >
-                        {stu.preferredName}
-                      </button>
-                    ))}
-                    {obs.lesson ? (
-                      <span className="rounded-full bg-stone-100 text-sage-700 px-2 py-0.5">
-                        Lesson: {obs.lesson.title}
-                      </span>
-                    ) : (
-                      <span className="rounded-full bg-terracotta-100 text-terracotta-500 px-2 py-0.5 font-medium">
-                        Standalone Observation
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-sage-700/70">{formatDate(obs.observedAt)}</span>
-                </div>
-                <p className="text-sm text-sage-900/85 leading-relaxed">{obs.body}</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {obs.domains.map((domain) => (
-                    <span
-                      key={domain}
-                      className="rounded-md bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-sage-700"
-                    >
-                      {domain}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
     </div>
   );
 }

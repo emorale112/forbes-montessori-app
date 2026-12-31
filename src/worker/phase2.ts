@@ -1,0 +1,999 @@
+import { Hono } from "hono";
+import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/d1";
+import {
+  attendanceLogs,
+  careLogs,
+  classrooms,
+  curriculumItems,
+  dailyNonNegotiableLogs,
+  dailyNonNegotiables,
+  guideTodos,
+  households,
+  lessonTeksLinks,
+  messages,
+  newsletters,
+  observations,
+  observationStudents,
+  signupClaims,
+  signupEvents,
+  signupSlots,
+  studentLessonProgress,
+  students,
+  teksStandards,
+  type UserRole,
+} from "../db/schema.ts";
+
+export interface Phase2AuthUser {
+  id: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  householdId: string | null;
+}
+
+export const phase2 = new Hono<{ Bindings: Env; Variables: { user: Phase2AuthUser } }>();
+
+function createId(prefix: string): string {
+  return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+}
+
+function todayIsoDate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Daily Guide Dashboard (Staff Only)
+// ---------------------------------------------------------------------------
+
+phase2.get("/dashboard/daily", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  const db = drizzle(c.env.DB);
+  const classroomId = c.req.query("classroomId")?.trim() || null;
+  const date = c.req.query("date")?.trim() || todayIsoDate();
+
+  const [
+    nnRows,
+    nnLogRows,
+    todoRows,
+    studentRows,
+    progressRows,
+    curRows,
+    attendanceRows,
+    careRows,
+    obsRows,
+    obsLinkRows,
+  ] = await Promise.all([
+    classroomId
+      ? db
+          .select()
+          .from(dailyNonNegotiables)
+          .where(
+            and(
+              eq(dailyNonNegotiables.active, true),
+              or(isNull(dailyNonNegotiables.classroomId), eq(dailyNonNegotiables.classroomId, classroomId))
+            )
+          )
+          .orderBy(asc(dailyNonNegotiables.sortOrder), asc(dailyNonNegotiables.createdAt))
+      : db
+          .select()
+          .from(dailyNonNegotiables)
+          .where(eq(dailyNonNegotiables.active, true))
+          .orderBy(asc(dailyNonNegotiables.sortOrder), asc(dailyNonNegotiables.createdAt)),
+    db.select().from(dailyNonNegotiableLogs).where(eq(dailyNonNegotiableLogs.date, date)),
+    classroomId
+      ? db
+          .select()
+          .from(guideTodos)
+          .where(or(isNull(guideTodos.classroomId), eq(guideTodos.classroomId, classroomId)))
+          .orderBy(asc(guideTodos.completed), desc(guideTodos.createdAt))
+      : db.select().from(guideTodos).orderBy(asc(guideTodos.completed), desc(guideTodos.createdAt)),
+    classroomId
+      ? db.select().from(students).where(eq(students.classroomId, classroomId)).orderBy(asc(students.firstName))
+      : db.select().from(students).orderBy(asc(students.firstName)),
+    db.select().from(studentLessonProgress).where(eq(studentLessonProgress.status, "PLANNED")),
+    db.select().from(curriculumItems),
+    db.select().from(attendanceLogs).where(eq(attendanceLogs.date, date)),
+    db.select().from(careLogs).where(eq(careLogs.date, date)).orderBy(desc(careLogs.loggedAt)),
+    db.select().from(observations).orderBy(desc(observations.observedAt)),
+    db.select().from(observationStudents),
+  ]);
+
+  const nnLogMap = new Map(nnLogRows.map((l) => [l.itemId, l]));
+  const studentMap = new Map(studentRows.map((s) => [s.id, s]));
+  const studentIdSet = new Set(studentRows.map((s) => s.id));
+  const curMap = new Map(curRows.map((item) => [item.id, item]));
+  const attMap = new Map(attendanceRows.map((a) => [a.studentId, a]));
+
+  const nonNegotiables = nnRows.map((item) => {
+    const log = nnLogMap.get(item.id);
+    return {
+      id: item.id,
+      classroomId: item.classroomId,
+      title: item.title,
+      category: item.category,
+      completed: Boolean(log),
+      completedByName: log?.completedByName ?? null,
+      completedAt: log?.completedAt ?? null,
+    };
+  });
+
+  const plannedLessons = progressRows
+    .filter((p) => studentIdSet.has(p.studentId))
+    .map((p) => {
+      const stu = studentMap.get(p.studentId);
+      const lesson = curMap.get(p.curriculumItemId);
+      if (!stu || !lesson) return null;
+      return {
+        studentId: stu.id,
+        studentName: `${stu.preferredName ?? stu.firstName} ${stu.lastName}`,
+        curriculumItemId: lesson.id,
+        lessonTitle: lesson.title,
+        area: lesson.area,
+        guideNotes: p.guideNotes,
+      };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null);
+
+  const attendance = studentRows.map((s) => {
+    const log = attMap.get(s.id);
+    return {
+      studentId: s.id,
+      status: log?.status ?? null,
+      checkedInAt: log?.checkedInAt ?? null,
+      notes: log?.notes ?? null,
+    };
+  });
+
+  const filteredCareLogs = careRows
+    .filter((row) => studentIdSet.has(row.studentId))
+    .map((row) => {
+      const stu = studentMap.get(row.studentId);
+      return {
+        id: row.id,
+        studentId: row.studentId,
+        studentName: stu ? `${stu.preferredName ?? stu.firstName} ${stu.lastName}` : row.studentId,
+        date: row.date,
+        category: row.category,
+        summary: row.summary,
+        loggedBy: row.loggedBy,
+        loggedAt: row.loggedAt,
+      };
+    });
+
+  // Smart "Follow the Child" nudges
+  const obsById = new Map(obsRows.map((o) => [o.id, o]));
+  const lastObsDateByStudent = new Map<string, string>();
+  for (const link of obsLinkRows) {
+    if (!studentIdSet.has(link.studentId)) continue;
+    const obs = obsById.get(link.observationId);
+    if (!obs) continue;
+    const prev = lastObsDateByStudent.get(link.studentId);
+    if (!prev || obs.observedAt > prev) {
+      lastObsDateByStudent.set(link.studentId, obs.observedAt);
+    }
+  }
+
+  const nowMs = Date.now();
+  const staleObservationStudents = studentRows
+    .map((s) => {
+      const lastIso = lastObsDateByStudent.get(s.id);
+      if (!lastIso) {
+        return {
+          id: s.id,
+          firstName: s.firstName,
+          lastName: s.lastName,
+          daysSinceLast: null as number | null,
+        };
+      }
+      const days = Math.floor((nowMs - new Date(lastIso).getTime()) / (1000 * 60 * 60 * 24));
+      return {
+        id: s.id,
+        firstName: s.firstName,
+        lastName: s.lastName,
+        daysSinceLast: Math.max(0, days),
+      };
+    })
+    .filter((s) => s.daysSinceLast === null || s.daysSinceLast >= 7);
+
+  const draftObservationCount = obsRows.filter(
+    (o) =>
+      o.visibility === "DRAFT_PARENTS" &&
+      (!classroomId || o.classroomId === classroomId)
+  ).length;
+
+  return c.json({
+    date,
+    nonNegotiables,
+    todos: todoRows,
+    plannedLessons,
+    attendance,
+    careLogs: filteredCareLogs,
+    nudges: {
+      staleObservationStudents,
+      draftObservationCount,
+    },
+  });
+});
+
+phase2.post("/dashboard/non-negotiables", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+  const body = await c.req.json<{
+    title?: string;
+    category?: string;
+    classroomId?: string | null;
+  }>();
+
+  const title = body.title?.trim();
+  if (!title) return c.json({ error: "Title is required" }, 400);
+
+  const id = createId("nn");
+  const now = new Date().toISOString();
+  await drizzle(c.env.DB).insert(dailyNonNegotiables).values({
+    id,
+    classroomId: body.classroomId || null,
+    title,
+    category: body.category?.trim() || "Operations",
+    sortOrder: 50,
+    active: true,
+    createdAt: now,
+  });
+
+  return c.json({ id, title, category: body.category?.trim() || "Operations" }, 201);
+});
+
+phase2.delete("/dashboard/non-negotiables/:id", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+  const id = c.req.param("id");
+  await drizzle(c.env.DB)
+    .update(dailyNonNegotiables)
+    .set({ active: false })
+    .where(eq(dailyNonNegotiables.id, id));
+  return c.json({ ok: true });
+});
+
+phase2.post("/dashboard/non-negotiables/:id/toggle", async (c) => {
+  const user = c.get("user");
+  if (user.role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+  const itemId = c.req.param("id");
+  const body = await c.req.json<{ date?: string; completed?: boolean }>();
+  const date = body.date?.trim() || todayIsoDate();
+  const completed = Boolean(body.completed);
+  const db = drizzle(c.env.DB);
+
+  if (completed) {
+    const now = new Date().toISOString();
+    await db
+      .insert(dailyNonNegotiableLogs)
+      .values({
+        itemId,
+        date,
+        completedBy: user.id,
+        completedByName: user.fullName,
+        completedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: [dailyNonNegotiableLogs.itemId, dailyNonNegotiableLogs.date],
+        set: {
+          completedBy: user.id,
+          completedByName: user.fullName,
+          completedAt: now,
+        },
+      });
+    return c.json({ itemId, date, completed: true, completedByName: user.fullName, completedAt: now });
+  } else {
+    await db
+      .delete(dailyNonNegotiableLogs)
+      .where(and(eq(dailyNonNegotiableLogs.itemId, itemId), eq(dailyNonNegotiableLogs.date, date)));
+    return c.json({ itemId, date, completed: false });
+  }
+});
+
+phase2.post("/dashboard/todos", async (c) => {
+  const user = c.get("user");
+  if (user.role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+  const body = await c.req.json<{
+    title?: string;
+    dueDate?: string | null;
+    classroomId?: string | null;
+  }>();
+  const title = body.title?.trim();
+  if (!title) return c.json({ error: "Task title is required" }, 400);
+
+  const id = createId("todo");
+  const now = new Date().toISOString();
+  await drizzle(c.env.DB).insert(guideTodos).values({
+    id,
+    classroomId: body.classroomId || null,
+    title,
+    dueDate: body.dueDate?.trim() || null,
+    completed: false,
+    createdBy: user.id,
+    createdAt: now,
+    completedAt: null,
+  });
+
+  return c.json(
+    {
+      todo: {
+        id,
+        classroomId: body.classroomId || null,
+        title,
+        dueDate: body.dueDate?.trim() || null,
+        completed: false,
+        createdBy: user.id,
+        createdAt: now,
+        completedAt: null,
+      },
+    },
+    201
+  );
+});
+
+phase2.patch("/dashboard/todos/:id", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+  const id = c.req.param("id");
+  const body = await c.req.json<{ completed?: boolean }>();
+  const completed = Boolean(body.completed);
+  const completedAt = completed ? new Date().toISOString() : null;
+
+  await drizzle(c.env.DB)
+    .update(guideTodos)
+    .set({ completed, completedAt })
+    .where(eq(guideTodos.id, id));
+
+  return c.json({ id, completed, completedAt });
+});
+
+phase2.delete("/dashboard/todos/:id", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+  const id = c.req.param("id");
+  await drizzle(c.env.DB).delete(guideTodos).where(eq(guideTodos.id, id));
+  return c.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// Daily Attendance & Infant/Toddler Care Logs
+// ---------------------------------------------------------------------------
+
+const ALLOWED_ATTENDANCE = ["PRESENT", "ABSENT", "EXTENDED_DAY", "LATE"] as const;
+const ALLOWED_CARE_CATEGORIES = ["MEAL", "NAP", "DIAPER", "SUPPLIES_NEEDED", "MOOD"] as const;
+
+phase2.post("/attendance", async (c) => {
+  const user = c.get("user");
+  if (user.role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+  const body = await c.req.json<{
+    studentId?: string;
+    date?: string;
+    status?: string;
+    notes?: string;
+  }>();
+
+  if (!body.studentId) return c.json({ error: "studentId is required" }, 400);
+  const status = (body.status ?? "PRESENT").toUpperCase();
+  if (!ALLOWED_ATTENDANCE.includes(status as (typeof ALLOWED_ATTENDANCE)[number])) {
+    return c.json({ error: `Invalid status. Allowed: ${ALLOWED_ATTENDANCE.join(", ")}` }, 400);
+  }
+
+  const date = body.date?.trim() || todayIsoDate();
+  const now = new Date().toISOString();
+  const checkedInAt = status === "PRESENT" || status === "LATE" || status === "EXTENDED_DAY" ? now : null;
+
+  await drizzle(c.env.DB)
+    .insert(attendanceLogs)
+    .values({
+      studentId: body.studentId,
+      date,
+      status,
+      checkedInAt,
+      checkedOutAt: null,
+      notes: body.notes?.trim() || null,
+      updatedBy: user.fullName,
+    })
+    .onConflictDoUpdate({
+      target: [attendanceLogs.studentId, attendanceLogs.date],
+      set: {
+        status,
+        checkedInAt,
+        notes: body.notes?.trim() || null,
+        updatedBy: user.fullName,
+      },
+    });
+
+  return c.json({ studentId: body.studentId, date, status, checkedInAt });
+});
+
+phase2.post("/care-logs", async (c) => {
+  const user = c.get("user");
+  if (user.role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+  const body = await c.req.json<{
+    studentId?: string;
+    date?: string;
+    category?: string;
+    summary?: string;
+  }>();
+
+  if (!body.studentId || !body.summary?.trim()) {
+    return c.json({ error: "studentId and summary are required" }, 400);
+  }
+  const category = (body.category ?? "MEAL").toUpperCase();
+  if (!ALLOWED_CARE_CATEGORIES.includes(category as (typeof ALLOWED_CARE_CATEGORIES)[number])) {
+    return c.json({ error: `Invalid category. Allowed: ${ALLOWED_CARE_CATEGORIES.join(", ")}` }, 400);
+  }
+
+  const id = createId("care");
+  const date = body.date?.trim() || todayIsoDate();
+  const now = new Date().toISOString();
+
+  await drizzle(c.env.DB).insert(careLogs).values({
+    id,
+    studentId: body.studentId,
+    date,
+    category,
+    summary: body.summary.trim(),
+    loggedBy: user.fullName,
+    loggedAt: now,
+  });
+
+  return c.json(
+    {
+      careLog: {
+        id,
+        studentId: body.studentId,
+        date,
+        category,
+        summary: body.summary.trim(),
+        loggedBy: user.fullName,
+        loggedAt: now,
+      },
+    },
+    201
+  );
+});
+
+phase2.get("/care-logs", async (c) => {
+  const user = c.get("user");
+  const db = drizzle(c.env.DB);
+  const studentId = c.req.query("studentId")?.trim();
+  const date = c.req.query("date")?.trim();
+
+  if (user.role === "PARENT") {
+    if (!user.householdId || !studentId) {
+      return c.json({ careLogs: [], attendance: null });
+    }
+    const [stu] = await db.select().from(students).where(eq(students.id, studentId)).limit(1);
+    if (!stu || stu.householdId !== user.householdId) {
+      return c.json({ error: "Access denied" }, 403);
+    }
+  }
+
+  const targetDate = date || todayIsoDate();
+  const rows = studentId
+    ? await db
+        .select()
+        .from(careLogs)
+        .where(and(eq(careLogs.studentId, studentId), eq(careLogs.date, targetDate)))
+        .orderBy(desc(careLogs.loggedAt))
+    : await db.select().from(careLogs).where(eq(careLogs.date, targetDate)).orderBy(desc(careLogs.loggedAt));
+
+  let attendance = null;
+  if (studentId) {
+    const [att] = await db
+      .select()
+      .from(attendanceLogs)
+      .where(and(eq(attendanceLogs.studentId, studentId), eq(attendanceLogs.date, targetDate)))
+      .limit(1);
+    attendance = att ?? null;
+  }
+
+  return c.json({ careLogs: rows, attendance });
+});
+
+// ---------------------------------------------------------------------------
+// Direct 1:1 Parent Messaging (with Guide Quiet Hours)
+// ---------------------------------------------------------------------------
+
+const QUIET_HOURS_NOTICE = "Mon–Fri 5:30 PM – 7:30 AM & Weekends";
+
+phase2.get("/messages", async (c) => {
+  const user = c.get("user");
+  const db = drizzle(c.env.DB);
+  const requestedHouseholdId = c.req.query("householdId")?.trim() || null;
+
+  if (user.role === "PARENT") {
+    if (!user.householdId) {
+      return c.json({ threads: [], messages: [], quietHours: QUIET_HOURS_NOTICE });
+    }
+    const threadMessages = await db
+      .select()
+      .from(messages)
+      .where(eq(messages.householdId, user.householdId))
+      .orderBy(asc(messages.createdAt));
+
+    return c.json({
+      threads: [],
+      messages: threadMessages,
+      quietHours: QUIET_HOURS_NOTICE,
+    });
+  }
+
+  const [hhRows, allMsgs] = await Promise.all([
+    db.select().from(households).orderBy(asc(households.familyName)),
+    db.select().from(messages).orderBy(asc(messages.createdAt)),
+  ]);
+
+  const countByHh = new Map<string, number>();
+  const lastByHh = new Map<string, { body: string; createdAt: string; senderName: string }>();
+  for (const m of allMsgs) {
+    countByHh.set(m.householdId, (countByHh.get(m.householdId) ?? 0) + 1);
+    lastByHh.set(m.householdId, {
+      body: m.body,
+      createdAt: m.createdAt,
+      senderName: m.senderName,
+    });
+  }
+
+  const threads = hhRows.map((hh) => ({
+    householdId: hh.id,
+    familyName: hh.familyName,
+    primaryEmail: hh.primaryEmail,
+    messageCount: countByHh.get(hh.id) ?? 0,
+    lastMessage: lastByHh.get(hh.id) ?? null,
+  }));
+
+  const activeHh = requestedHouseholdId || hhRows[0]?.id || null;
+  const threadMessages = activeHh
+    ? allMsgs.filter((m) => m.householdId === activeHh)
+    : [];
+
+  return c.json({
+    threads,
+    activeHouseholdId: activeHh,
+    messages: threadMessages,
+    quietHours: QUIET_HOURS_NOTICE,
+  });
+});
+
+phase2.post("/messages", async (c) => {
+  const user = c.get("user");
+  const body = await c.req.json<{ householdId?: string; body?: string }>();
+  const text = body.body?.trim();
+  if (!text) return c.json({ error: "Message text is required." }, 400);
+
+  const householdId = user.role === "PARENT" ? user.householdId : body.householdId?.trim();
+  if (!householdId) {
+    return c.json({ error: "householdId is required." }, 400);
+  }
+
+  const id = createId("msg");
+  const now = new Date().toISOString();
+
+  await drizzle(c.env.DB).insert(messages).values({
+    id,
+    householdId,
+    senderUserId: user.id,
+    senderName: user.fullName,
+    senderRole: user.role,
+    body: text,
+    createdAt: now,
+  });
+
+  return c.json(
+    {
+      message: {
+        id,
+        householdId,
+        senderUserId: user.id,
+        senderName: user.fullName,
+        senderRole: user.role,
+        body: text,
+        createdAt: now,
+      },
+    },
+    201
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Newsletter Studio (Classroom-Scoped or School-Wide)
+// ---------------------------------------------------------------------------
+
+phase2.get("/newsletters", async (c) => {
+  const user = c.get("user");
+  const db = drizzle(c.env.DB);
+  const [nlRows, clsRows] = await Promise.all([
+    db.select().from(newsletters).orderBy(desc(newsletters.createdAt)),
+    db.select().from(classrooms),
+  ]);
+  const clsMap = new Map(clsRows.map((cls) => [cls.id, cls]));
+
+  let visible = nlRows;
+  if (user.role === "PARENT") {
+    const familyStudents = user.householdId
+      ? await db.select({ classroomId: students.classroomId }).from(students).where(eq(students.householdId, user.householdId))
+      : [];
+    const familyClassroomIds = new Set(
+      familyStudents.map((s) => s.classroomId).filter((id): id is string => Boolean(id))
+    );
+    visible = nlRows.filter(
+      (n) => n.status === "PUBLISHED" && (!n.classroomId || familyClassroomIds.has(n.classroomId))
+    );
+  }
+
+  return c.json({
+    newsletters: visible.map((n) => ({
+      id: n.id,
+      classroomId: n.classroomId,
+      classroomName: n.classroomId ? clsMap.get(n.classroomId)?.name ?? "Classroom" : "Whole School",
+      title: n.title,
+      monthLabel: n.monthLabel,
+      body: n.body,
+      status: n.status,
+      publishedAt: n.publishedAt,
+      createdAt: n.createdAt,
+    })),
+  });
+});
+
+phase2.post("/newsletters", async (c) => {
+  const user = c.get("user");
+  if (user.role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+  const body = await c.req.json<{
+    title?: string;
+    monthLabel?: string;
+    body?: string;
+    classroomId?: string | null;
+    status?: string;
+  }>();
+
+  if (!body.title?.trim() || !body.body?.trim()) {
+    return c.json({ error: "Title and newsletter body are required." }, 400);
+  }
+
+  const status = body.status === "PUBLISHED" ? "PUBLISHED" : "DRAFT";
+  const id = createId("nl");
+  const now = new Date().toISOString();
+
+  await drizzle(c.env.DB).insert(newsletters).values({
+    id,
+    classroomId: body.classroomId?.trim() || null,
+    title: body.title.trim(),
+    monthLabel: body.monthLabel?.trim() || new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" }),
+    body: body.body.trim(),
+    status,
+    authorId: user.id,
+    publishedAt: status === "PUBLISHED" ? now : null,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  return c.json({ id, status }, 201);
+});
+
+phase2.patch("/newsletters/:id", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+  const id = c.req.param("id");
+  const db = drizzle(c.env.DB);
+  const [existing] = await db.select().from(newsletters).where(eq(newsletters.id, id)).limit(1);
+  if (!existing) return c.json({ error: "Newsletter not found" }, 404);
+
+  const body = await c.req.json<{
+    title?: string;
+    body?: string;
+    status?: string;
+  }>();
+  const nextStatus = body.status === "PUBLISHED" ? "PUBLISHED" : body.status === "DRAFT" ? "DRAFT" : existing.status;
+  const now = new Date().toISOString();
+
+  await db
+    .update(newsletters)
+    .set({
+      title: body.title?.trim() || existing.title,
+      body: body.body?.trim() || existing.body,
+      status: nextStatus,
+      publishedAt: nextStatus === "PUBLISHED" ? existing.publishedAt ?? now : null,
+      updatedAt: now,
+    })
+    .where(eq(newsletters.id, id));
+
+  return c.json({ id, status: nextStatus });
+});
+
+// ---------------------------------------------------------------------------
+// Integrated Parent Signups (Conferences, Volunteering, Events)
+// ---------------------------------------------------------------------------
+
+phase2.get("/signups", async (c) => {
+  const user = c.get("user");
+  const db = drizzle(c.env.DB);
+  const [eventRows, slotRows, claimRows, clsRows] = await Promise.all([
+    db.select().from(signupEvents).orderBy(desc(signupEvents.createdAt)),
+    db.select().from(signupSlots).orderBy(asc(signupSlots.sortOrder)),
+    db.select().from(signupClaims),
+    db.select().from(classrooms),
+  ]);
+
+  const clsMap = new Map(clsRows.map((cls) => [cls.id, cls]));
+  const claimsBySlot = new Map<string, typeof claimRows>();
+  for (const cl of claimRows) {
+    const list = claimsBySlot.get(cl.slotId) ?? [];
+    list.push(cl);
+    claimsBySlot.set(cl.slotId, list);
+  }
+
+  const events = eventRows.map((ev) => {
+    const slots = slotRows
+      .filter((s) => s.eventId === ev.id)
+      .map((s) => {
+        const rawClaims = claimsBySlot.get(s.id) ?? [];
+        const claimedByMe = Boolean(
+          user.householdId && rawClaims.some((cl) => cl.householdId === user.householdId)
+        );
+        return {
+          id: s.id,
+          label: s.label,
+          capacity: s.capacity,
+          claimedCount: rawClaims.length,
+          isFull: rawClaims.length >= s.capacity,
+          claimedByMe,
+          claims:
+            user.role === "PARENT"
+              ? rawClaims.map((cl) => ({
+                  id: cl.id,
+                  label: cl.householdId === user.householdId ? "Your Family" : "Reserved",
+                  mine: cl.householdId === user.householdId,
+                }))
+              : rawClaims.map((cl) => ({
+                  id: cl.id,
+                  label: cl.claimedByName,
+                  householdId: cl.householdId,
+                  mine: false,
+                })),
+        };
+      });
+    return {
+      id: ev.id,
+      classroomId: ev.classroomId,
+      classroomName: ev.classroomId ? clsMap.get(ev.classroomId)?.name ?? "Classroom" : "Whole School",
+      title: ev.title,
+      category: ev.category,
+      description: ev.description,
+      eventDate: ev.eventDate,
+      slots,
+    };
+  });
+
+  return c.json({ events });
+});
+
+phase2.post("/signups", async (c) => {
+  const user = c.get("user");
+  if (user.role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+  const body = await c.req.json<{
+    title?: string;
+    category?: string;
+    description?: string;
+    eventDate?: string | null;
+    classroomId?: string | null;
+    slots?: Array<{ label: string; capacity?: number }>;
+  }>();
+
+  if (!body.title?.trim()) return c.json({ error: "Event title is required." }, 400);
+  const validSlots = (body.slots ?? []).filter((s) => s.label?.trim());
+  if (validSlots.length === 0) return c.json({ error: "Add at least one signup time slot." }, 400);
+
+  const eventId = createId("evt");
+  const now = new Date().toISOString();
+  const stmts: D1PreparedStatement[] = [
+    c.env.DB
+      .prepare(
+        "INSERT INTO signup_events (id, classroom_id, title, category, description, event_date, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+      )
+      .bind(
+        eventId,
+        body.classroomId?.trim() || null,
+        body.title.trim(),
+        body.category?.trim().toUpperCase() || "CONFERENCE",
+        body.description?.trim() || null,
+        body.eventDate?.trim() || null,
+        user.id,
+        now
+      ),
+  ];
+
+  validSlots.forEach((slot, idx) => {
+    stmts.push(
+      c.env.DB
+        .prepare("INSERT INTO signup_slots (id, event_id, label, capacity, sort_order) VALUES (?, ?, ?, ?, ?)")
+        .bind(createId("slot"), eventId, slot.label.trim(), Math.max(1, Number(slot.capacity) || 1), idx + 1)
+    );
+  });
+
+  await c.env.DB.batch(stmts);
+  return c.json({ eventId }, 201);
+});
+
+phase2.post("/signups/slots/:slotId/claim", async (c) => {
+  const user = c.get("user");
+  const slotId = c.req.param("slotId");
+  const body = (await c.req.json().catch(() => ({}))) as { householdId?: string; notes?: string };
+  const householdId = user.role === "PARENT" ? user.householdId : body.householdId?.trim() || user.householdId;
+
+  if (!householdId) {
+    return c.json({ error: "No linked household found to claim this slot." }, 400);
+  }
+
+  const db = drizzle(c.env.DB);
+  const [slot] = await db.select().from(signupSlots).where(eq(signupSlots.id, slotId)).limit(1);
+  if (!slot) return c.json({ error: "Signup slot not found" }, 404);
+
+  const existingClaims = await db.select().from(signupClaims).where(eq(signupClaims.slotId, slotId));
+  if (existingClaims.some((cl) => cl.householdId === householdId)) {
+    return c.json({ error: "Your family has already claimed this slot." }, 409);
+  }
+  if (existingClaims.length >= slot.capacity) {
+    return c.json({ error: "This slot is already full." }, 409);
+  }
+
+  const id = createId("clm");
+  await db.insert(signupClaims).values({
+    id,
+    slotId,
+    householdId,
+    claimedByUserId: user.id,
+    claimedByName: user.fullName,
+    notes: body.notes?.trim() || null,
+    createdAt: new Date().toISOString(),
+  });
+
+  return c.json({ ok: true, id });
+});
+
+phase2.delete("/signups/slots/:slotId/claim", async (c) => {
+  const user = c.get("user");
+  const slotId = c.req.param("slotId");
+  const householdId = user.role === "PARENT" ? user.householdId : c.req.query("householdId")?.trim() || user.householdId;
+  if (!householdId) return c.json({ error: "householdId required" }, 400);
+
+  await drizzle(c.env.DB)
+    .delete(signupClaims)
+    .where(and(eq(signupClaims.slotId, slotId), eq(signupClaims.householdId, householdId)));
+
+  return c.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// Privacy-Safe Conference & TEKS Narrative Report Draft Generator (Staff Only)
+// ---------------------------------------------------------------------------
+
+phase2.post("/students/:id/report-draft", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+  const db = drizzle(c.env.DB);
+  const studentId = c.req.param("id");
+
+  const [stu] = await db.select().from(students).where(eq(students.id, studentId)).limit(1);
+  if (!stu) return c.json({ error: "Student not found" }, 404);
+
+  const [progressRows, curRows, linkRows, teksRows, obsLinkRows, obsRows] = await Promise.all([
+    db.select().from(studentLessonProgress).where(eq(studentLessonProgress.studentId, studentId)),
+    db.select().from(curriculumItems),
+    db.select().from(lessonTeksLinks),
+    db.select().from(teksStandards),
+    db.select().from(observationStudents).where(eq(observationStudents.studentId, studentId)),
+    db.select().from(observations).orderBy(desc(observations.observedAt)),
+  ]);
+
+  const curMap = new Map(curRows.map((i) => [i.id, i]));
+  const teksMap = new Map(teksRows.map((t) => [t.id, t]));
+  const obsIds = new Set(obsLinkRows.map((l) => l.observationId));
+  const stuObs = obsRows.filter((o) => obsIds.has(o.id));
+
+  const mastered = progressRows
+    .filter((p) => p.status === "MASTERED")
+    .map((p) => curMap.get(p.curriculumItemId)?.title)
+    .filter((t): t is string => Boolean(t));
+  const practicing = progressRows
+    .filter((p) => p.status === "PRACTICED" || p.status === "PRESENTED")
+    .map((p) => curMap.get(p.curriculumItemId)?.title)
+    .filter((t): t is string => Boolean(t));
+
+  const domainCounts = new Map<string, number>();
+  for (const o of stuObs) {
+    for (const d of safeJsonParse<string[]>(o.domainsJson, [])) {
+      domainCounts.set(d, (domainCounts.get(d) ?? 0) + 1);
+    }
+  }
+  const topDomains = Array.from(domainCounts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([d]) => d);
+
+  const activeLessonIds = new Set(progressRows.map((p) => p.curriculumItemId));
+  const touchedTeks = Array.from(
+    new Set(
+      linkRows
+        .filter((l) => activeLessonIds.has(l.curriculumItemId))
+        .map((l) => teksMap.get(l.teksStandardId)?.code)
+        .filter((code): code is string => Boolean(code))
+    )
+  );
+
+  const name = stu.preferredName ?? stu.firstName;
+  const paragraphs: string[] = [];
+
+  paragraphs.push(
+    `It has been a joy guiding ${name} in our prepared Montessori environment. Across ${stuObs.length} recorded observation${stuObs.length === 1 ? "" : "s"}, ${name} has shown meaningful growth` +
+      (topDomains.length > 0 ? ` especially in ${topDomains.join(", ")}.` : " in independence and classroom joy.")
+  );
+
+  if (mastered.length > 0) {
+    paragraphs.push(
+      `Works Mastered Independently (${mastered.length}): ${name} has demonstrated confident mastery with ${mastered.slice(0, 5).join(", ")}${mastered.length > 5 ? ", and more" : ""}. This reflects purposeful repetition, growing concentration, and pride in self-directed learning.`
+    );
+  }
+
+  if (practicing.length > 0) {
+    paragraphs.push(
+      `Currently Exploring & Practicing (${practicing.length}): ${name} is actively engaged with ${practicing.slice(0, 5).join(", ")}${practicing.length > 5 ? ", and additional follow-up works" : ""}. Over the coming weeks, we will continue following ${name}'s readiness and interest at a calm, individualized pace.`
+    );
+  }
+
+  if (touchedTeks.length > 0) {
+    paragraphs.push(
+      `Texas TEKS Alignment Summary: Through authentic, hands-on Montessori materials, ${name} has naturally engaged with ${touchedTeks.length} Texas standard${touchedTeks.length === 1 ? "" : "s"} (${touchedTeks.slice(0, 6).join(", ")}${touchedTeks.length > 6 ? ", etc." : ""}).`
+    );
+  }
+
+  paragraphs.push(
+    `Thank you for partnering with Forbes Academy Montessori. We look forward to celebrating ${name}'s continued curiosity and growth together during our conference!`
+  );
+
+  return c.json({
+    draft: paragraphs.join("\n\n"),
+    generatedAt: new Date().toISOString(),
+    metrics: {
+      masteredCount: mastered.length,
+      practicingCount: practicing.length,
+      observationCount: stuObs.length,
+      teksCount: touchedTeks.length,
+    },
+  });
+});
+
+export { inArray };

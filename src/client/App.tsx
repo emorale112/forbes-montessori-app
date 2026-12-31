@@ -5,6 +5,7 @@ import {
   CreditCard,
   Home,
   LogOut,
+  Mail,
   MessageSquareHeart,
   Settings,
   ShieldCheck,
@@ -16,6 +17,7 @@ import { ClassroomHub } from "./components/ClassroomHub.tsx";
 import { StudentsView } from "./components/StudentsView.tsx";
 import { ObservationsView } from "./components/ObservationsView.tsx";
 import { CurriculumView } from "./components/CurriculumView.tsx";
+import { CommsView } from "./components/CommsView.tsx";
 import { ParentPortalView } from "./components/ParentPortalView.tsx";
 import { SettingsView } from "./components/SettingsView.tsx";
 import type {
@@ -32,6 +34,7 @@ type NavKey =
   | "students"
   | "observations"
   | "curriculum"
+  | "comms"
   | "parents"
   | "admissions"
   | "billing"
@@ -61,11 +64,18 @@ const NAV_ITEMS: Array<{
     mobile: true,
   },
   {
+    key: "comms",
+    label: "Community & Comms",
+    shortLabel: "Comms",
+    icon: Mail,
+    mobile: true,
+  },
+  {
     key: "parents",
     label: "Parent Portal",
     shortLabel: "Parents",
     icon: MessageSquareHeart,
-    mobile: true,
+    mobile: false,
   },
   { key: "admissions", label: "Admissions (Phase 3)", shortLabel: "Admissions", icon: UserPlus, mobile: false },
   { key: "billing", label: "Billing (Phase 4)", shortLabel: "Billing", icon: CreditCard, mobile: false },
@@ -468,9 +478,11 @@ export default function App() {
               bootstrap={bootstrap}
               students={students}
               observations={observations}
+              selectedClassroomId={selectedClassroomId}
               selectedClassroomName={selectedClassroomName}
               onQuickCapture={() => setActiveNav("observations")}
               onOpenStudent={openStudent}
+              onDataChanged={() => void loadAll(selectedClassroomId)}
             />
           ) : activeNav === "students" ? (
             <StudentsView
@@ -500,6 +512,8 @@ export default function App() {
               onOpenStudent={openStudent}
               onCreated={() => void loadAll(selectedClassroomId)}
             />
+          ) : activeNav === "comms" ? (
+            <CommsView classrooms={bootstrap?.classrooms ?? []} />
           ) : activeNav === "parents" ? (
             <ParentPortalView students={students} />
           ) : activeNav === "settings" && authUser.role === "ADMIN" ? (

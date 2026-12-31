@@ -223,3 +223,122 @@ export interface CurriculumDetailResponse {
   }>;
   roster: LessonRosterEntry[];
 }
+
+// Phase 2 Types: Daily Guide Dashboard, Attendance, Care Logs, Comms & Signups
+
+export interface NonNegotiableItem {
+  id: string;
+  classroomId: string | null;
+  title: string;
+  category: string;
+  completed: boolean;
+  completedByName: string | null;
+  completedAt: string | null;
+}
+
+export interface GuideTodoItem {
+  id: string;
+  classroomId: string | null;
+  title: string;
+  dueDate: string | null;
+  completed: boolean;
+  createdBy: string;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface PlannedLessonItem {
+  studentId: string;
+  studentName: string;
+  curriculumItemId: string;
+  lessonTitle: string;
+  area: string;
+  guideNotes: string | null;
+}
+
+export interface AttendanceEntry {
+  studentId: string;
+  status: string | null;
+  checkedInAt: string | null;
+  notes: string | null;
+}
+
+export interface CareLogItem {
+  id: string;
+  studentId: string;
+  studentName?: string;
+  date: string;
+  category: string;
+  summary: string;
+  loggedBy: string;
+  loggedAt: string;
+}
+
+export interface DailyDashboardResponse {
+  date: string;
+  nonNegotiables: NonNegotiableItem[];
+  todos: GuideTodoItem[];
+  plannedLessons: PlannedLessonItem[];
+  attendance: AttendanceEntry[];
+  careLogs: CareLogItem[];
+  nudges: {
+    staleObservationStudents: Array<{
+      id: string;
+      firstName: string;
+      lastName: string;
+      daysSinceLast: number | null;
+    }>;
+    draftObservationCount: number;
+  };
+}
+
+export interface MessageItem {
+  id: string;
+  householdId: string;
+  senderUserId: string;
+  senderName: string;
+  senderRole: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface MessageThreadSummary {
+  householdId: string;
+  familyName: string;
+  primaryEmail: string | null;
+  messageCount: number;
+  lastMessage: { body: string; createdAt: string; senderName: string } | null;
+}
+
+export interface NewsletterItem {
+  id: string;
+  classroomId: string | null;
+  classroomName: string;
+  title: string;
+  monthLabel: string;
+  body: string;
+  status: "DRAFT" | "PUBLISHED";
+  publishedAt: string | null;
+  createdAt: string;
+}
+
+export interface SignupSlotItem {
+  id: string;
+  label: string;
+  capacity: number;
+  claimedCount: number;
+  isFull: boolean;
+  claimedByMe: boolean;
+  claims: Array<{ id: string; label: string; householdId?: string; mine: boolean }>;
+}
+
+export interface SignupEventItem {
+  id: string;
+  classroomId: string | null;
+  classroomName: string;
+  title: string;
+  category: string;
+  description: string | null;
+  eventDate: string | null;
+  slots: SignupSlotItem[];
+}

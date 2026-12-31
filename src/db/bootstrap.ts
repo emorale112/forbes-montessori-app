@@ -142,6 +142,99 @@ const SCHEMA_STATEMENTS = [
     used_at TEXT,
     created_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS daily_non_negotiables (
+    id TEXT PRIMARY KEY NOT NULL,
+    classroom_id TEXT REFERENCES classrooms(id) ON DELETE cascade,
+    title TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'Operations',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS daily_non_negotiable_logs (
+    item_id TEXT NOT NULL REFERENCES daily_non_negotiables(id) ON DELETE cascade,
+    date TEXT NOT NULL,
+    completed_by TEXT NOT NULL,
+    completed_by_name TEXT NOT NULL,
+    completed_at TEXT NOT NULL,
+    PRIMARY KEY (item_id, date)
+  )`,
+  `CREATE TABLE IF NOT EXISTS guide_todos (
+    id TEXT PRIMARY KEY NOT NULL,
+    classroom_id TEXT REFERENCES classrooms(id) ON DELETE cascade,
+    title TEXT NOT NULL,
+    due_date TEXT,
+    completed INTEGER NOT NULL DEFAULT 0,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    completed_at TEXT
+  )`,
+  `CREATE TABLE IF NOT EXISTS attendance_logs (
+    student_id TEXT NOT NULL REFERENCES students(id) ON DELETE cascade,
+    date TEXT NOT NULL,
+    status TEXT NOT NULL,
+    checked_in_at TEXT,
+    checked_out_at TEXT,
+    notes TEXT,
+    updated_by TEXT NOT NULL,
+    PRIMARY KEY (student_id, date)
+  )`,
+  `CREATE TABLE IF NOT EXISTS care_logs (
+    id TEXT PRIMARY KEY NOT NULL,
+    student_id TEXT NOT NULL REFERENCES students(id) ON DELETE cascade,
+    date TEXT NOT NULL,
+    category TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    logged_by TEXT NOT NULL,
+    logged_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS messages (
+    id TEXT PRIMARY KEY NOT NULL,
+    household_id TEXT NOT NULL REFERENCES households(id) ON DELETE cascade,
+    sender_user_id TEXT NOT NULL,
+    sender_name TEXT NOT NULL,
+    sender_role TEXT NOT NULL,
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS newsletters (
+    id TEXT PRIMARY KEY NOT NULL,
+    classroom_id TEXT REFERENCES classrooms(id) ON DELETE set null,
+    title TEXT NOT NULL,
+    month_label TEXT NOT NULL,
+    body TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'DRAFT',
+    author_id TEXT NOT NULL,
+    published_at TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS signup_events (
+    id TEXT PRIMARY KEY NOT NULL,
+    classroom_id TEXT REFERENCES classrooms(id) ON DELETE set null,
+    title TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'CONFERENCE',
+    description TEXT,
+    event_date TEXT,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS signup_slots (
+    id TEXT PRIMARY KEY NOT NULL,
+    event_id TEXT NOT NULL REFERENCES signup_events(id) ON DELETE cascade,
+    label TEXT NOT NULL,
+    capacity INTEGER NOT NULL DEFAULT 1,
+    sort_order INTEGER NOT NULL DEFAULT 0
+  )`,
+  `CREATE TABLE IF NOT EXISTS signup_claims (
+    id TEXT PRIMARY KEY NOT NULL,
+    slot_id TEXT NOT NULL REFERENCES signup_slots(id) ON DELETE cascade,
+    household_id TEXT NOT NULL REFERENCES households(id) ON DELETE cascade,
+    claimed_by_user_id TEXT NOT NULL,
+    claimed_by_name TEXT NOT NULL,
+    notes TEXT,
+    created_at TEXT NOT NULL
+  )`,
 ];
 
 let bootstrapped = false;
@@ -159,7 +252,198 @@ export async function ensureDatabaseReady(db: D1Database): Promise<void> {
     await seedDemoData(db);
   }
 
+  // Safe idempotent expansion for existing & new databases
+  await seedExpandedCatalogAndDefaults(db);
+
   bootstrapped = true;
+}
+
+async function seedExpandedCatalogAndDefaults(db: D1Database): Promise<void> {
+  const now = new Date().toISOString();
+  const stmts: D1PreparedStatement[] = [];
+
+  // Expanded clean standard Montessori Scope & Sequence (titles + original summaries)
+  const extraCurriculum = [
+    // Infant / Toddler (0–3)
+    ["cur-exp-t-pl-1", "prog-toddler", "STANDARD_NAMC", "Practical Life", "Toddler Practical Life", "Sponge Squeezing", "Transferring water between small bowls using a natural sponge.", "Strengthens hand muscles and introduces calm cleanup habits.", 50],
+    ["cur-exp-t-pl-2", "prog-toddler", "STANDARD_NAMC", "Practical Life", "Toddler Practical Life", "Hand Washing Basin", "Wet, lather, scrub, rinse, and dry hands independently at a low station.", "Builds self-care pride and healthy daily routines.", 51],
+    ["cur-exp-t-pl-3", "prog-toddler", "STANDARD_NAMC", "Practical Life", "Toddler Practical Life", "Plant Care & Leaf Dusting", "Gently misting and wiping indoor classroom leaves.", "Nurtures care for living things and gentle touch.", 52],
+    ["cur-exp-t-pl-4", "prog-toddler", "STANDARD_NAMC", "Practical Life", "Toddler Practical Life", "Banana Slicing (Child-Safe)", "Slicing a peeled banana for snack and serving a friend.", "Encourages independence and joyful grace & courtesy during meals.", 53],
+    ["cur-exp-t-sen-1", "prog-toddler", "STANDARD_NAMC", "Sensorial", "Toddler Sensorial", "Imbucare Box (Geometric Shapes)", "Matching wooden cylinder, prism, and cube into fitted slots.", "Develops early spatial reasoning and persistent problem solving.", 54],
+    ["cur-exp-t-sen-2", "prog-toddler", "STANDARD_NAMC", "Sensorial", "Toddler Sensorial", "Color Sorting Bowls (Primary)", "Sorting wooden discs into red, yellow, and blue bowls.", "Introduces visual classification and early color vocabulary.", 55],
+    ["cur-exp-t-lang-1", "prog-toddler", "STANDARD_NAMC", "Language", "Toddler Language", "Kitchen Object-to-Card Matching", "Pairing real spoons, cups, and whisks with matching photo cards.", "Bridges concrete daily life objects to visual symbols.", 56],
+    ["cur-exp-t-lang-2", "prog-toddler", "STANDARD_NAMC", "Language", "Toddler Language", "Sound Basket (Real Objects)", "Exploring everyday objects while naming sounds and rhymes.", "Enriches early spoken vocabulary and listening skills.", 57],
+    ["cur-exp-t-mov-1", "prog-toddler", "STANDARD_NAMC", "Motor & Movement", "Toddler Movement", "Ring Stacker & Vertical Dowel", "Placing graded wooden rings onto a dowel with two-hand coordination.", "Refines wrist rotation and visual depth judgment.", 58],
+
+    // Primary / Children's House (3–6)
+    ["cur-exp-p-pl-1", "prog-primary", "STANDARD_AMI", "Practical Life", "Primary Care of Self", "Dressing Frame — Zipper", "Opening, separating, and zipping a coat zipper on a wooden frame.", "Builds dressing independence and morning confidence.", 60],
+    ["cur-exp-p-pl-2", "prog-primary", "STANDARD_AMI", "Practical Life", "Primary Care of Self", "Dressing Frame — Bow Tying", "Looping and tying contrasting ribbons into a neat bow.", "Coordinates both hands for shoe tying and fine-motor focus.", 61],
+    ["cur-exp-p-pl-3", "prog-primary", "STANDARD_AMI", "Practical Life", "Primary Grace & Courtesy", "Rolling & Carrying a Work Rug", "Carrying a rug vertically, unrolling smoothly, and walking around mats.", "Establishes peaceful shared classroom boundaries.", 62],
+    ["cur-exp-p-pl-4", "prog-primary", "STANDARD_AMI", "Practical Life", "Primary Care of Environment", "Flower Arranging", "Trimming stems, filling small vases, and placing blossoms around the room.", "Cultivates beauty, order, and caring for our community space.", 63],
+    ["cur-exp-p-sen-1", "prog-primary", "STANDARD_AMI", "Sensorial", "Primary Visual", "Brown Stair (Broad Stair)", "Ordering ten prisms from thickest to thinnest.", "Refines visual comparison of width and reinforces base-10 patterns.", 64],
+    ["cur-exp-p-sen-2", "prog-primary", "STANDARD_AMI", "Sensorial", "Primary Visual", "Red Rods", "Gradating ten red rods from 10 cm to 1 meter in length.", "Directly prepares the child for length comparison and Number Rods.", 65],
+    ["cur-exp-p-sen-3", "prog-primary", "STANDARD_AMI", "Sensorial", "Primary Visual", "Color Box 2 (11 Pairs)", "Matching primary, secondary, pink, brown, gray, black, and white tablets.", "Sharpens color discrimination and descriptive language.", 66],
+    ["cur-exp-p-sen-4", "prog-primary", "STANDARD_AMI", "Sensorial", "Primary Visual", "Binomial Cube", "Assembling color-coded cubes and prisms into a 3D puzzle box.", "Offers a tactile sensory seed for future algebra.", 67],
+    ["cur-exp-p-math-1", "prog-primary", "STANDARD_AMI", "Mathematics", "Primary Numbers 1–10", "Spindle Box (0–9)", "Bundling wooden spindles into numbered compartments, discovering zero.", "Reinforces counting and the concrete concept of zero.", 68],
+    ["cur-exp-p-math-2", "prog-primary", "STANDARD_AMI", "Mathematics", "Primary Numbers 1–10", "Cards & Counters (Odd & Even)", "Laying numerals 1–10 and pairing red counters below each number.", "Reveals visual patterns of odd and even quantities.", 69],
+    ["cur-exp-p-math-3", "prog-primary", "STANDARD_AMI", "Mathematics", "Primary Linear Counting", "Teen Boards (Seguin Board A)", "Constructing 11–19 using ten bars, colored beads, and numeral slides.", "Makes teen number names and place value crystal clear.", 70],
+    ["cur-exp-p-math-4", "prog-primary", "STANDARD_AMI", "Mathematics", "Primary Linear Counting", "Hundred Board", "Placing numeral tiles 1–100 sequentially across a gridded wooden board.", "Builds number-order fluency and joyful pattern spotting.", 71],
+    ["cur-exp-p-lang-1", "prog-primary", "STANDARD_AMI", "Language", "Primary Writing Preparation", "Metal Insets", "Tracing geometric frames and shading with parallel pencil strokes.", "Develops pencil lightness, control, and stamina for writing.", 72],
+    ["cur-exp-p-lang-2", "prog-primary", "STANDARD_AMI", "Language", "Primary Reading", "Pink Series Object & Word Boxes", "Sounding out three-letter phonetic words and matching to miniature objects.", "Celebrates a child's exciting leap into independent reading.", 73],
+    ["cur-exp-p-lang-3", "prog-primary", "STANDARD_AMI", "Language", "Primary Reading", "Blue Series Consonant Blends", "Reading and building words with consonant blends (e.g., frog, lamp).", "Extends decoding fluency smoothly into longer phonetic words.", 74],
+    ["cur-exp-p-cult-1", "prog-primary", "STANDARD_AMI", "Culture", "Primary Geography", "Continent Puzzle Map", "Lifting and naming the seven continents by color-coded puzzle pieces.", "Builds global awareness and fine-motor map skills.", 75],
+    ["cur-exp-p-cult-2", "prog-primary", "STANDARD_AMI", "Culture", "Primary Science", "Living & Non-Living Sorting", "Classifying photo cards into living and non-living categories.", "Introduces core scientific observation and reasoning.", 76],
+
+    // Lower Elementary (6–9)
+    ["cur-exp-el-math-1", "prog-lower-el", "STANDARD_AMI", "Mathematics", "Elementary Operations", "Bead Frame — Small (Addition & Subtraction)", "Sliding color-coded beads for 4-digit regrouping calculations.", "Moves students smoothly from concrete stamps toward mental math.", 80],
+    ["cur-exp-el-math-2", "prog-lower-el", "STANDARD_AMI", "Mathematics", "Elementary Operations", "Checkerboard Multiplication", "Multiplying multi-digit numbers visually across hierarchical squares.", "Demystifies place value and partial products in multiplication.", 81],
+    ["cur-exp-el-math-3", "prog-lower-el", "STANDARD_AMI", "Mathematics", "Elementary Operations", "Racks & Tubes (Long Division)", "Sharing beads evenly across skittles to explore division with remainders.", "Turns long division into an understandable hands-on story.", 82],
+    ["cur-exp-el-math-4", "prog-lower-el", "STANDARD_AMI", "Mathematics", "Elementary Measurement", "Telling Time to Five Minutes", "Matching analog clock hands to daily schedules and elapsed time.", "Applies skip-counting by 5s to practical everyday timekeeping.", 83],
+    ["cur-exp-el-lang-1", "prog-lower-el", "STANDARD_AMI", "Language", "Elementary Writing", "Paragraph Frame & Research Report", "Organizing facts into a topic sentence, details, and closing thought.", "Builds confident structured nonfiction writing.", 84],
+    ["cur-exp-el-lang-2", "prog-lower-el", "STANDARD_AMI", "Language", "Elementary Word Study", "Compound Words & Synonyms", "Exploring how root words combine and vary in meaning.", "Expands vocabulary precision for reading and storytelling.", 85],
+    ["cur-exp-el-cult-1", "prog-lower-el", "STANDARD_AMI", "Culture", "Elementary History", "Clock of Eras & Great Lessons", "Mapping Earth's natural history and early life timelines.", "Ignites big-picture curiosity across science and history.", 86],
+    ["cur-exp-el-cult-2", "prog-lower-el", "STANDARD_AMI", "Culture", "Elementary Geography", "States & Texas Regions Map Study", "Exploring landforms, climate, and capitals across Texas and the U.S.", "Connects local community geography to national studies.", 87],
+
+    // Upper Elementary (9–12)
+    ["cur-exp-uel-math-1", "prog-upper-el", "STANDARD_AMI", "Mathematics", "Upper El Fractions & Ratios", "Multiplying & Dividing Fractions", "Modeling fraction operations concretely before recording algorithms.", "Secures deep conceptual understanding for middle-school math.", 90],
+    ["cur-exp-uel-math-2", "prog-upper-el", "STANDARD_AMI", "Mathematics", "Upper El Geometry", "Area & Volume of Prisms", "Calculating surface area and volume using wooden cubes and formulas.", "Connects geometry formulas directly to real 3D space.", 91],
+    ["cur-exp-uel-lang-1", "prog-upper-el", "STANDARD_AMI", "Language", "Upper El Literature", "Literature Circle & Evidence Essays", "Discussing novels and citing textual evidence in written reflections.", "Develops analytical reading, empathy, and persuasive writing.", 92],
+    ["cur-exp-uel-cult-1", "prog-upper-el", "STANDARD_AMI", "Culture", "Upper El Science", "Ecosystems & Food Web Investigation", "Researching local Texas habitats, producers, consumers, and decomposers.", "Applies scientific inquiry and environmental stewardship.", 93],
+  ] as const;
+
+  for (const [id, programId, layer, area, album, title, description, parentSummary, sortOrder] of extraCurriculum) {
+    stmts.push(
+      db
+        .prepare(
+          "INSERT OR IGNORE INTO curriculum_items (id, program_id, layer, area, album, title, description, parent_friendly_summary, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        )
+        .bind(id, programId, layer, area, album, title, description, parentSummary, sortOrder, now)
+    );
+  }
+
+  // Expanded official public TEA Texas Pre-K Guidelines & K–6 TEKS
+  const extraTeks = [
+    ["teks-pk-v-a-3", "PK4.V.A.3", "Pre-K", "Math", "Cardinality", "Child counts 1–10 items, with one count per item."],
+    ["teks-pk-v-a-5", "PK4.V.A.5", "Pre-K", "Math", "Zero & Counting", "Child counts up to 10 items and demonstrates the last count indicates how many."],
+    ["teks-pk-v-c-1", "PK4.V.C.1", "Pre-K", "Math", "Geometry", "Child names common shapes and compares size and attributes."],
+    ["teks-pk-vi-b-1", "PK4.VI.B.1", "Pre-K", "Science", "Life Sciences", "Child observes, investigates, describes, and discusses characteristics of organisms."],
+    ["teks-pk-iv-c-2", "PK4.IV.C.2", "Pre-K", "ELAR", "Writing", "Child moves from scribbles to some letter-sound correspondence using emergent writing."],
+    ["teks-k-2-b", "K.2(B)", "K", "Math", "Number & Operations", "Read, write, and represent whole numbers from 0 to at least 20 with and without objects."],
+    ["teks-1-5-a", "1.5(A)", "1-3", "Math", "Number Patterns", "Recite numbers forward and backward from any given number between 1 and 120."],
+    ["teks-2-9-g", "2.9(G)", "1-3", "Math", "Measurement", "Read and write time to the nearest one-minute increment using analog and digital clocks."],
+    ["teks-3-4-k", "3.4(K)", "1-3", "Math", "Multiplication & Division", "Solve one-step and two-step problems involving multiplication and division within 100."],
+    ["teks-3-9-a", "3.9(A)", "1-3", "Science", "Ecosystems", "Observe and describe the physical characteristics of environments and how they support populations."],
+    ["teks-4-7-a", "4.7(A)", "4-6", "Social Studies", "Texas History", "Explain the geographic regions and natural resources of Texas."],
+    ["teks-5-3-l", "5.3(L)", "4-6", "Math", "Fractions", "Divide whole numbers by unit fractions and unit fractions by whole numbers."],
+    ["teks-5-4-h", "5.4(H)", "4-6", "Math", "Geometry & Measurement", "Represent and solve problems related to perimeter, area, and volume."],
+    ["teks-5-12-b", "5.12(B)", "4-6", "ELAR", "Composition", "Compose informational texts, including brief compositions that convey information clearly."],
+  ] as const;
+
+  for (const [id, code, gradeBand, subject, strand, description] of extraTeks) {
+    stmts.push(
+      db
+        .prepare(
+          "INSERT OR IGNORE INTO teks_standards (id, code, grade_band, subject, strand, description, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+        )
+        .bind(id, code, gradeBand, subject, strand, description, now)
+    );
+  }
+
+  const extraTeksLinks = [
+    ["cur-exp-p-math-1", "teks-pk-v-a-5", "Spindle Box reinforces cardinality and zero."],
+    ["cur-exp-p-math-2", "teks-pk-v-a-3", "One-to-one counter pairing 1–10."],
+    ["cur-exp-p-math-3", "teks-k-2-b", "Builds concrete teen representations 11–19."],
+    ["cur-exp-p-math-4", "teks-1-5-a", "Sequential fluency 1–100."],
+    ["cur-exp-p-sen-1", "teks-pk-v-c-1", "Comparing prism thickness and geometric attributes."],
+    ["cur-exp-p-sen-4", "teks-pk-v-c-1", "Spatial 3D geometric comparison."],
+    ["cur-exp-p-lang-1", "teks-pk-iv-c-2", "Fine-motor control supporting emergent writing."],
+    ["cur-exp-p-cult-2", "teks-pk-vi-b-1", "Distinguishing living organisms from non-living matter."],
+    ["cur-exp-el-math-2", "teks-3-4-k", "Concrete multi-digit multiplication."],
+    ["cur-exp-el-math-3", "teks-3-4-k", "Concrete equal-sharing division."],
+    ["cur-exp-el-math-4", "teks-2-9-g", "Reading analog clocks and elapsed time."],
+    ["cur-exp-el-lang-1", "teks-5-12-b", "Structured informational writing."],
+    ["cur-exp-el-cult-2", "teks-4-7-a", "Texas geographic regions study."],
+    ["cur-exp-uel-math-1", "teks-5-3-l", "Fraction division and multiplication models."],
+    ["cur-exp-uel-math-2", "teks-5-4-h", "Area and volume of rectangular prisms."],
+    ["cur-exp-uel-cult-1", "teks-3-9-a", "Ecosystems and Texas habitats inquiry."],
+    ["cur-ami-uel-cult-1", "teks-4-7-a", "Primary-source Texas history & geography."],
+  ] as const;
+
+  for (const [itemId, teksId, notes] of extraTeksLinks) {
+    stmts.push(
+      db
+        .prepare(
+          "INSERT OR IGNORE INTO lesson_teks_links (curriculum_item_id, teks_standard_id, alignment_notes) VALUES (?, ?, ?)"
+        )
+        .bind(itemId, teksId, notes)
+    );
+  }
+
+  // Default Daily Non-Negotiables (only if empty)
+  const nnCount = await db
+    .prepare("SELECT COUNT(*) as count FROM daily_non_negotiables")
+    .first<{ count: number }>();
+
+  if (!nnCount || Number(nnCount.count) === 0) {
+    const defaults = [
+      ["nn-allergy", null, "Verify allergy list & EpiPen / rescue inhaler cabinet", "Safety", 1],
+      ["nn-attendance", null, "Complete morning attendance & licensing ratio check", "Compliance", 2],
+      ["nn-observations", null, "Record morning work-cycle observations (standalone or lesson)", "Pedagogy", 3],
+      ["nn-care-logs", null, "Update Toddler meal, nap, diaper & supply logs", "Daily Care", 4],
+      ["nn-parent-share", null, "Review draft moments & publish approved parent updates", "Families", 5],
+      ["nn-reset", null, "End-of-day shelf reset & Extended Day handoff notes", "Closing", 6],
+    ] as const;
+
+    for (const [id, classroomId, title, category, sortOrder] of defaults) {
+      stmts.push(
+        db
+          .prepare(
+            "INSERT OR IGNORE INTO daily_non_negotiables (id, classroom_id, title, category, sort_order, active, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)"
+          )
+          .bind(id, classroomId, title, category, sortOrder, now)
+      );
+    }
+  }
+
+  // Default Sample Parent Signup Event (only if empty)
+  const signupCount = await db
+    .prepare("SELECT COUNT(*) as count FROM signup_events")
+    .first<{ count: number }>();
+
+  if (!signupCount || Number(signupCount.count) === 0) {
+    stmts.push(
+      db
+        .prepare(
+          "INSERT OR IGNORE INTO signup_events (id, classroom_id, title, category, description, event_date, created_by, created_at) VALUES (?, NULL, ?, 'CONFERENCE', ?, ?, 'admin-seed', ?)"
+        )
+        .bind(
+          "evt-spring-conf",
+          "Spring Parent-Teacher Conferences",
+          "Reserve a 20-minute individual conference slot with your child's Lead Guide.",
+          "2027-03-19",
+          now
+        )
+    );
+    const sampleSlots = [
+      ["slot-conf-1", "evt-spring-conf", "Fri Mar 19 · 8:30 AM – 8:50 AM", 1, 1],
+      ["slot-conf-2", "evt-spring-conf", "Fri Mar 19 · 9:00 AM – 9:20 AM", 1, 2],
+      ["slot-conf-3", "evt-spring-conf", "Fri Mar 19 · 10:00 AM – 10:20 AM", 1, 3],
+      ["slot-conf-4", "evt-spring-conf", "Fri Mar 19 · 1:30 PM – 1:50 PM", 1, 4],
+    ] as const;
+    for (const [id, eventId, label, capacity, sortOrder] of sampleSlots) {
+      stmts.push(
+        db
+          .prepare(
+            "INSERT OR IGNORE INTO signup_slots (id, event_id, label, capacity, sort_order) VALUES (?, ?, ?, ?, ?)"
+          )
+          .bind(id, eventId, label, capacity, sortOrder)
+      );
+    }
+  }
+
+  if (stmts.length > 0) {
+    await db.batch(stmts);
+  }
 }
 
 async function seedDemoData(db: D1Database): Promise<void> {

@@ -38,6 +38,7 @@ import {
   verifyPassword,
 } from "./auth.ts";
 import { sendInviteEmail } from "./email.ts";
+import { phase2 } from "./phase2.ts";
 
 const INVITE_TTL_SECONDS = 60 * 60 * 48; // 48 hours
 
@@ -459,6 +460,8 @@ app.use("/api/*", async (c, next) => {
   c.set("user", user);
   await next();
 });
+
+app.route("/api", phase2);
 
 // ---------------------------------------------------------------------------
 // Bootstrap (authenticated)

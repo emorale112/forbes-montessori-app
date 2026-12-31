@@ -290,3 +290,152 @@ export const authTokens = sqliteTable("auth_tokens", {
   usedAt: text("used_at"),
   createdAt: text("created_at").notNull(),
 });
+
+// ---------------------------------------------------------------------------
+// Daily Guide Dashboard: Non-Negotiables, To-Dos, Attendance & Care Logs
+// ---------------------------------------------------------------------------
+
+export const dailyNonNegotiables = sqliteTable("daily_non_negotiables", {
+  id: text("id").primaryKey(),
+  /** NULL means school-wide non-negotiable across all classrooms */
+  classroomId: text("classroom_id").references(() => classrooms.id, {
+    onDelete: "cascade",
+  }),
+  title: text("title").notNull(),
+  category: text("category").notNull().default("Operations"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").notNull(),
+});
+
+export const dailyNonNegotiableLogs = sqliteTable(
+  "daily_non_negotiable_logs",
+  {
+    itemId: text("item_id")
+      .notNull()
+      .references(() => dailyNonNegotiables.id, { onDelete: "cascade" }),
+    /** YYYY-MM-DD */
+    date: text("date").notNull(),
+    completedBy: text("completed_by").notNull(),
+    completedByName: text("completed_by_name").notNull(),
+    completedAt: text("completed_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.itemId, table.date] })]
+);
+
+export const guideTodos = sqliteTable("guide_todos", {
+  id: text("id").primaryKey(),
+  classroomId: text("classroom_id").references(() => classrooms.id, {
+    onDelete: "cascade",
+  }),
+  title: text("title").notNull(),
+  dueDate: text("due_date"),
+  completed: integer("completed", { mode: "boolean" }).notNull().default(false),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull(),
+  completedAt: text("completed_at"),
+});
+
+export const attendanceLogs = sqliteTable(
+  "attendance_logs",
+  {
+    studentId: text("student_id")
+      .notNull()
+      .references(() => students.id, { onDelete: "cascade" }),
+    /** YYYY-MM-DD */
+    date: text("date").notNull(),
+    /** PRESENT | ABSENT | EXTENDED_DAY | LATE */
+    status: text("status").notNull(),
+    checkedInAt: text("checked_in_at"),
+    checkedOutAt: text("checked_out_at"),
+    notes: text("notes"),
+    updatedBy: text("updated_by").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.studentId, table.date] })]
+);
+
+export const careLogs = sqliteTable("care_logs", {
+  id: text("id").primaryKey(),
+  studentId: text("student_id")
+    .notNull()
+    .references(() => students.id, { onDelete: "cascade" }),
+  /** YYYY-MM-DD */
+  date: text("date").notNull(),
+  /** MEAL | NAP | DIAPER | SUPPLIES_NEEDED | MOOD */
+  category: text("category").notNull(),
+  summary: text("summary").notNull(),
+  loggedBy: text("logged_by").notNull(),
+  loggedAt: text("logged_at").notNull(),
+});
+
+// ---------------------------------------------------------------------------
+// Community & Comms: Messaging, Newsletters & Parent Signups
+// ---------------------------------------------------------------------------
+
+export const messages = sqliteTable("messages", {
+  id: text("id").primaryKey(),
+  householdId: text("household_id")
+    .notNull()
+    .references(() => households.id, { onDelete: "cascade" }),
+  senderUserId: text("sender_user_id").notNull(),
+  senderName: text("sender_name").notNull(),
+  senderRole: text("sender_role").notNull(),
+  body: text("body").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const newsletters = sqliteTable("newsletters", {
+  id: text("id").primaryKey(),
+  /** NULL means whole school */
+  classroomId: text("classroom_id").references(() => classrooms.id, {
+    onDelete: "set null",
+  }),
+  title: text("title").notNull(),
+  monthLabel: text("month_label").notNull(),
+  body: text("body").notNull(),
+  /** DRAFT | PUBLISHED */
+  status: text("status").notNull().default("DRAFT"),
+  authorId: text("author_id").notNull(),
+  publishedAt: text("published_at"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const signupEvents = sqliteTable("signup_events", {
+  id: text("id").primaryKey(),
+  /** NULL means whole school */
+  classroomId: text("classroom_id").references(() => classrooms.id, {
+    onDelete: "set null",
+  }),
+  title: text("title").notNull(),
+  /** CONFERENCE | VOLUNTEER | EVENT | SUPPLIES */
+  category: text("category").notNull().default("CONFERENCE"),
+  description: text("description"),
+  eventDate: text("event_date"),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const signupSlots = sqliteTable("signup_slots", {
+  id: text("id").primaryKey(),
+  eventId: text("event_id")
+    .notNull()
+    .references(() => signupEvents.id, { onDelete: "cascade" }),
+  label: text("label").notNull(),
+  capacity: integer("capacity").notNull().default(1),
+  sortOrder: integer("sort_order").notNull().default(0),
+});
+
+export const signupClaims = sqliteTable("signup_claims", {
+  id: text("id").primaryKey(),
+  slotId: text("slot_id")
+    .notNull()
+    .references(() => signupSlots.id, { onDelete: "cascade" }),
+  householdId: text("household_id")
+    .notNull()
+    .references(() => households.id, { onDelete: "cascade" }),
+  claimedByUserId: text("claimed_by_user_id").notNull(),
+  claimedByName: text("claimed_by_name").notNull(),
+  notes: text("notes"),
+  createdAt: text("created_at").notNull(),
+});

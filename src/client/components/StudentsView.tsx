@@ -4,8 +4,10 @@ import {
   ArrowLeft,
   BookOpen,
   CheckCircle2,
+  FileText,
   Pencil,
   Plus,
+  Printer,
   Search,
   Sparkles,
   Trash2,
@@ -100,6 +102,11 @@ export function StudentsView({
   const [editPickup, setEditPickup] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  // Conference & TEKS Report Builder State
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [reportDraft, setReportDraft] = useState("");
+  const [generatingReport, setGeneratingReport] = useState(false);
 
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -276,6 +283,23 @@ export function StudentsView({
     }
     onDataChanged();
     onSelectStudent(null);
+  }
+
+  async function openConferenceReport() {
+    if (!selectedStudentId) return;
+    setShowReportModal(true);
+    setGeneratingReport(true);
+    try {
+      const res = await fetch(`/api/students/${encodeURIComponent(selectedStudentId)}/report-draft`, {
+        method: "POST",
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { draft: string };
+        setReportDraft(data.draft);
+      }
+    } finally {
+      setGeneratingReport(false);
+    }
   }
 
   async function updateProgress(curriculumItemId: string, status: LessonStatus, title?: string) {
@@ -499,7 +523,15 @@ export function StudentsView({
                         </p>
                       )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 no-print">
+                      <button
+                        type="button"
+                        onClick={() => void openConferenceReport()}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-sage-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sage-700 cursor-pointer"
+                      >
+                        <FileText className="h-3.5 w-3.5" />
+                        Conference Report
+                      </button>
                       <button
                         type="button"
                         onClick={startEditStudent}
@@ -853,6 +885,89 @@ export function StudentsView({
                 </div>
               )}
             </section>
+
+            {/* Printable Conference & TEKS Report Builder Modal */}
+            {showReportModal && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#26133B]/45 backdrop-blur-xs p-4">
+                <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white border border-stone-200 border-t-4 border-t-[#EDD015] p-6 space-y-5 shadow-2xl print-container">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-sage-800">
+                        Forbes Academy Montessori · Conference &amp; TEKS Report
+                      </p>
+                      <h2 className="text-xl font-semibold text-sage-900 mt-0.5">
+                        {detail.student.firstName} {detail.student.lastName}
+                      </h2>
+                      <p className="text-xs text-sage-700">
+                        {detail.student.classroomName} · Generated{" "}
+                        {new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 no-print">
+                      <button
+                        type="button"
+                        onClick={() => window.print()}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-sage-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sage-700 cursor-pointer"
+                      >
+                        <Printer className="h-3.5 w-3.5" />
+                        Print / PDF
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowReportModal(false)}
+                        className="rounded-lg p-1 text-sage-700 hover:bg-stone-100 cursor-pointer"
+                      >
+                        <X className="h-5 w-5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold uppercase tracking-wide text-sage-700">
+                        Guide Narrative Draft (Private, On-Server Synthesis — Review &amp; Edit)
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => void openConferenceReport()}
+                        className="text-[11px] font-semibold text-sage-800 underline no-print cursor-pointer"
+                      >
+                        Regenerate Draft
+                      </button>
+                    </div>
+                    {generatingReport ? (
+                      <p className="text-xs text-sage-700 py-4">Synthesizing Montessori observations &amp; mastery...</p>
+                    ) : (
+                      <textarea
+                        rows={8}
+                        value={reportDraft}
+                        onChange={(e) => setReportDraft(e.target.value)}
+                        className="w-full rounded-xl bg-stone-50 border border-stone-200 p-3 text-sm leading-relaxed text-sage-900"
+                      />
+                    )}
+                  </div>
+
+                  {detail.teksCoverage.length > 0 && (
+                    <div className="space-y-2">
+                      <h3 className="text-xs font-semibold uppercase tracking-wide text-sage-700">
+                        Texas TEKS Alignment Summary
+                      </h3>
+                      <div className="border border-stone-200 rounded-xl divide-y divide-stone-100 text-xs">
+                        {detail.teksCoverage.map((std) => (
+                          <div key={std.id} className="px-3 py-2 flex items-start justify-between gap-3">
+                            <div>
+                              <span className="font-mono font-semibold text-sage-900">{std.code}</span>
+                              <span className="text-sage-700 ml-2">{std.description}</span>
+                            </div>
+                            <span className="font-semibold text-sage-800 shrink-0">{std.status}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </>
         ) : null}
       </div>
