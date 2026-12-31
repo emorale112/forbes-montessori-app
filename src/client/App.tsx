@@ -2,12 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import {
   BookOpen,
   Camera,
+  CheckCircle2,
   CreditCard,
   HelpCircle,
   Home,
   LogOut,
   Mail,
   MessageSquareHeart,
+  PenSquare,
   Settings,
   ShieldCheck,
   UserPlus,
@@ -21,6 +23,7 @@ import { CurriculumView } from "./components/CurriculumView.tsx";
 import { CommsView } from "./components/CommsView.tsx";
 import { GuideDocsView } from "./components/GuideDocsView.tsx";
 import { MedicationAlarmBanner } from "./components/MedicationAlarmBanner.tsx";
+import { NewObservationModal } from "./components/NewObservationModal.tsx";
 import { ParentPortalView } from "./components/ParentPortalView.tsx";
 import { SettingsView } from "./components/SettingsView.tsx";
 import { PhoneCaptureView } from "./components/PhoneCaptureView.tsx";
@@ -56,9 +59,9 @@ const NAV_ITEMS: Array<{
   { key: "students", label: "Students", shortLabel: "Students", icon: Users, mobile: true },
   {
     key: "observations",
-    label: "Observations & Capture",
-    shortLabel: "Capture",
-    icon: Camera,
+    label: "Observations",
+    shortLabel: "Observe",
+    icon: PenSquare,
     mobile: true,
   },
   {
@@ -111,7 +114,10 @@ export default function App() {
   const [activeNav, setActiveNav] = useState<NavKey>("hub");
   const [selectedClassroomId, setSelectedClassroomId] = useState<string>("");
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
-  const [preselectedObsStudentId, setPreselectedObsStudentId] = useState<string | null>(null);
+  const [obsModalOpen, setObsModalOpen] = useState(false);
+  const [obsModalStudentId, setObsModalStudentId] = useState<string | null>(null);
+  const [obsRefreshTrigger, setObsRefreshTrigger] = useState(0);
+  const [globalToast, setGlobalToast] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"guide" | "parent">("guide");
   const [medRefreshTrigger, setMedRefreshTrigger] = useState(0);
 
@@ -314,11 +320,16 @@ export default function App() {
     setActiveNav("students");
   }
 
-  function openNewObservationForStudent(studentId: string) {
-    setPreselectedObsStudentId(studentId);
-    setViewMode("guide");
-    setActiveNav("observations");
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  function openNewObservationModal(studentId?: string | null) {
+    setObsModalStudentId(studentId ?? null);
+    setObsModalOpen(true);
+  }
+
+  function handleObservationSaved(summaryText: string) {
+    void loadAll(selectedClassroomId, { silent: true });
+    setObsRefreshTrigger((n) => n + 1);
+    setGlobalToast(summaryText);
+    window.setTimeout(() => setGlobalToast(null), 3500);
   }
 
   function handleViewModeToggle(mode: "guide" | "parent") {
@@ -544,6 +555,22 @@ export default function App() {
             refreshTrigger={medRefreshTrigger}
             onLogged={() => setMedRefreshTrigger((n) => n + 1)}
           />
+          <NewObservationModal
+            isOpen={obsModalOpen}
+            students={students}
+            curriculum={curriculum.items}
+            domains={bootstrap?.domains ?? []}
+            selectedClassroomId={selectedClassroomId}
+            initialStudentId={obsModalStudentId}
+            onClose={() => setObsModalOpen(false)}
+            onSaved={handleObservationSaved}
+          />
+          {globalToast && (
+            <div className="mb-4 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs font-medium text-emerald-800 flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              {globalToast}
+            </div>
+          )}
           {error && (
             <div className="mb-5 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
               {error}
@@ -562,7 +589,8 @@ export default function App() {
               selectedClassroomId={selectedClassroomId}
               selectedClassroomName={selectedClassroomName}
               medRefreshTrigger={medRefreshTrigger}
-              onQuickCapture={() => setActiveNav("observations")}
+              onNewObservation={() => openNewObservationModal(null)}
+              onOpenObservations={() => setActiveNav("observations")}
               onOpenStudent={openStudent}
               onDataChanged={() => void loadAll(selectedClassroomId, { silent: true })}
               onMedicationChanged={() => setMedRefreshTrigger((n) => n + 1)}
@@ -573,22 +601,19 @@ export default function App() {
               classrooms={bootstrap?.classrooms ?? []}
               isAdmin={authUser.role === "ADMIN"}
               selectedStudentId={selectedStudentId}
+              obsRefreshTrigger={obsRefreshTrigger}
               onSelectStudent={setSelectedStudentId}
               onDataChanged={() => void loadAll(selectedClassroomId, { silent: true })}
               onMedicationChanged={() => setMedRefreshTrigger((n) => n + 1)}
-              onAddObservation={openNewObservationForStudent}
+              onAddObservation={(id) => openNewObservationModal(id)}
             />
           ) : activeNav === "observations" ? (
             <ObservationsView
               students={students}
               observations={observations}
-              curriculum={curriculum.items}
               domains={bootstrap?.domains ?? []}
-              selectedClassroomId={selectedClassroomId}
-              onCreated={() => void loadAll(selectedClassroomId, { silent: true })}
+              onNewObservation={() => openNewObservationModal(null)}
               onOpenStudent={openStudent}
-              preselectedStudentId={preselectedObsStudentId}
-              onClearPreselectedStudent={() => setPreselectedObsStudentId(null)}
             />
           ) : activeNav === "curriculum" ? (
             <CurriculumView

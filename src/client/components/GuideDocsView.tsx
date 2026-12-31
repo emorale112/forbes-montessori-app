@@ -308,9 +308,14 @@ const GUIDE_SECTIONS: GuideSection[] = [
     ],
     steps: [
       {
-        heading: "3 Ways to Start an Observation",
+        heading: "Focused New Observation Popup (Never Lose Your Place)",
         detail:
-          "Open the Observations & Capture tab, tap the gold New Observation button on the Classroom Hub, or tap + New Observation inside any student's profile (which pre-tags that child automatically).",
+          "Tap New Observation (pen icon) from the Classroom Hub, any student's profile (pre-tags that child), or the Observations tab. It opens a clean popup over your current screen with Cancel, Save & Add Another, and Save & Close.",
+      },
+      {
+        heading: "Clean, Searchable Observations Feed",
+        detail:
+          "The Observations tab is dedicated to browsing history—with live keyword search, Student / Topic / Visibility filters, and Show More pagination (20 at a time) so it never feels cluttered.",
       },
       {
         heading: "Standalone or Lesson-Linked",
@@ -432,8 +437,31 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Full-Screen Medication Alarm Lockout & Decluttered Dashboard",
+    title: "Dedicated New Observation Modal & Scalable Observations Feed",
     commit: "latest",
+    items: [
+      {
+        type: "Added",
+        text: "New Observation now opens as a focused popup modal right over your current page with Cancel, Save & Add Another, and Save & Close.",
+      },
+      {
+        type: "Changed",
+        text: "Observations tab is now a clean, searchable, paginated archive (20 at a time with Show More).",
+      },
+      {
+        type: "Changed",
+        text: "Swapped New Observation & Observations tab icons to a pen icon so the camera icon is reserved exclusively for Quick Camera Mode.",
+      },
+      {
+        type: "Fixed",
+        text: "Student Breakdown timelines refresh immediately when an observation is saved from the modal.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Full-Screen Medication Alarm Lockout & Decluttered Dashboard",
+    commit: "7c78834",
     items: [
       {
         type: "Changed",

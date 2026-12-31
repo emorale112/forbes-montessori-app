@@ -4,7 +4,15 @@
 
 ---
 
-## 2026-12-31 — Full-Screen Medication Alarm Lockout & Decluttered Dashboard *(latest)*
+## 2026-12-31 — Dedicated New Observation Modal & Scalable Observations Feed *(latest)*
+- **Added:** Focused **`New Observation` popup modal** (`NewObservationModal.tsx`) that opens right over whatever page you are viewing (Classroom Hub, a student's profile, or the Observations tab) with clear **`Cancel`**, **`Save & Add Another`**, and **`Save & Close`** buttons—so you never lose your place.
+- **Changed:** Turned the **Observations** tab into a clean, searchable, paginated archive feed (20 items at a time with **`Show More Observations`**) and live search across notes, student names, lessons, and topics.
+- **Changed:** Replaced the camera icon on **`New Observation`** buttons and the **`Observations`** nav tab with a pen/note icon (`PenSquare`), reserving the camera icon exclusively for **Quick Camera Mode**.
+- **Fixed:** Saving a new observation from a student's Breakdown Page now updates that child's **Observations Timeline** immediately in place.
+
+---
+
+## 2026-12-31 — Full-Screen Medication Alarm Lockout & Decluttered Dashboard (`7c78834`)
 - **Changed:** Upgraded **Due Now** and **Overdue** medication alarms into a **full-screen blocking overlay** that prevents accessing the rest of the portal until staff log `Mark Given`, choose `Skip / Absent / Refused`, or tap `Snooze 5m`—ensuring doses are never missed even when classroom iPads are muted.
 - **Changed:** Reorganized the **Classroom Hub** into 3 calm, focused tabs (**Today's Focus**, **Attendance & Care**, **Lessons & Exports**) and tightened the header so everything fits cleanly without vertical clutter.
 - **Changed:** Collapsed **Today's Scheduled Medications** to a slim single-line notice when no doses are scheduled and hid **Allergy & Medical Watch** when there are zero active alerts.

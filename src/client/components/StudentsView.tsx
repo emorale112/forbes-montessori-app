@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   FileText,
   Pencil,
+  PenSquare,
   Pill,
   Plus,
   Printer,
@@ -31,6 +32,7 @@ interface StudentsViewProps {
   classrooms: Classroom[];
   isAdmin: boolean;
   selectedStudentId: string | null;
+  obsRefreshTrigger: number;
   onSelectStudent: (id: string | null) => void;
   onDataChanged: () => void;
   onMedicationChanged: () => void;
@@ -62,6 +64,7 @@ export function StudentsView({
   classrooms,
   isAdmin,
   selectedStudentId,
+  obsRefreshTrigger,
   onSelectStudent,
   onDataChanged,
   onMedicationChanged,
@@ -293,6 +296,11 @@ export function StudentsView({
     }
     void fetchDetail(selectedStudentId);
   }, [selectedStudentId]);
+
+  useEffect(() => {
+    if (!selectedStudentId || obsRefreshTrigger === 0) return;
+    void fetchDetail(selectedStudentId, { silent: true });
+  }, [obsRefreshTrigger, selectedStudentId]);
 
   function startEditStudent() {
     if (!detail) return;
@@ -634,7 +642,7 @@ export function StudentsView({
                         onClick={() => onAddObservation(detail.student.id)}
                         className="inline-flex items-center gap-1.5 rounded-xl bg-[#EDD015] px-3 py-1.5 text-xs font-semibold text-[#26133B] hover:bg-[#EBD859] cursor-pointer"
                       >
-                        <Plus className="h-3.5 w-3.5" />
+                        <PenSquare className="h-3.5 w-3.5" />
                         New Observation
                       </button>
                       <button
@@ -1068,9 +1076,9 @@ export function StudentsView({
                 <button
                   type="button"
                   onClick={() => onAddObservation(detail.student.id)}
-                  className="no-print inline-flex items-center gap-1 rounded-xl bg-[#5D1694] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#481278] cursor-pointer"
+                  className="no-print inline-flex items-center gap-1.5 rounded-xl bg-[#5D1694] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#481278] cursor-pointer"
                 >
-                  <Plus className="h-3.5 w-3.5" />
+                  <PenSquare className="h-3.5 w-3.5" />
                   New Observation
                 </button>
               </div>
@@ -1080,9 +1088,9 @@ export function StudentsView({
                   <button
                     type="button"
                     onClick={() => onAddObservation(detail.student.id)}
-                    className="inline-flex items-center gap-1 rounded-xl bg-[#EDD015] px-3 py-1.5 text-xs font-semibold text-[#26133B] hover:bg-[#EBD859] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#EDD015] px-3 py-1.5 text-xs font-semibold text-[#26133B] hover:bg-[#EBD859] cursor-pointer"
                   >
-                    <Plus className="h-3.5 w-3.5" />
+                    <PenSquare className="h-3.5 w-3.5" />
                     Log First Observation
                   </button>
                 </div>

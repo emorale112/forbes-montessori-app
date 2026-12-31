@@ -121,10 +121,14 @@ Medication tracking is **100% staff-only** (never visible to parents or in Quick
 
 ## 6. Observations, Voice & Apple Pencil Handwriting
 
-There are three quick ways to create an observation:
-1. Open the **Observations & Capture** tab directly.
-2. Tap the gold **New Observation** button on the **Classroom Hub**.
-3. Open a child's profile under **Students** and tap **`+ New Observation`** (in the profile header or **Observations Timeline**)—it pre-tags that child automatically and focuses the note box.
+Creating an observation now opens a focused **New Observation popup modal** right on top of whichever screen you are on—so you **never lose your place**.
+
+- **3 ways to open it (look for the pen icon, separate from the camera icon for Quick Camera Mode):**
+  1. Tap the gold **New Observation** button on the **Classroom Hub**.
+  2. Tap **New Observation** inside any child's profile (pre-tags that child automatically).
+  3. Tap **New Observation** at the top of the **Observations** tab.
+- **Saving options:** Tap **Save & Close** to return right where you were (your view updates immediately), **Save & Add Another** to log a rapid series of notes, or **Cancel** to close without saving.
+- **Clean Observations Feed:** The **Observations** tab is now a dedicated, searchable archive with filters (Search text, Child, Topic, Visibility) and a **Show More Observations** button so it stays fast and uncluttered as history grows.
 
 Document classroom moments effortlessly:
 

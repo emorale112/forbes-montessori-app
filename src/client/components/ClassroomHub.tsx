@@ -3,13 +3,13 @@ import {
   AlertTriangle,
   Baby,
   BookOpen,
-  Camera,
   CheckCircle2,
   CheckSquare,
   ClipboardCheck,
   Download,
   FileSpreadsheet,
   ListTodo,
+  PenSquare,
   Pill,
   Plus,
   Sparkles,
@@ -33,7 +33,8 @@ interface ClassroomHubProps {
   selectedClassroomId: string;
   selectedClassroomName: string;
   medRefreshTrigger: number;
-  onQuickCapture: () => void;
+  onNewObservation: () => void;
+  onOpenObservations: () => void;
   onOpenStudent: (studentId: string) => void;
   onDataChanged: () => void;
   onMedicationChanged: () => void;
@@ -48,7 +49,8 @@ export function ClassroomHub({
   selectedClassroomId,
   selectedClassroomName,
   medRefreshTrigger,
-  onQuickCapture,
+  onNewObservation,
+  onOpenObservations,
   onOpenStudent,
   onDataChanged,
   onMedicationChanged,
@@ -269,10 +271,10 @@ export function ClassroomHub({
           </div>
           <button
             type="button"
-            onClick={onQuickCapture}
+            onClick={onNewObservation}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#EDD015] px-4 py-2 text-sm font-semibold text-[#26133B] hover:bg-[#EBD859] shrink-0 cursor-pointer"
           >
-            <Camera className="h-4 w-4" />
+            <PenSquare className="h-4 w-4" />
             New Observation
           </button>
         </div>
@@ -885,7 +887,7 @@ export function ClassroomHub({
           {(daily?.nudges.draftObservationCount ?? 0) > 0 && (
             <button
               type="button"
-              onClick={onQuickCapture}
+              onClick={onOpenObservations}
               className="w-full text-left rounded-xl bg-sky-50 border border-sky-200 px-3 py-2.5 text-xs text-sky-900 font-medium cursor-pointer"
             >
               {daily?.nudges.draftObservationCount} draft observation(s) waiting for Lead review →
