@@ -13,10 +13,11 @@ This is a living, plain-English handbook for Forbes Academy Montessori Lead Guid
 
 ## 1. Getting Started & iPad Setup
 
-### First-Time Sign In
+### First-Time & Daily Sign In
 1. Open **https://portal.forbes.academy** in Safari on your classroom iPad (or Chrome/Safari on desktop).
 2. Sign in using your Forbes Academy staff account created by the administrator.
 3. If you received a **Set Password** invite link, open it within 48 hours to choose your password.
+4. **Daily Morning Sign-In (Guides):** Lead/Assistant Guide accounts automatically sign out overnight at **midnight Central Time**, so Guides sign in fresh each school morning (helping the school track daily use). Administrators and Parent accounts stay signed in for 7 days.
 
 ### Add to iPad Home Screen (Recommended)
 1. In Safari on the iPad, tap the **Share** button (square with an arrow pointing up).
@@ -24,8 +25,8 @@ This is a living, plain-English handbook for Forbes Academy Montessori Lead Guid
 3. Keep the name **Forbes Academy** and tap **Add**.
 4. The portal now opens full-screen like a native app, with portrait-friendly bottom navigation and full-width workspace layout.
 
-### Switching Classrooms & Previewing Parent View
-- Use the **Active Classroom** dropdown (sidebar on landscape iPad/desktop, top bar on portrait iPad/phone) to scope your dashboard, students, observations, and medication alarms to your room.
+### Home Classroom Default & Previewing Parent View
+- Once assigned by an Administrator under **Settings → Team & Parent Accounts**, your portal automatically opens straight to your **Home Classroom** every time you sign in. You can still switch rooms from the **Active Classroom** dropdown if covering another room.
 - Use the **Guide View / Parent View** toggle in the top bar anytime to preview exactly what families see—only **Published** observations, parent-friendly lesson summaries, newsletters, and signups appear to families.
 
 ---

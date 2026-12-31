@@ -113,9 +113,44 @@ export function parseCookie(cookieHeader: string | undefined, name: string): str
   return null;
 }
 
-export function buildSessionCookie(token: string, requestUrl: string): string {
+export function centralIsoDate(date: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Chicago",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+export function computeSessionTtlSeconds(role: string, now: Date = new Date()): number {
+  // Only GUIDE accounts must sign in fresh each school day (expires midnight Central Time)
+  if (role === "GUIDE") {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Chicago",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).formatToParts(now);
+    const getNum = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? "0");
+    const hour = getNum("hour") % 24;
+    const minute = getNum("minute");
+    const second = getNum("second");
+    const elapsedToday = hour * 3600 + minute * 60 + second;
+    return Math.max(60, Math.min(86_400, 86_400 - elapsedToday));
+  }
+  return SESSION_TTL_SECONDS;
+}
+
+export function buildSessionCookie(
+  token: string,
+  requestUrl: string,
+  maxAgeSeconds: number = SESSION_TTL_SECONDS
+): string {
   const isHttps = requestUrl.startsWith("https://");
-  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${SESSION_TTL_SECONDS}${isHttps ? "; Secure" : ""}`;
+  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAgeSeconds}${isHttps ? "; Secure" : ""}`;
 }
 
 export function buildClearSessionCookie(requestUrl: string): string {

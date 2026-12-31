@@ -262,6 +262,10 @@ export const users = sqliteTable("users", {
   householdId: text("household_id").references(() => households.id, {
     onDelete: "set null",
   }),
+  /** Optional home classroom defaulted on login for GUIDE/ADMIN accounts */
+  defaultClassroomId: text("default_classroom_id").references(() => classrooms.id, {
+    onDelete: "set null",
+  }),
   passwordHash: text("password_hash").notNull(),
   active: integer("active", { mode: "boolean" }).notNull().default(true),
   createdAt: text("created_at").notNull(),
@@ -487,3 +491,20 @@ export const medicationLogs = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.medicationId, table.date] })]
 );
+
+// ---------------------------------------------------------------------------
+// Daily Staff Sign-In & Usage Log (Admin Only)
+// ---------------------------------------------------------------------------
+
+export const staffLoginLogs = sqliteTable("staff_login_logs", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  userName: text("user_name").notNull(),
+  userRole: text("user_role").notNull(),
+  classroomId: text("classroom_id"),
+  /** YYYY-MM-DD in America/Chicago */
+  loginDate: text("login_date").notNull(),
+  loggedInAt: text("logged_in_at").notNull(),
+});

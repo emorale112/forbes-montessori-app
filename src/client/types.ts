@@ -8,6 +8,7 @@ export interface AuthUser {
   fullName: string;
   role: UserRole;
   householdId: string | null;
+  defaultClassroomId: string | null;
 }
 
 export interface AuthMeResponse {
@@ -372,4 +373,36 @@ export interface MedicationScheduleItem {
   createdBy: string;
   createdAt: string;
   log: MedicationLogEntry | null;
+}
+
+// Admin Only: Daily Staff Sign-In & Usage Activity
+
+export interface StaffActivitySummary {
+  id: string;
+  fullName: string;
+  email: string;
+  role: UserRole;
+  defaultClassroomId: string | null;
+  defaultClassroomName: string;
+  loggedInToday: boolean;
+  firstLoginToday: string | null;
+  lastLoginToday: string | null;
+  loginCountToday: number;
+  daysLoggedInLast7: number;
+  observationsToday: number;
+  nonNegotiablesToday: number;
+}
+
+export interface StaffActivityResponse {
+  date: string;
+  staff: StaffActivitySummary[];
+  recentLogins: Array<{
+    id: string;
+    userId: string;
+    userName: string;
+    userRole: UserRole;
+    classroomName: string;
+    loginDate: string;
+    loggedInAt: string;
+  }>;
 }

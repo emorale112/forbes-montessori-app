@@ -4,7 +4,15 @@
 
 ---
 
-## 2026-12-31 — Dedicated New Observation Modal & Scalable Observations Feed *(latest)*
+## 2026-12-31 — Lead Home Classroom Defaults, Daily Guide Sign-In & Staff Activity Log *(latest)*
+- **Added:** **Home Classroom assignment** (`default_classroom_id` on `users`) in **Settings → Team & Parent Accounts**—Leads automatically land in their assigned classroom on sign-in (and can still switch rooms anytime).
+- **Changed:** **`GUIDE` sessions now expire nightly at midnight Central Time** (`America/Chicago`) so Leads sign in fresh each school morning. `ADMIN` and `PARENT` logins remain valid for 7 days.
+- **Added:** **Admin-only Daily Staff Sign-In & Activity** panel (`GET /api/admin/staff-activity`) backed by `staff_login_logs`, tracking today's sign-in time, 7-day active days, observations logged today, non-negotiables checked today, and recent sign-in timestamps.
+- **Added:** Safe idempotent `PRAGMA table_info(users)` migration so existing production D1 databases automatically add `default_classroom_id` with zero downtime.
+
+---
+
+## 2026-12-31 — Dedicated New Observation Modal & Scalable Observations Feed (`e97739a`)
 - **Added:** Focused **`New Observation` popup modal** (`NewObservationModal.tsx`) that opens right over whatever page you are viewing (Classroom Hub, a student's profile, or the Observations tab) with clear **`Cancel`**, **`Save & Add Another`**, and **`Save & Close`** buttons—so you never lose your place.
 - **Changed:** Turned the **Observations** tab into a clean, searchable, paginated archive feed (20 items at a time with **`Show More Observations`**) and live search across notes, student names, lessons, and topics.
 - **Changed:** Replaced the camera icon on **`New Observation`** buttons and the **`Observations`** nav tab with a pen/note icon (`PenSquare`), reserving the camera icon exclusively for **Quick Camera Mode**.

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import {
+  Activity,
   CheckCircle2,
+  Clock,
   Copy,
   Mail,
   Pencil,
@@ -18,6 +20,7 @@ import type {
   HouseholdSummary,
   ManagedUser,
   Program,
+  StaffActivityResponse,
   UserRole,
 } from "../types.ts";
 
@@ -64,6 +67,8 @@ export function SettingsView({
   const [userEmail, setUserEmail] = useState("");
   const [userRole, setUserRole] = useState<UserRole>("GUIDE");
   const [userHouseholdId, setUserHouseholdId] = useState("");
+  const [userDefaultClassroomId, setUserDefaultClassroomId] = useState("");
+  const [activity, setActivity] = useState<StaffActivityResponse | null>(null);
   const [userFeedback, setUserFeedback] = useState<{ type: "ok" | "error"; text: string } | null>(
     null
   );
@@ -87,16 +92,24 @@ export function SettingsView({
 
   async function loadUsers() {
     if (!isAdmin) return;
-    const res = await fetch("/api/users");
-    if (!res.ok) return;
-    const data = (await res.json()) as {
-      users: ManagedUser[];
-      households: HouseholdSummary[];
-    };
-    setManagedUsers(data.users);
-    setHouseholds(data.households);
-    if (!userHouseholdId && data.households[0]) {
-      setUserHouseholdId(data.households[0].id);
+    const [usersRes, activityRes] = await Promise.all([
+      fetch("/api/users"),
+      fetch("/api/admin/staff-activity"),
+    ]);
+    if (usersRes.ok) {
+      const data = (await usersRes.json()) as {
+        users: ManagedUser[];
+        households: HouseholdSummary[];
+      };
+      setManagedUsers(data.users);
+      setHouseholds(data.households);
+      if (!userHouseholdId && data.households[0]) {
+        setUserHouseholdId(data.households[0].id);
+      }
+    }
+    if (activityRes.ok) {
+      const actData = (await activityRes.json()) as StaffActivityResponse;
+      setActivity(actData);
     }
   }
 
@@ -206,6 +219,7 @@ export function SettingsView({
           email: userEmail.trim(),
           role: userRole,
           householdId: userRole === "PARENT" ? userHouseholdId : null,
+          defaultClassroomId: userRole === "PARENT" ? null : userDefaultClassroomId || null,
           sendInvite: true,
         }),
       });
@@ -234,6 +248,7 @@ export function SettingsView({
       });
       setUserFullName("");
       setUserEmail("");
+      setUserDefaultClassroomId("");
       setShowAddUser(false);
       await loadUsers();
     } catch (err) {
@@ -320,6 +335,28 @@ export function SettingsView({
     } finally {
       setClearingDemo(false);
     }
+  }
+
+  async function updateUserHomeClassroom(target: ManagedUser, nextClassroomId: string) {
+    setUserFeedback(null);
+    const res = await fetch(`/api/users/${encodeURIComponent(target.id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ defaultClassroomId: nextClassroomId || null }),
+    });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      setUserFeedback({ type: "error", text: data.error ?? "Could not update Home Classroom." });
+      return;
+    }
+    const clsName = nextClassroomId
+      ? classrooms.find((c) => c.id === nextClassroomId)?.name ?? "Selected room"
+      : "All Classrooms";
+    setUserFeedback({
+      type: "ok",
+      text: `${target.fullName}'s Home Classroom is now ${clsName}.`,
+    });
+    await loadUsers();
   }
 
   async function toggleUserActive(target: ManagedUser) {
@@ -732,6 +769,25 @@ export function SettingsView({
                   <option value="ADMIN">Administrator</option>
                 </select>
               </div>
+              {(userRole === "GUIDE" || userRole === "ADMIN") && (
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                    Home Classroom (Auto-selected on login)
+                  </label>
+                  <select
+                    value={userDefaultClassroomId}
+                    onChange={(e) => setUserDefaultClassroomId(e.target.value)}
+                    className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                  >
+                    <option value="">All Classrooms (no default)</option>
+                    {classrooms.map((cls) => (
+                      <option key={cls.id} value={cls.id}>
+                        {cls.name} ({cls.curriculumFramework})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               {userRole === "PARENT" && (
                 <div>
                   <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
@@ -794,7 +850,31 @@ export function SettingsView({
                     <p className="text-xs text-sage-700/80">
                       {u.email}
                       {hh ? ` · Household: ${hh.familyName}` : ""}
+                      {u.role === "GUIDE" ? " · Daily sign-in required (resets midnight CT)" : ""}
                     </p>
+                    {(u.role === "GUIDE" || u.role === "ADMIN") && (
+                      <div className="pt-1 flex items-center gap-2">
+                        <label
+                          htmlFor={`home-cls-${u.id}`}
+                          className="text-[11px] font-medium text-sage-700"
+                        >
+                          Home Classroom:
+                        </label>
+                        <select
+                          id={`home-cls-${u.id}`}
+                          value={u.defaultClassroomId ?? ""}
+                          onChange={(e) => void updateUserHomeClassroom(u, e.target.value)}
+                          className="rounded-lg bg-stone-50 border border-stone-200 px-2 py-1 text-xs font-medium text-sage-900"
+                        >
+                          <option value="">All Classrooms</option>
+                          {classrooms.map((cls) => (
+                            <option key={cls.id} value={cls.id}>
+                              {cls.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                   </div>
                   {u.id !== currentUser.id && (
                     <div className="flex items-center gap-2 shrink-0">
@@ -824,6 +904,109 @@ export function SettingsView({
           </div>
         </section>
       )}
+      {/* Daily Staff Sign-In & Usage Activity (ADMIN ONLY) */}
+      {isAdmin && (
+        <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-semibold text-sage-900 flex items-center gap-2">
+                <Activity className="h-5 w-5 text-[#5D1694]" />
+                Daily Staff Sign-In &amp; Activity
+              </h2>
+              <p className="text-xs text-sage-700/80 mt-0.5">
+                <strong>GUIDE</strong> accounts expire nightly at <strong>midnight Central Time</strong> for fresh morning sign-ins. <strong>ADMIN</strong> &amp; <strong>PARENT</strong> stay signed in for 7 days.
+              </p>
+            </div>
+            <span className="rounded-full bg-[#F8F4FC] border border-[#5D1694]/20 px-3 py-1 text-xs font-semibold text-[#481278] shrink-0">
+              {activity?.date ?? "Today"} (CT)
+            </span>
+          </div>
+
+          {(activity?.staff ?? []).length === 0 ? (
+            <p className="text-xs text-sage-700/75">No active staff accounts yet.</p>
+          ) : (
+            <div className="space-y-2.5">
+              {(activity?.staff ?? []).map((member) => (
+                <div
+                  key={member.id}
+                  className="rounded-xl bg-stone-50 border border-stone-200 p-3.5 flex flex-col md:flex-row md:items-center md:justify-between gap-3"
+                >
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-sage-900">{member.fullName}</span>
+                      <span className="rounded-full bg-white border border-stone-200 px-2 py-0.5 text-[10px] font-semibold text-sage-700">
+                        {member.role}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          member.loggedInToday
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-amber-100 text-amber-900"
+                        }`}
+                      >
+                        {member.loggedInToday && member.firstLoginToday
+                          ? `Signed in ${new Date(member.firstLoginToday).toLocaleTimeString("en-US", {
+                              timeZone: "America/Chicago",
+                              hour: "numeric",
+                              minute: "2-digit",
+                            })}`
+                          : "Not signed in yet"}
+                      </span>
+                    </div>
+                    <p className="text-xs text-sage-700/80">
+                      Home Classroom: <strong>{member.defaultClassroomName}</strong>
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-sage-800 shrink-0">
+                    <span className="rounded-lg bg-white border border-stone-200 px-2.5 py-1">
+                      {member.daysLoggedInLast7}/7 days
+                    </span>
+                    <span className="rounded-lg bg-white border border-stone-200 px-2.5 py-1">
+                      {member.observationsToday} obs today
+                    </span>
+                    <span className="rounded-lg bg-white border border-stone-200 px-2.5 py-1">
+                      {member.nonNegotiablesToday} checks today
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {(activity?.recentLogins ?? []).length > 0 && (
+            <div className="pt-2 border-t border-stone-100 space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-sage-700 flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5" />
+                Recent Staff Sign-Ins
+              </p>
+              <div className="max-h-48 overflow-y-auto divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white">
+                {(activity?.recentLogins ?? []).map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2"
+                  >
+                    <div>
+                      <span className="font-semibold text-sage-900">{entry.userName}</span>{" "}
+                      <span className="text-sage-700/80">({entry.userRole} · {entry.classroomName})</span>
+                    </div>
+                    <span className="text-[11px] text-sage-700">
+                      {new Date(entry.loggedInAt).toLocaleString("en-US", {
+                        timeZone: "America/Chicago",
+                        month: "short",
+                        day: "numeric",
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })}{" "}
+                      CT
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Demo Data Cleanup (ADMIN ONLY) */}
       {isAdmin && (
         <section className="rounded-2xl bg-white border border-red-200/80 p-5 space-y-3">

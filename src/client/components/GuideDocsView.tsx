@@ -118,9 +118,9 @@ const GUIDE_SECTIONS: GuideSection[] = [
     ],
     steps: [
       {
-        heading: "Sign In & Invite Links",
+        heading: "Daily Morning Sign-In & Invite Links",
         detail:
-          "Visit https://portal.forbes.academy and sign in with your Forbes Academy account. New staff invited by an admin use their 48-hour Set Password link first.",
+          "Visit https://portal.forbes.academy and sign in with your Forbes Academy account (new staff use their 48-hour Set Password link first). Guide accounts expire nightly at midnight Central Time for a fresh morning sign-in; Admins and Parents stay signed in for 7 days.",
       },
       {
         heading: "Install Full-Screen on Classroom iPad",
@@ -128,9 +128,9 @@ const GUIDE_SECTIONS: GuideSection[] = [
           "In Safari on the iPad, tap Share → Add to Home Screen → Add. The portal opens full-screen like a native app with comfortable touch targets and portrait bottom navigation.",
       },
       {
-        heading: "Active Classroom Filter",
+        heading: "Automatic Home Classroom Default",
         detail:
-          "Select your room from the Active Classroom dropdown (sidebar on landscape iPad/desktop, top bar on portrait iPad/phone) to scope rosters, dashboards, and medication alarms.",
+          "When assigned by an admin in Settings, you automatically land in your own Home Classroom right after logging in. You can still switch rooms anytime from the Active Classroom dropdown when covering another room.",
       },
       {
         heading: "Guide View / Parent View Toggle",
@@ -437,8 +437,27 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Dedicated New Observation Modal & Scalable Observations Feed",
+    title: "Lead Home Classroom Defaults, Daily Guide Sign-In & Staff Activity Log",
     commit: "latest",
+    items: [
+      {
+        type: "Added",
+        text: "Home Classroom assignment per Guide/Admin in Settings—automatically selected upon login (still switchable anytime).",
+      },
+      {
+        type: "Changed",
+        text: "GUIDE sessions expire nightly at midnight Central Time for fresh daily sign-ins; ADMIN and PARENT logins remain 7 days.",
+      },
+      {
+        type: "Added",
+        text: "Admin-only Daily Staff Sign-In & Activity panel showing today's sign-in status, 7-day active days, observations/checks today, and recent sign-ins.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Dedicated New Observation Modal & Scalable Observations Feed",
+    commit: "e97739a",
     items: [
       {
         type: "Added",

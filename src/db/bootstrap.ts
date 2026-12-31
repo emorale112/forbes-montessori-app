@@ -123,6 +123,7 @@ const SCHEMA_STATEMENTS = [
     full_name TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'GUIDE',
     household_id TEXT REFERENCES households(id) ON DELETE set null,
+    default_classroom_id TEXT REFERENCES classrooms(id) ON DELETE set null,
     password_hash TEXT NOT NULL,
     active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
@@ -257,6 +258,15 @@ const SCHEMA_STATEMENTS = [
     notes TEXT,
     PRIMARY KEY (medication_id, date)
   )`,
+  `CREATE TABLE IF NOT EXISTS staff_login_logs (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE cascade,
+    user_name TEXT NOT NULL,
+    user_role TEXT NOT NULL,
+    classroom_id TEXT,
+    login_date TEXT NOT NULL,
+    logged_in_at TEXT NOT NULL
+  )`,
 ];
 
 let bootstrapped = false;
@@ -265,6 +275,19 @@ export async function ensureDatabaseReady(db: D1Database): Promise<void> {
   if (bootstrapped) return;
 
   await db.batch(SCHEMA_STATEMENTS.map((sql) => db.prepare(sql)));
+
+  // Safe idempotent migration for existing production D1 databases
+  const userCols = await db.prepare("PRAGMA table_info(users)").all<{ name: string }>();
+  const hasDefaultClassroom = (userCols.results ?? []).some(
+    (col) => col.name === "default_classroom_id"
+  );
+  if (!hasDefaultClassroom) {
+    await db
+      .prepare(
+        "ALTER TABLE users ADD COLUMN default_classroom_id TEXT REFERENCES classrooms(id) ON DELETE set null"
+      )
+      .run();
+  }
 
   const countRow = await db
     .prepare("SELECT COUNT(*) as count FROM programs")

@@ -15,6 +15,7 @@ import {
   observationStudents,
   programs,
   sessions,
+  staffLoginLogs,
   studentLessonProgress,
   students,
   teksStandards,
@@ -28,13 +29,14 @@ import { ensureDatabaseReady } from "../db/bootstrap.ts";
 import {
   buildClearSessionCookie,
   buildSessionCookie,
+  centralIsoDate,
+  computeSessionTtlSeconds,
   generateSessionToken,
   hashPassword,
   hashSessionToken,
   INITIAL_ADMIN_EMAIL,
   parseCookie,
   SESSION_COOKIE_NAME,
-  SESSION_TTL_SECONDS,
   verifyPassword,
 } from "./auth.ts";
 import { sendInviteEmail } from "./email.ts";
@@ -85,6 +87,7 @@ interface AuthUser {
   fullName: string;
   role: UserRole;
   householdId: string | null;
+  defaultClassroomId: string | null;
 }
 
 const app = new Hono<{ Bindings: Env; Variables: { user: AuthUser } }>();
@@ -149,14 +152,20 @@ async function resolveSessionUser(db: D1Database, cookieHeader: string | undefin
     fullName: user.fullName,
     role: user.role as UserRole,
     householdId: user.householdId,
+    defaultClassroomId: user.defaultClassroomId ?? null,
   };
 }
 
-async function createSessionForUser(db: D1Database, userId: string): Promise<string> {
+async function createSessionForUser(
+  db: D1Database,
+  userId: string,
+  role: UserRole
+): Promise<{ token: string; ttlSeconds: number }> {
   const token = generateSessionToken();
   const tokenHash = await hashSessionToken(token);
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + SESSION_TTL_SECONDS * 1000);
+  const ttlSeconds = computeSessionTtlSeconds(role, now);
+  const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
 
   await drizzle(db).insert(sessions).values({
     id: tokenHash,
@@ -165,7 +174,24 @@ async function createSessionForUser(db: D1Database, userId: string): Promise<str
     createdAt: now.toISOString(),
   });
 
-  return token;
+  return { token, ttlSeconds };
+}
+
+async function recordStaffLogin(
+  db: D1Database,
+  user: { id: string; fullName: string; role: string; defaultClassroomId: string | null }
+): Promise<void> {
+  if (user.role !== "GUIDE" && user.role !== "ADMIN") return;
+  const now = new Date();
+  await drizzle(db).insert(staffLoginLogs).values({
+    id: createId("log"),
+    userId: user.id,
+    userName: user.fullName,
+    userRole: user.role,
+    classroomId: user.defaultClassroomId ?? null,
+    loginDate: centralIsoDate(now),
+    loggedInAt: now.toISOString(),
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -253,8 +279,14 @@ app.post("/api/auth/setup", async (c) => {
     updatedAt: now,
   });
 
-  const token = await createSessionForUser(c.env.DB, id);
-  c.header("Set-Cookie", buildSessionCookie(token, c.req.url));
+  const { token, ttlSeconds } = await createSessionForUser(c.env.DB, id, "ADMIN");
+  await recordStaffLogin(c.env.DB, {
+    id,
+    fullName,
+    role: "ADMIN",
+    defaultClassroomId: null,
+  });
+  c.header("Set-Cookie", buildSessionCookie(token, c.req.url, ttlSeconds));
 
   return c.json(
     {
@@ -264,6 +296,7 @@ app.post("/api/auth/setup", async (c) => {
         fullName,
         role: "ADMIN" as UserRole,
         householdId: null,
+        defaultClassroomId: null,
       },
     },
     201
@@ -295,16 +328,24 @@ app.post("/api/auth/login", async (c) => {
     return c.json({ error: "Invalid email or password." }, 401);
   }
 
-  const token = await createSessionForUser(c.env.DB, user.id);
-  c.header("Set-Cookie", buildSessionCookie(token, c.req.url));
+  const role = user.role as UserRole;
+  const { token, ttlSeconds } = await createSessionForUser(c.env.DB, user.id, role);
+  await recordStaffLogin(c.env.DB, {
+    id: user.id,
+    fullName: user.fullName,
+    role,
+    defaultClassroomId: user.defaultClassroomId ?? null,
+  });
+  c.header("Set-Cookie", buildSessionCookie(token, c.req.url, ttlSeconds));
 
   return c.json({
     user: {
       id: user.id,
       email: user.email,
       fullName: user.fullName,
-      role: user.role as UserRole,
+      role,
       householdId: user.householdId,
+      defaultClassroomId: user.defaultClassroomId ?? null,
     },
   });
 });
@@ -426,16 +467,24 @@ app.post("/api/auth/accept-invite", async (c) => {
     .set({ usedAt: nowIso })
     .where(eq(authTokens.id, tokenHash));
 
-  const sessionToken = await createSessionForUser(c.env.DB, user.id);
-  c.header("Set-Cookie", buildSessionCookie(sessionToken, c.req.url));
+  const role = user.role as UserRole;
+  const { token: sessionToken, ttlSeconds } = await createSessionForUser(c.env.DB, user.id, role);
+  await recordStaffLogin(c.env.DB, {
+    id: user.id,
+    fullName: user.fullName,
+    role,
+    defaultClassroomId: user.defaultClassroomId ?? null,
+  });
+  c.header("Set-Cookie", buildSessionCookie(sessionToken, c.req.url, ttlSeconds));
 
   return c.json({
     user: {
       id: user.id,
       email: user.email,
       fullName: user.fullName,
-      role: user.role as UserRole,
+      role,
       householdId: user.householdId,
+      defaultClassroomId: user.defaultClassroomId ?? null,
     },
   });
 });
@@ -525,6 +574,7 @@ app.get("/api/users", async (c) => {
         fullName: users.fullName,
         role: users.role,
         householdId: users.householdId,
+        defaultClassroomId: users.defaultClassroomId,
         active: users.active,
         createdAt: users.createdAt,
         updatedAt: users.updatedAt,
@@ -555,6 +605,7 @@ app.post("/api/users", async (c) => {
     fullName?: string;
     role?: string;
     householdId?: string | null;
+    defaultClassroomId?: string | null;
     password?: string;
     sendInvite?: boolean;
   }>();
@@ -564,6 +615,8 @@ app.post("/api/users", async (c) => {
   const roleRaw = (body.role ?? "GUIDE").toUpperCase();
   const providedPassword = body.password?.trim() ? body.password : "";
   const householdId = body.householdId?.trim() || null;
+  const defaultClassroomId =
+    roleRaw === "PARENT" ? null : body.defaultClassroomId?.trim() || null;
 
   if (!email || !email.includes("@")) {
     return c.json({ error: "A valid email address is required." }, 400);
@@ -598,6 +651,17 @@ app.post("/api/users", async (c) => {
     }
   }
 
+  if (defaultClassroomId) {
+    const [cls] = await db
+      .select({ id: classrooms.id })
+      .from(classrooms)
+      .where(eq(classrooms.id, defaultClassroomId))
+      .limit(1);
+    if (!cls) {
+      return c.json({ error: "Selected home classroom not found." }, 404);
+    }
+  }
+
   const id = createId("usr");
   const now = new Date().toISOString();
   // When no password is supplied, store an unguessable random hash until the invite link is accepted
@@ -609,6 +673,7 @@ app.post("/api/users", async (c) => {
     fullName,
     role: roleRaw,
     householdId: roleRaw === "PARENT" ? householdId : null,
+    defaultClassroomId,
     passwordHash,
     active: true,
     createdAt: now,
@@ -640,6 +705,7 @@ app.post("/api/users", async (c) => {
         fullName,
         role: roleRaw,
         householdId: roleRaw === "PARENT" ? householdId : null,
+        defaultClassroomId,
         active: true,
         createdAt: now,
         updatedAt: now,
@@ -699,6 +765,7 @@ app.patch("/api/users/:id", async (c) => {
   const body = await c.req.json<{
     active?: boolean;
     password?: string;
+    defaultClassroomId?: string | null;
   }>();
 
   if (body.active === false && targetId === currentUser.id) {
@@ -708,6 +775,26 @@ app.patch("/api/users/:id", async (c) => {
   const now = new Date().toISOString();
   const nextActive = body.active !== undefined ? Boolean(body.active) : existing.active;
   let nextPasswordHash = existing.passwordHash;
+  let nextDefaultClassroomId = existing.defaultClassroomId ?? null;
+
+  if (body.defaultClassroomId !== undefined) {
+    if (existing.role === "PARENT") {
+      nextDefaultClassroomId = null;
+    } else {
+      const candidate = body.defaultClassroomId?.trim() || null;
+      if (candidate) {
+        const [cls] = await db
+          .select({ id: classrooms.id })
+          .from(classrooms)
+          .where(eq(classrooms.id, candidate))
+          .limit(1);
+        if (!cls) {
+          return c.json({ error: "Selected home classroom not found." }, 404);
+        }
+      }
+      nextDefaultClassroomId = candidate;
+    }
+  }
 
   if (body.password !== undefined) {
     if (body.password.length < 8) {
@@ -718,7 +805,12 @@ app.patch("/api/users/:id", async (c) => {
 
   await db
     .update(users)
-    .set({ active: nextActive, passwordHash: nextPasswordHash, updatedAt: now })
+    .set({
+      active: nextActive,
+      passwordHash: nextPasswordHash,
+      defaultClassroomId: nextDefaultClassroomId,
+      updatedAt: now,
+    })
     .where(eq(users.id, targetId));
 
   if (!nextActive) {
@@ -732,6 +824,7 @@ app.patch("/api/users/:id", async (c) => {
       fullName: existing.fullName,
       role: existing.role,
       householdId: existing.householdId,
+      defaultClassroomId: nextDefaultClassroomId,
       active: nextActive,
       createdAt: existing.createdAt,
       updatedAt: now,

@@ -19,13 +19,16 @@ import {
   signupClaims,
   signupEvents,
   signupSlots,
+  staffLoginLogs,
   studentLessonProgress,
   studentMedications,
   students,
   teksStandards,
+  users,
   type MedicationLogStatus,
   type UserRole,
 } from "../db/schema.ts";
+import { centralIsoDate } from "./auth.ts";
 
 export interface Phase2AuthUser {
   id: string;
@@ -1520,6 +1523,105 @@ phase2.post("/medications/:id/log", async (c) => {
       administeredAt,
       notes,
     },
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Admin Only: Daily Staff Sign-In & Usage Activity Report
+// ---------------------------------------------------------------------------
+
+phase2.get("/admin/staff-activity", async (c) => {
+  if (c.get("user").role !== "ADMIN") {
+    return c.json({ error: "Admin access required" }, 403);
+  }
+
+  const db = drizzle(c.env.DB);
+  const targetDate = c.req.query("date")?.trim() || centralIsoDate();
+
+  // Build YYYY-MM-DD set for last 7 days (Central Time)
+  const last7Dates = new Set<string>();
+  const base = new Date(`${targetDate}T12:00:00Z`);
+  for (let i = 0; i < 7; i += 1) {
+    const d = new Date(base.getTime() - i * 86_400_000);
+    last7Dates.add(centralIsoDate(d));
+  }
+
+  const [staffRows, clsRows, loginRows, obsRows, nnLogRows] = await Promise.all([
+    db
+      .select({
+        id: users.id,
+        fullName: users.fullName,
+        email: users.email,
+        role: users.role,
+        defaultClassroomId: users.defaultClassroomId,
+        active: users.active,
+      })
+      .from(users)
+      .where(and(eq(users.active, true), or(eq(users.role, "GUIDE"), eq(users.role, "ADMIN"))))
+      .orderBy(asc(users.role), asc(users.fullName)),
+    db.select().from(classrooms),
+    db.select().from(staffLoginLogs).orderBy(desc(staffLoginLogs.loggedInAt)),
+    db.select().from(observations),
+    db.select().from(dailyNonNegotiableLogs).where(eq(dailyNonNegotiableLogs.date, targetDate)),
+  ]);
+
+  const clsMap = new Map(clsRows.map((cls) => [cls.id, cls]));
+
+  const staff = staffRows.map((member) => {
+    const memberLoginsToday = loginRows.filter(
+      (l) => l.userId === member.id && l.loginDate === targetDate
+    );
+    const daysLast7 = new Set(
+      loginRows
+        .filter((l) => l.userId === member.id && last7Dates.has(l.loginDate))
+        .map((l) => l.loginDate)
+    );
+    const firstToday = memberLoginsToday.length
+      ? memberLoginsToday[memberLoginsToday.length - 1].loggedInAt
+      : null;
+    const lastToday = memberLoginsToday.length ? memberLoginsToday[0].loggedInAt : null;
+
+    const obsToday = obsRows.filter((o) => {
+      if (o.authorId !== member.id) return false;
+      const obsDate = centralIsoDate(new Date(o.createdAt));
+      return obsDate === targetDate;
+    }).length;
+
+    const nnToday = nnLogRows.filter((n) => n.completedBy === member.id).length;
+
+    return {
+      id: member.id,
+      fullName: member.fullName,
+      email: member.email,
+      role: member.role as UserRole,
+      defaultClassroomId: member.defaultClassroomId ?? null,
+      defaultClassroomName: member.defaultClassroomId
+        ? clsMap.get(member.defaultClassroomId)?.name ?? "Unknown"
+        : "Not assigned",
+      loggedInToday: memberLoginsToday.length > 0,
+      firstLoginToday: firstToday,
+      lastLoginToday: lastToday,
+      loginCountToday: memberLoginsToday.length,
+      daysLoggedInLast7: daysLast7.size,
+      observationsToday: obsToday,
+      nonNegotiablesToday: nnToday,
+    };
+  });
+
+  const recentLogins = loginRows.slice(0, 20).map((l) => ({
+    id: l.id,
+    userId: l.userId,
+    userName: l.userName,
+    userRole: l.userRole as UserRole,
+    classroomName: l.classroomId ? clsMap.get(l.classroomId)?.name ?? "Unassigned" : "All Classrooms",
+    loginDate: l.loginDate,
+    loggedInAt: l.loggedInAt,
+  }));
+
+  return c.json({
+    date: targetDate,
+    staff,
+    recentLogins,
   });
 });
 

@@ -144,6 +144,8 @@ export default function App() {
         if (data.user?.role === "PARENT") {
           setViewMode("parent");
           setActiveNav("parents");
+        } else if (data.user?.defaultClassroomId) {
+          setSelectedClassroomId(data.user.defaultClassroomId);
         }
       })
       .catch(() => {
@@ -212,6 +214,7 @@ export default function App() {
     setNeedsSetup(false);
     setStudents([]);
     setObservations([]);
+    setSelectedClassroomId("");
     setSelectedStudentId(null);
     setActiveNav("hub");
     setViewMode("guide");
@@ -248,6 +251,7 @@ export default function App() {
           } else {
             setViewMode("guide");
             setActiveNav("hub");
+            setSelectedClassroomId(user.defaultClassroomId ?? "");
           }
         }}
       />
