@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import {
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   FolderOpen,
   LayoutGrid,
   Plus,
@@ -13,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import type {
+  Classroom,
   CurriculumDetailResponse,
   CurriculumItem,
   LessonStatus,
@@ -23,6 +26,7 @@ interface CurriculumViewProps {
   items: CurriculumItem[];
   areas: string[];
   programs: Program[];
+  classrooms: Classroom[];
   selectedClassroomId: string;
   onOpenStudent: (studentId: string) => void;
   onCreated: () => void;
@@ -69,14 +73,18 @@ export function CurriculumView({
   items,
   areas,
   programs,
+  classrooms,
   selectedClassroomId,
   onOpenStudent,
   onCreated,
 }: CurriculumViewProps) {
+  const activeClassroom = classrooms.find((c) => c.id === selectedClassroomId) ?? null;
   const [layerFilter, setLayerFilter] = useState("");
   const [areaFilter, setAreaFilter] = useState("");
+  const [programFilter, setProgramFilter] = useState<string>(activeClassroom?.programId ?? "");
   const [query, setQuery] = useState("");
-  const [groupByAlbum, setGroupByAlbum] = useState(false);
+  const [groupByAlbum, setGroupByAlbum] = useState(true);
+  const [expandedAlbums, setExpandedAlbums] = useState<Record<string, boolean>>({});
   const [showAddForm, setShowAddForm] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [importText, setImportText] = useState("");
@@ -126,9 +134,15 @@ export function CurriculumView({
   const [selectedTeksIds, setSelectedTeksIds] = useState<string[]>([]);
   const [teksSaving, setTeksSaving] = useState(false);
 
+  // Keep curriculum level in sync with the active classroom dropdown (user can override anytime)
+  useEffect(() => {
+    setProgramFilter(activeClassroom?.programId ?? "");
+  }, [activeClassroom?.id, activeClassroom?.programId]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return items.filter((item) => {
+      if (programFilter && item.programId && item.programId !== programFilter) return false;
       if (layerFilter && item.layer !== layerFilter) return false;
       if (areaFilter && item.area !== areaFilter) return false;
       if (q) {
@@ -139,7 +153,7 @@ export function CurriculumView({
       }
       return true;
     });
-  }, [items, layerFilter, areaFilter, query]);
+  }, [items, programFilter, layerFilter, areaFilter, query]);
 
   const groupedAlbums = useMemo(() => {
     const map = new Map<string, CurriculumItem[]>();
@@ -151,6 +165,23 @@ export function CurriculumView({
     }
     return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
   }, [filtered]);
+
+  // Default to expanded if <= 3 albums, collapsed when more so the list stays uncluttered
+  const isAlbumOpen = (albumName: string) => {
+    if (query.trim()) return true;
+    if (expandedAlbums[albumName] !== undefined) return expandedAlbums[albumName];
+    return groupedAlbums.length <= 3;
+  };
+
+  function toggleAlbum(albumName: string) {
+    setExpandedAlbums((prev) => ({ ...prev, [albumName]: !isAlbumOpen(albumName) }));
+  }
+
+  function setAllAlbums(open: boolean) {
+    const next: Record<string, boolean> = {};
+    for (const [albumName] of groupedAlbums) next[albumName] = open;
+    setExpandedAlbums(next);
+  }
 
   async function loadLessonDetail(lessonId: string) {
     setDetailLoading(true);
@@ -714,6 +745,23 @@ export function CurriculumView({
           </div>
         </div>
 
+        {activeClassroom && programFilter === activeClassroom.programId && (
+          <div className="rounded-xl bg-[#F8F4FC] border border-[#5D1694]/20 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#481278]">
+            <span>
+              Showing <strong>{activeClassroom.name}</strong>&apos;s level (
+              <strong>{programs.find((p) => p.id === activeClassroom.programId)?.name ?? "Matched Program"}</strong>
+              ) — {filtered.length} lesson{filtered.length === 1 ? "" : "s"}
+            </span>
+            <button
+              type="button"
+              onClick={() => setProgramFilter("")}
+              className="font-semibold underline hover:text-[#26133B] cursor-pointer"
+            >
+              Show All Levels
+            </button>
+          </div>
+        )}
+
         <div className="flex flex-col sm:flex-row gap-2">
           <div className="relative flex-1">
             <Search className="h-4 w-4 text-sage-700/60 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -726,8 +774,22 @@ export function CurriculumView({
             />
           </div>
           <select
+            value={programFilter}
+            onChange={(e) => setProgramFilter(e.target.value)}
+            aria-label="Filter by developmental level"
+            className="rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
+          >
+            <option value="">All Levels ({items.length})</option>
+            {programs.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} ({p.ageRange})
+              </option>
+            ))}
+          </select>
+          <select
             value={areaFilter}
             onChange={(e) => setAreaFilter(e.target.value)}
+            aria-label="Filter by Montessori area"
             className="rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
           >
             <option value="">All Areas</option>
@@ -740,25 +802,111 @@ export function CurriculumView({
         </div>
       </div>
 
-      {/* Flat Grid OR Grouped by Album */}
-      {groupByAlbum ? (
-        <div className="space-y-6">
-          {groupedAlbums.map(([albumName, albumItems]) => (
-            <section key={albumName} className="space-y-3">
-              <div className="flex items-center justify-between border-b border-stone-200 pb-1.5">
-                <h2 className="text-sm font-semibold text-sage-900 flex items-center gap-2">
-                  <FolderOpen className="h-4 w-4 text-sage-800" />
-                  {albumName}
-                </h2>
-                <span className="text-xs text-sage-700/75">
-                  {albumItems.length} lesson{albumItems.length === 1 ? "" : "s"}
-                </span>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                {albumItems.map(renderLessonCard)}
-              </div>
-            </section>
-          ))}
+      {/* Collapsible Albums OR Flat Grid */}
+      {filtered.length === 0 ? (
+        <div className="rounded-2xl bg-white border border-stone-200 p-8 text-center text-sm text-sage-700/80">
+          No lessons match your current filters. Try switching to <strong>All Levels</strong> or clearing your search.
+        </div>
+      ) : groupByAlbum ? (
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-sage-700 px-1">
+            <span>
+              <strong>{groupedAlbums.length}</strong> album{groupedAlbums.length === 1 ? "" : "s"} ·{" "}
+              <strong>{filtered.length}</strong> lesson{filtered.length === 1 ? "" : "s"}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setAllAlbums(true)}
+                className="font-semibold text-[#5D1694] hover:underline cursor-pointer"
+              >
+                Expand All
+              </button>
+              <span className="text-stone-300">|</span>
+              <button
+                type="button"
+                onClick={() => setAllAlbums(false)}
+                className="font-semibold text-[#5D1694] hover:underline cursor-pointer"
+              >
+                Collapse All
+              </button>
+            </div>
+          </div>
+
+          {groupedAlbums.map(([albumName, albumItems]) => {
+            const open = isAlbumOpen(albumName);
+            const firstArea = albumItems[0]?.area ?? "";
+            const firstBadge = layerBadge(albumItems[0]?.layer ?? "STANDARD_AMI");
+            return (
+              <section
+                key={albumName}
+                className="rounded-2xl bg-white border border-stone-200 overflow-hidden"
+              >
+                <button
+                  type="button"
+                  onClick={() => toggleAlbum(albumName)}
+                  aria-expanded={open}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#F8F4FC]/60 transition-colors cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {open ? (
+                      <ChevronDown className="h-4 w-4 text-[#5D1694] shrink-0" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 text-sage-700 shrink-0" />
+                    )}
+                    <FolderOpen className="h-4 w-4 text-sage-800 shrink-0" />
+                    <span className="text-sm font-semibold text-sage-900 truncate">
+                      {albumName}
+                    </span>
+                    <span className={`hidden sm:inline rounded-full px-2 py-0.5 text-[10px] font-semibold ${firstBadge.style}`}>
+                      {firstBadge.label}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 text-xs text-sage-700">
+                    {firstArea && <span className="hidden md:inline">{firstArea}</span>}
+                    <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-semibold text-sage-900">
+                      {albumItems.length}
+                    </span>
+                  </div>
+                </button>
+
+                {open && (
+                  <div className="border-t border-stone-100 divide-y divide-stone-100">
+                    {albumItems.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => openLesson(item.id)}
+                        className="w-full px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-left hover:bg-[#F8F4FC]/40 transition-colors cursor-pointer"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-sm font-medium text-sage-900">{item.title}</p>
+                          {item.description && (
+                            <p className="text-xs text-sage-700/80 line-clamp-1">
+                              {item.description}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          {item.teks.map((std) => (
+                            <span
+                              key={std.id}
+                              className="rounded-md bg-stone-100 text-sage-800 px-2 py-0.5 text-[10px] font-mono font-semibold"
+                            >
+                              {std.code}
+                            </span>
+                          ))}
+                          <span className="text-xs font-semibold text-[#5D1694] ml-1">
+                            Open →
+                          </span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+            );
+          })}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">

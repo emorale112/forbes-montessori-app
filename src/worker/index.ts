@@ -9,6 +9,7 @@ import {
   LESSON_STATUSES,
   lessonTeksLinks,
   mediaAssets,
+  newsletters,
   OBSERVATION_DOMAINS,
   OBSERVATION_VISIBILITIES,
   observations,
@@ -1390,39 +1391,72 @@ app.get("/api/media/:id/file", async (c) => {
   }
 
   if (currentUser.role === "PARENT") {
-    if (!currentUser.householdId || !asset.observationId) {
+    if (!currentUser.householdId) {
       return c.json({ error: "Access denied" }, 403);
     }
 
-    const [obs] = await db
-      .select({ id: observations.id, visibility: observations.visibility })
-      .from(observations)
-      .where(eq(observations.id, asset.observationId))
-      .limit(1);
+    if (!asset.observationId) {
+      // Allow viewing published newsletter header banners scoped to the family's classrooms
+      const pubNewsletters = await db
+        .select({
+          classroomId: newsletters.classroomId,
+          status: newsletters.status,
+          bannerMediaId: newsletters.bannerMediaId,
+        })
+        .from(newsletters)
+        .where(
+          and(
+            eq(newsletters.bannerMediaId, asset.id),
+            eq(newsletters.status, "PUBLISHED")
+          )
+        );
+      if (pubNewsletters.length === 0) {
+        return c.json({ error: "Access denied" }, 403);
+      }
+      const familyStudents = await db
+        .select({ classroomId: students.classroomId })
+        .from(students)
+        .where(eq(students.householdId, currentUser.householdId));
+      const familyClassrooms = new Set(
+        familyStudents.map((s) => s.classroomId).filter((id): id is string => Boolean(id))
+      );
+      const allowedBanner = pubNewsletters.some(
+        (n) => !n.classroomId || familyClassrooms.has(n.classroomId)
+      );
+      if (!allowedBanner) {
+        return c.json({ error: "Access denied" }, 403);
+      }
+    } else {
+      const [obs] = await db
+        .select({ id: observations.id, visibility: observations.visibility })
+        .from(observations)
+        .where(eq(observations.id, asset.observationId))
+        .limit(1);
 
-    if (!obs || obs.visibility !== "PUBLISHED") {
-      return c.json({ error: "Access denied" }, 403);
-    }
+      if (!obs || obs.visibility !== "PUBLISHED") {
+        return c.json({ error: "Access denied" }, 403);
+      }
 
-    const obsLinks = await db
-      .select({ studentId: observationStudents.studentId })
-      .from(observationStudents)
-      .where(eq(observationStudents.observationId, obs.id));
+      const obsLinks = await db
+        .select({ studentId: observationStudents.studentId })
+        .from(observationStudents)
+        .where(eq(observationStudents.observationId, obs.id));
 
-    if (obsLinks.length === 0) {
-      return c.json({ error: "Access denied" }, 403);
-    }
+      if (obsLinks.length === 0) {
+        return c.json({ error: "Access denied" }, 403);
+      }
 
-    const taggedStudents = await db
-      .select({ householdId: students.householdId })
-      .from(students)
-      .where(inArray(students.id, obsLinks.map((l) => l.studentId)));
+      const taggedStudents = await db
+        .select({ householdId: students.householdId })
+        .from(students)
+        .where(inArray(students.id, obsLinks.map((l) => l.studentId)));
 
-    const belongsToFamily = taggedStudents.some(
-      (s) => s.householdId === currentUser.householdId
-    );
-    if (!belongsToFamily) {
-      return c.json({ error: "Access denied" }, 403);
+      const belongsToFamily = taggedStudents.some(
+        (s) => s.householdId === currentUser.householdId
+      );
+      if (!belongsToFamily) {
+        return c.json({ error: "Access denied" }, 403);
+      }
     }
   }
 

@@ -9,6 +9,7 @@ import {
   Send,
   Sparkles,
 } from "lucide-react";
+import { NewsletterCard } from "./NewsletterCard.tsx";
 import type {
   CareLogItem,
   MessageItem,
@@ -492,13 +493,16 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
               </p>
             ) : (
               newsletters.map((nl) => (
-                <article key={nl.id} className="rounded-2xl bg-white border border-stone-200 p-5 space-y-2">
-                  <p className="text-xs text-sage-700 font-medium">
-                    {nl.monthLabel} · {nl.classroomName}
-                  </p>
-                  <h3 className="text-base font-semibold text-sage-900">{nl.title}</h3>
-                  <p className="text-sm text-sage-900/85 whitespace-pre-wrap leading-relaxed">{nl.body}</p>
-                </article>
+                <NewsletterCard
+                  key={nl.id}
+                  title={nl.title}
+                  monthLabel={nl.monthLabel}
+                  classroomName={nl.classroomName}
+                  body={nl.body}
+                  templateKey={nl.templateKey}
+                  bannerUrl={nl.bannerUrl}
+                  blocks={nl.blocks}
+                />
               ))
             )}
           </section>

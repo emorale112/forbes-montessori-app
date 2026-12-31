@@ -4,7 +4,15 @@
 
 ---
 
-## 2026-12-31 — Lead Activity Manual Refresh, CSV/PDF Reports & Digest Roadmap *(latest)*
+## 2026-12-31 — Lead Feedback Button, Branded Newsletter Studio & Collapsible Classroom-Aware Curriculum *(latest)*
+- **Added:** **`Leave Feedback`** button (`FeedbackModal.tsx`, staff-only, `403` for `PARENT`) accessible from anywhere in the portal—Leads log `Bug / Glitch`, `Idea`, `Nice to Have`, or `Question` entries automatically tagged with the screen they're on. Admins review all submissions with `OPEN / IN_REVIEW / DONE` status updates and reply notes.
+- **Added:** Rich **Forbes Academy Newsletter Studio** (`NewsletterCard.tsx` + upgraded `CommsView.tsx` & `ParentPortalView.tsx`) with **3 preinstalled branded templates** (*Forbes Classic Monthly*, *Work-Cycle Spotlight*, *Celebration & Events*), structured sections (Welcome, Highlights, Upcoming Dates, Montessori at Home Tip, Sign-Off), optional **uploaded header banner / Canva graphic** (private R2), and a **Live Preview** toggle.
+- **Changed:** **Curriculum & Albums** now **automatically filters to the active classroom's developmental level** (with a clear banner and 1-tap *Show All Levels* + Program dropdown) and defaults to **collapsible Album Accordions** with *Expand All / Collapse All* controls and compact lesson rows.
+- **Security:** `GET /api/media/:id/file` now allows `PARENT` accounts to load uploaded newsletter header banners *only* if referenced by a `PUBLISHED` newsletter for their child's classroom or Whole School.
+
+---
+
+## 2026-12-31 — Lead Activity Manual Refresh, CSV/PDF Reports & Digest Roadmap (`fbba35a`)
 - **Changed:** Switched the Admin **Lead Activity** dashboard from 30-second auto-refresh to calm manual refresh (with last-updated CT timestamp).
 - **Added:** Downloadable **CSV report** (`GET /api/admin/staff-activity.csv?date=`, `ADMIN`-only, `403` for `GUIDE`/`PARENT`) and **Print / PDF** export right inside the Lead Activity header.
 - **Logged for Later:** Automated **next-morning Admin Digest email** summarizing the previous school day (to pair with the deferred Resend email key + Cloudflare Workers Cron trigger).

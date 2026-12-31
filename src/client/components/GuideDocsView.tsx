@@ -365,9 +365,9 @@ const GUIDE_SECTIONS: GuideSection[] = [
     ],
     steps: [
       {
-        heading: "Grid vs. By Album Views",
+        heading: "Classroom-Aware Level Filter & Collapsible Albums",
         detail:
-          "Switch between card view and grouped album view to scan Developmental Level, Subject Area, and lesson sequence comfortably on an iPad.",
+          "Selecting a classroom automatically scopes Curriculum to that room's level (tap Show All Levels anytime). Lessons group inside clean collapsible Album Accordions with Expand All / Collapse All and a Grid toggle.",
       },
       {
         heading: "Lesson Detail Drawer & Group Batch Assign",
@@ -410,9 +410,9 @@ const GUIDE_SECTIONS: GuideSection[] = [
           "Message families cleanly inside household threads with a Quiet Hours reminder (Mon–Fri 5:30 PM – 7:30 AM & Weekends). Both staff and parent portals auto-refresh every 15 seconds and show gold unread badges so replies are never missed.",
       },
       {
-        heading: "Newsletter Studio",
+        heading: "Forbes Academy Newsletter Studio",
         detail:
-          "Create monthly newsletters targeted to one classroom or the Whole School. Save drafts while editing and publish when ready.",
+          "Pick from 3 preinstalled Forbes Academy templates, fill in Welcome, Highlights, Upcoming Dates, and Home Tip blocks, optionally upload a header photo/Canva graphic, and click Live Preview before publishing to one room or the Whole School.",
       },
       {
         heading: "Integrated Parent Signups",
@@ -438,8 +438,27 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Lead Activity Manual Refresh, CSV/PDF Reports & Digest Roadmap",
+    title: "Lead Feedback Button, Branded Newsletter Studio & Collapsible Classroom-Aware Curriculum",
     commit: "latest",
+    items: [
+      {
+        type: "Added",
+        text: "Persistent Leave Feedback button (staff-only) to log Bugs, Ideas, Nice to Haves, or Questions with automatic page tagging and Admin status tracking.",
+      },
+      {
+        type: "Added",
+        text: "Newsletter Studio upgraded with 3 preinstalled Forbes Academy templates, structured blocks (Welcome, Highlights, Dates, Home Tip), optional R2 header banner upload, and Live Preview.",
+      },
+      {
+        type: "Changed",
+        text: "Curriculum now auto-filters to the selected classroom's developmental level (with Show All Levels toggle) and defaults to collapsible Album Accordions.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Lead Activity Manual Refresh, CSV/PDF Reports & Digest Roadmap",
+    commit: "fbba35a",
     items: [
       {
         type: "Changed",

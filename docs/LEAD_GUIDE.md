@@ -159,7 +159,8 @@ Open **Curriculum & TEKS** to manage the school's 3-layer curriculum:
 3. **Custom Student Lessons** — individualized works created for a specific child.
 
 ### Key Tools
-- **Grid / By Album Toggle:** Browse cards or view lessons grouped cleanly by album sequence.
+- **Classroom-Aware Level Filter:** Selecting a classroom in the sidebar/top bar **automatically filters Curriculum** to that room's developmental level (e.g., *Olive Primary → Primary 3–6*). Tap **Show All Levels** or use the Level dropdown anytime to browse the full school catalog.
+- **Collapsible Albums & Grid Toggle:** Defaults to clean **collapsible Album Accordions** with **Expand All / Collapse All** controls and compact rows so dozens of lessons never feel cluttered. You can still switch to **Grid** view anytime.
 - **Clickable Lesson Detail Drawer:** Tap any lesson to open 3 tabs:
   - *Roster & Group Batch Assign* — update multiple students' progress for that lesson at once.
   - *Edit Lesson* — refine title, album, guide description, or parent-friendly summary.
@@ -173,7 +174,7 @@ Open **Curriculum & TEKS** to manage the school's 3-layer curriculum:
 Open **Community & Comms** to stay connected with families inside one calm platform:
 
 - **Direct 1:1 Parent Messaging:** Thread-by-family inbox with a visible **Quiet Hours** reminder (`Mon–Fri 5:30 PM – 7:30 AM & Weekends`), **gold unread message badges** (on the sidebar, mobile nav, and family list), and **15-second live auto-refresh** so replies show up automatically on both sides without reloading.
-- **Newsletter Studio:** Draft and publish monthly newsletters targeted to either a **specific classroom** or the **Whole School**. Families only see `Published` newsletters relevant to their children.
+- **Newsletter Studio:** Choose from **3 preinstalled Forbes Academy templates** (*Forbes Classic Monthly*, *Work-Cycle Spotlight*, *Celebration & Events*), add structured Welcome, Classroom Highlights, Upcoming Dates, Montessori-at-Home Tip, and Sign-Off sections, optionally **upload a custom header banner or Canva graphic**, and click **Live Preview** before publishing to either a **specific classroom** or the **Whole School**.
 - **Parent Signups:** Create signup events for Parent-Teacher Conferences, classroom volunteering, events, or supplies with customizable time slots and capacities.
 - **Strict Family Privacy:** Parent logins can **only** view their own linked household's children, `Published` observations/photos, care logs, published newsletters, messages, and signup slots. Internal notes, draft observations, medications, and other families' data are strictly blocked server-side.
 
@@ -194,3 +195,9 @@ Administrators (`ADMIN` role only—hidden from `GUIDE` and `PARENT` accounts) h
 - Per-lead utilization cards with morning sign-in time (Central Time) and 7-day active streak.
 - **Download CSV** & **Print / PDF** report buttons for the selected date (plus a filterable Activity Stream).
 - *Logged for later:* Automated next-morning Admin Digest email summarizing the previous day (paired with Resend email setup).
+
+---
+
+## 11. Leaving Feedback While Testing
+
+Leads and staff can tap **Leave Feedback** anytime (in the sidebar on landscape iPad/desktop, or the message-plus icon in the top bar on portrait iPad/phone) to submit a **Bug / Glitch**, **Idea**, **Nice to Have**, or **Question**. The portal automatically tags the screen you're on so Admins can review, update status (`Open` → `In Review` → `Done`), and leave reply notes right inside the modal.

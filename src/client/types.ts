@@ -312,6 +312,19 @@ export interface MessageThreadSummary {
   lastMessage: { body: string; createdAt: string; senderName: string } | null;
 }
 
+export type NewsletterTemplateKey =
+  | "forbes_classic"
+  | "montessori_spotlight"
+  | "celebration_gold";
+
+export interface NewsletterBlocks {
+  welcome?: string;
+  highlights?: string[];
+  dates?: Array<{ date: string; label: string }>;
+  homeTip?: string;
+  footer?: string;
+}
+
 export interface NewsletterItem {
   id: string;
   classroomId: string | null;
@@ -319,6 +332,10 @@ export interface NewsletterItem {
   title: string;
   monthLabel: string;
   body: string;
+  templateKey?: NewsletterTemplateKey;
+  bannerMediaId?: string | null;
+  bannerUrl?: string | null;
+  blocks?: NewsletterBlocks | null;
   status: "DRAFT" | "PUBLISHED";
   publishedAt: string | null;
   createdAt: string;
@@ -444,4 +461,25 @@ export interface StaffActivityResponse {
     loginDate: string;
     loggedInAt: string;
   }>;
+}
+
+// In-App Lead Feedback Tracker (Staff Only)
+
+export type FeedbackCategory = "BUG" | "IDEA" | "NICE_TO_HAVE" | "QUESTION";
+export type FeedbackStatus = "OPEN" | "IN_REVIEW" | "DONE";
+
+export interface FeedbackItem {
+  id: string;
+  userId: string;
+  userName: string;
+  userRole: UserRole;
+  classroomId: string | null;
+  pageContext: string;
+  category: FeedbackCategory;
+  title: string;
+  details: string;
+  status: FeedbackStatus;
+  adminNotes: string | null;
+  createdAt: string;
+  updatedAt: string;
 }

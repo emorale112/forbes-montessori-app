@@ -210,6 +210,9 @@ const SCHEMA_STATEMENTS = [
     title TEXT NOT NULL,
     month_label TEXT NOT NULL,
     body TEXT NOT NULL,
+    template_key TEXT NOT NULL DEFAULT 'forbes_classic',
+    banner_media_id TEXT,
+    blocks_json TEXT,
     status TEXT NOT NULL DEFAULT 'DRAFT',
     author_id TEXT NOT NULL,
     published_at TEXT,
@@ -273,6 +276,21 @@ const SCHEMA_STATEMENTS = [
     login_date TEXT NOT NULL,
     logged_in_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS app_feedback (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE cascade,
+    user_name TEXT NOT NULL,
+    user_role TEXT NOT NULL,
+    classroom_id TEXT,
+    page_context TEXT NOT NULL DEFAULT 'General',
+    category TEXT NOT NULL DEFAULT 'IDEA',
+    title TEXT NOT NULL,
+    details TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'OPEN',
+    admin_notes TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
 ];
 
 let bootstrapped = false;
@@ -293,6 +311,21 @@ export async function ensureDatabaseReady(db: D1Database): Promise<void> {
         "ALTER TABLE users ADD COLUMN default_classroom_id TEXT REFERENCES classrooms(id) ON DELETE set null"
       )
       .run();
+  }
+
+  // Safe idempotent migration for rich newsletter columns on existing production D1
+  const nlCols = await db.prepare("PRAGMA table_info(newsletters)").all<{ name: string }>();
+  const nlColNames = new Set((nlCols.results ?? []).map((col) => col.name));
+  if (!nlColNames.has("template_key")) {
+    await db
+      .prepare("ALTER TABLE newsletters ADD COLUMN template_key TEXT NOT NULL DEFAULT 'forbes_classic'")
+      .run();
+  }
+  if (!nlColNames.has("banner_media_id")) {
+    await db.prepare("ALTER TABLE newsletters ADD COLUMN banner_media_id TEXT").run();
+  }
+  if (!nlColNames.has("blocks_json")) {
+    await db.prepare("ALTER TABLE newsletters ADD COLUMN blocks_json TEXT").run();
   }
 
   const countRow = await db

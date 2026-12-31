@@ -10,6 +10,7 @@ import {
   LogOut,
   Mail,
   MessageSquareHeart,
+  MessageSquarePlus,
   PenSquare,
   Settings,
   ShieldCheck,
@@ -23,6 +24,7 @@ import { StudentsView } from "./components/StudentsView.tsx";
 import { ObservationsView } from "./components/ObservationsView.tsx";
 import { CurriculumView } from "./components/CurriculumView.tsx";
 import { CommsView } from "./components/CommsView.tsx";
+import { FeedbackModal } from "./components/FeedbackModal.tsx";
 import { GuideDocsView } from "./components/GuideDocsView.tsx";
 import { MedicationAlarmBanner } from "./components/MedicationAlarmBanner.tsx";
 import { NewObservationModal } from "./components/NewObservationModal.tsx";
@@ -126,6 +128,7 @@ export default function App() {
   const [medRefreshTrigger, setMedRefreshTrigger] = useState(0);
   const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
   const [commsRefreshTrigger, setCommsRefreshTrigger] = useState(0);
+  const [feedbackModalOpen, setFeedbackModalOpen] = useState(false);
 
   const [bootstrap, setBootstrap] = useState<BootstrapResponse | null>(null);
   const [students, setStudents] = useState<StudentSummary[]>([]);
@@ -454,6 +457,14 @@ export default function App() {
             <Camera className="h-3.5 w-3.5" />
             Quick Camera Mode
           </button>
+          <button
+            type="button"
+            onClick={() => setFeedbackModalOpen(true)}
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-white border border-sage-800/15 px-2.5 py-1.5 text-[11px] font-semibold text-[#481278] hover:bg-[#F8F4FC] cursor-pointer"
+          >
+            <MessageSquarePlus className="h-3.5 w-3.5" />
+            Leave Feedback
+          </button>
           <div className="flex items-center gap-2 font-medium pt-1">
             <ShieldCheck className="h-4 w-4 text-sage-800 shrink-0" />
             <span className="truncate">{authUser.fullName}</span>
@@ -560,6 +571,14 @@ export default function App() {
           <div className="flex items-center gap-2">
             <button
               type="button"
+              onClick={() => setFeedbackModalOpen(true)}
+              aria-label="Leave Feedback"
+              className="lg:hidden rounded-lg p-1.5 border border-[#5D1694]/25 bg-[#F8F4FC] text-[#481278] cursor-pointer"
+            >
+              <MessageSquarePlus className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
               onClick={() => setCaptureMode(true)}
               aria-label="Open Quick Camera Mode"
               className="lg:hidden inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 bg-[#EDD015] text-[#26133B] text-xs font-semibold cursor-pointer"
@@ -619,6 +638,13 @@ export default function App() {
             onClose={() => setObsModalOpen(false)}
             onSaved={handleObservationSaved}
           />
+          <FeedbackModal
+            isOpen={feedbackModalOpen}
+            userRole={authUser.role}
+            pageContext={NAV_ITEMS.find((n) => n.key === activeNav)?.label ?? "Portal"}
+            selectedClassroomId={selectedClassroomId}
+            onClose={() => setFeedbackModalOpen(false)}
+          />
           {globalToast && (
             <div className="mb-4 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs font-medium text-emerald-800 flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -674,6 +700,7 @@ export default function App() {
               items={curriculum.items}
               areas={curriculum.areas}
               programs={bootstrap?.programs ?? []}
+              classrooms={bootstrap?.classrooms ?? []}
               selectedClassroomId={selectedClassroomId}
               onOpenStudent={openStudent}
               onCreated={() => void loadAll(selectedClassroomId, { silent: true })}

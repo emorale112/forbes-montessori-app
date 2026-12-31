@@ -1,20 +1,27 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CalendarPlus,
   CheckCircle2,
   Clock,
+  Eye,
+  ImagePlus,
   Mail,
   MessageSquare,
   Newspaper,
+  Pencil,
   Plus,
   Send,
   Trash2,
+  X,
 } from "lucide-react";
+import { NEWSLETTER_TEMPLATES, NewsletterCard } from "./NewsletterCard.tsx";
 import type {
   Classroom,
   MessageItem,
   MessageThreadSummary,
+  NewsletterBlocks,
   NewsletterItem,
+  NewsletterTemplateKey,
   SignupEventItem,
 } from "../types.ts";
 
@@ -34,14 +41,26 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
   const [quietHours, setQuietHours] = useState("");
   const [draftMessage, setDraftMessage] = useState("");
 
-  // Newsletters state
+  // Newsletters state (Rich Studio)
   const [newsletters, setNewsletters] = useState<NewsletterItem[]>([]);
+  const [nlTemplateKey, setNlTemplateKey] = useState<NewsletterTemplateKey>("forbes_classic");
   const [nlTitle, setNlTitle] = useState("");
   const [nlMonth, setNlMonth] = useState(
     new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" })
   );
   const [nlClassroomId, setNlClassroomId] = useState("");
-  const [nlBody, setNlBody] = useState("");
+  const [nlWelcome, setNlWelcome] = useState("");
+  const [nlHighlights, setNlHighlights] = useState<string[]>([""]);
+  const [nlDates, setNlDates] = useState<Array<{ date: string; label: string }>>([
+    { date: "", label: "" },
+  ]);
+  const [nlHomeTip, setNlHomeTip] = useState("");
+  const [nlFooter, setNlFooter] = useState("With warmth,\nYour Forbes Academy Montessori Team");
+  const [nlBannerMediaId, setNlBannerMediaId] = useState<string | null>(null);
+  const [nlBannerUrl, setNlBannerUrl] = useState<string | null>(null);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
+  const [nlPreview, setNlPreview] = useState(false);
+  const bannerInputRef = useRef<HTMLInputElement | null>(null);
 
   // Signups state
   const [events, setEvents] = useState<SignupEventItem[]>([]);
@@ -145,8 +164,74 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
     }
   }
 
+  function applyNewsletterTemplate(key: NewsletterTemplateKey) {
+    const tpl = NEWSLETTER_TEMPLATES.find((t) => t.key === key);
+    if (!tpl) return;
+    setNlTemplateKey(key);
+    if (!nlTitle.trim()) setNlTitle(tpl.starterTitle);
+    setNlWelcome(tpl.starterBlocks.welcome ?? "");
+    setNlHighlights(
+      tpl.starterBlocks.highlights?.length ? [...tpl.starterBlocks.highlights] : [""]
+    );
+    setNlDates(
+      tpl.starterBlocks.dates?.length
+        ? tpl.starterBlocks.dates.map((d) => ({ ...d }))
+        : [{ date: "", label: "" }]
+    );
+    setNlHomeTip(tpl.starterBlocks.homeTip ?? "");
+    setNlFooter(tpl.starterBlocks.footer ?? "");
+  }
+
+  async function handleBannerUpload(file: File | undefined) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      flash("Please upload an image file (PNG, JPG, or WebP) for the header banner.");
+      return;
+    }
+    setUploadingBanner(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/media/upload", { method: "POST", body: fd });
+      const data = (await res.json()) as {
+        media?: { id: string; url: string };
+        error?: string;
+      };
+      if (!res.ok || !data.media) throw new Error(data.error ?? "Banner upload failed.");
+      setNlBannerMediaId(data.media.id);
+      setNlBannerUrl(data.media.url);
+      flash("Header banner uploaded securely to private R2!");
+    } catch (err) {
+      flash(err instanceof Error ? err.message : "Could not upload banner.");
+    } finally {
+      setUploadingBanner(false);
+      if (bannerInputRef.current) bannerInputRef.current.value = "";
+    }
+  }
+
+  function currentNewsletterBlocks(): NewsletterBlocks {
+    return {
+      welcome: nlWelcome.trim(),
+      highlights: nlHighlights.map((h) => h.trim()).filter(Boolean),
+      dates: nlDates
+        .map((d) => ({ date: d.date.trim(), label: d.label.trim() }))
+        .filter((d) => d.date || d.label),
+      homeTip: nlHomeTip.trim(),
+      footer: nlFooter.trim(),
+    };
+  }
+
   async function handleCreateNewsletter(status: "DRAFT" | "PUBLISHED") {
-    if (!nlTitle.trim() || !nlBody.trim()) return;
+    const blocks = currentNewsletterBlocks();
+    const hasContent =
+      Boolean(blocks.welcome) ||
+      (blocks.highlights?.length ?? 0) > 0 ||
+      (blocks.dates?.length ?? 0) > 0 ||
+      Boolean(blocks.homeTip);
+    if (!nlTitle.trim() || !hasContent) {
+      flash("Add a newsletter title and at least one section before saving.");
+      return;
+    }
     const res = await fetch("/api/newsletters", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -154,13 +239,21 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
         title: nlTitle.trim(),
         monthLabel: nlMonth.trim(),
         classroomId: nlClassroomId || null,
-        body: nlBody.trim(),
+        templateKey: nlTemplateKey,
+        bannerMediaId: nlBannerMediaId,
+        blocks,
         status,
       }),
     });
     if (res.ok) {
       setNlTitle("");
-      setNlBody("");
+      setNlWelcome("");
+      setNlHighlights([""]);
+      setNlDates([{ date: "", label: "" }]);
+      setNlHomeTip("");
+      setNlBannerMediaId(null);
+      setNlBannerUrl(null);
+      setNlPreview(false);
       await loadNewsletters();
       flash(status === "PUBLISHED" ? "Newsletter published to Parent Portal!" : "Saved newsletter draft.");
     }
@@ -376,44 +469,275 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
       {/* TAB 2: NEWSLETTER STUDIO */}
       {tab === "newsletters" && (
         <div className="space-y-5">
-          <div className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3 shadow-xs">
-            <h2 className="text-sm font-semibold text-sage-900">Create Monthly Newsletter</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <input
-                type="text"
-                value={nlTitle}
-                onChange={(e) => setNlTitle(e.target.value)}
-                placeholder="Title (e.g., January Classroom Highlights)"
-                className="sm:col-span-2 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
-              />
-              <input
-                type="text"
-                value={nlMonth}
-                onChange={(e) => setNlMonth(e.target.value)}
-                placeholder="Month label"
-                className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
-              />
+          <div className="rounded-2xl bg-white border border-stone-200 p-5 space-y-4 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold text-sage-900">
+                  Forbes Academy Newsletter Studio
+                </h2>
+                <p className="text-xs text-sage-700/80">
+                  Pick a preinstalled template, upload an optional header image or graphic, and preview before publishing.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNlPreview((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#5D1694]/25 bg-[#F8F4FC] px-3 py-2 text-xs font-semibold text-[#481278] hover:bg-[#5D1694] hover:text-white transition-colors cursor-pointer"
+              >
+                {nlPreview ? <Pencil className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                {nlPreview ? "Back to Editor" : "Live Preview"}
+              </button>
             </div>
-            <select
-              value={nlClassroomId}
-              onChange={(e) => setNlClassroomId(e.target.value)}
-              className="w-full sm:w-72 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
-            >
-              <option value="">Audience: Whole School</option>
-              {classrooms.map((cls) => (
-                <option key={cls.id} value={cls.id}>
-                  Audience: {cls.name} only
-                </option>
+
+            {/* Template Picker */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {NEWSLETTER_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.key}
+                  type="button"
+                  onClick={() => applyNewsletterTemplate(tpl.key)}
+                  className={`text-left rounded-xl border p-3 transition-all cursor-pointer ${
+                    nlTemplateKey === tpl.key
+                      ? "border-[#5D1694] bg-[#F8F4FC] ring-2 ring-[#5D1694]/20"
+                      : "border-stone-200 bg-stone-50 hover:bg-white"
+                  }`}
+                >
+                  <p className="text-xs font-bold text-[#26133B]">{tpl.label}</p>
+                  <p className="text-[11px] text-sage-700/85 mt-0.5 leading-snug">
+                    {tpl.description}
+                  </p>
+                </button>
               ))}
-            </select>
-            <textarea
-              rows={4}
-              value={nlBody}
-              onChange={(e) => setNlBody(e.target.value)}
-              placeholder="Share classroom highlights, upcoming dates, and Montessori reflections for home..."
-              className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2.5 text-sm"
-            />
-            <div className="flex flex-wrap justify-end gap-2">
+            </div>
+
+            {nlPreview ? (
+              <div className="pt-2">
+                <NewsletterCard
+                  title={nlTitle || "Your Newsletter Title"}
+                  monthLabel={nlMonth}
+                  classroomName={
+                    nlClassroomId
+                      ? classrooms.find((c) => c.id === nlClassroomId)?.name ?? "Classroom"
+                      : "Whole School"
+                  }
+                  body=""
+                  templateKey={nlTemplateKey}
+                  bannerUrl={nlBannerUrl}
+                  blocks={currentNewsletterBlocks()}
+                />
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <input
+                    type="text"
+                    value={nlTitle}
+                    onChange={(e) => setNlTitle(e.target.value)}
+                    placeholder="Title (e.g., January Classroom Reflections)"
+                    className="sm:col-span-2 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="text"
+                    value={nlMonth}
+                    onChange={(e) => setNlMonth(e.target.value)}
+                    placeholder="Month label"
+                    className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  <select
+                    value={nlClassroomId}
+                    onChange={(e) => setNlClassroomId(e.target.value)}
+                    className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                  >
+                    <option value="">Audience: Whole School</option>
+                    {classrooms.map((cls) => (
+                      <option key={cls.id} value={cls.id}>
+                        Audience: {cls.name} only
+                      </option>
+                    ))}
+                  </select>
+
+                  <input
+                    ref={bannerInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => void handleBannerUpload(e.target.files?.[0])}
+                  />
+                  <button
+                    type="button"
+                    disabled={uploadingBanner}
+                    onClick={() => bannerInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-stone-50 border border-stone-300 px-3 py-2 text-xs font-semibold text-sage-900 hover:bg-sage-100 disabled:opacity-50 cursor-pointer"
+                  >
+                    <ImagePlus className="h-3.5 w-3.5 text-[#5D1694]" />
+                    {uploadingBanner
+                      ? "Uploading..."
+                      : nlBannerUrl
+                      ? "Replace Header Image"
+                      : "Upload Header / Canva Banner"}
+                  </button>
+                  {nlBannerUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNlBannerMediaId(null);
+                        setNlBannerUrl(null);
+                      }}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-red-700 hover:underline cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" /> Remove image
+                    </button>
+                  )}
+                </div>
+
+                {nlBannerUrl && (
+                  <img
+                    src={nlBannerUrl}
+                    alt="Uploaded banner preview"
+                    className="w-full h-36 object-cover rounded-xl border border-stone-200"
+                  />
+                )}
+
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                    Welcome Message
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={nlWelcome}
+                    onChange={(e) => setNlWelcome(e.target.value)}
+                    placeholder="Warm opening note for families..."
+                    className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                  />
+                </div>
+
+                {/* Highlights bullets */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-semibold uppercase tracking-wide text-sage-700">
+                      Classroom Highlights
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setNlHighlights((prev) => [...prev, ""])}
+                      className="text-xs font-semibold text-[#5D1694] hover:underline cursor-pointer"
+                    >
+                      + Add highlight
+                    </button>
+                  </div>
+                  {nlHighlights.map((item, idx) => (
+                    <div key={idx} className="flex gap-2">
+                      <input
+                        type="text"
+                        value={item}
+                        onChange={(e) =>
+                          setNlHighlights((prev) =>
+                            prev.map((v, i) => (i === idx ? e.target.value : v))
+                          )
+                        }
+                        placeholder="e.g., Students explored the Brown Stair and Pink Tower together"
+                        className="flex-1 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                      />
+                      {nlHighlights.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setNlHighlights((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="p-2 text-stone-400 hover:text-red-600 cursor-pointer"
+                          aria-label="Remove highlight"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                {/* Upcoming Dates */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-semibold uppercase tracking-wide text-sage-700">
+                      Upcoming Dates
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setNlDates((prev) => [...prev, { date: "", label: "" }])}
+                      className="text-xs font-semibold text-[#5D1694] hover:underline cursor-pointer"
+                    >
+                      + Add date
+                    </button>
+                  </div>
+                  {nlDates.map((d, idx) => (
+                    <div key={idx} className="flex gap-2">
+                      <input
+                        type="text"
+                        value={d.date}
+                        onChange={(e) =>
+                          setNlDates((prev) =>
+                            prev.map((v, i) => (i === idx ? { ...v, date: e.target.value } : v))
+                          )
+                        }
+                        placeholder="e.g., Jan 18"
+                        className="w-28 sm:w-36 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                      />
+                      <input
+                        type="text"
+                        value={d.label}
+                        onChange={(e) =>
+                          setNlDates((prev) =>
+                            prev.map((v, i) => (i === idx ? { ...v, label: e.target.value } : v))
+                          )
+                        }
+                        placeholder="Event label (e.g., Family Coffee Morning)"
+                        className="flex-1 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                      />
+                      {nlDates.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setNlDates((prev) => prev.filter((_, i) => i !== idx))}
+                          className="p-2 text-stone-400 hover:text-red-600 cursor-pointer"
+                          aria-label="Remove date"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                      Montessori at Home Tip
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={nlHomeTip}
+                      onChange={(e) => setNlHomeTip(e.target.value)}
+                      placeholder="Simple extension families can try at home..."
+                      className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                      Sign-Off / Footer
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={nlFooter}
+                      onChange={(e) => setNlFooter(e.target.value)}
+                      className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-stone-100">
               <button
                 type="button"
                 onClick={() => void handleCreateNewsletter("DRAFT")}
@@ -424,29 +748,31 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
               <button
                 type="button"
                 onClick={() => void handleCreateNewsletter("PUBLISHED")}
-                className="rounded-xl bg-sage-800 px-4 py-2 text-xs font-semibold text-white hover:bg-sage-700 cursor-pointer"
+                className="rounded-xl bg-[#5D1694] px-4 py-2 text-xs font-semibold text-white hover:bg-[#481278] cursor-pointer"
               >
                 Publish to Parent Portal
               </button>
             </div>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-4">
             {newsletters.map((nl) => (
-              <article key={nl.id} className="rounded-2xl bg-white border border-stone-200 p-5 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="text-xs text-sage-700 font-medium">
-                      {nl.monthLabel} · {nl.classroomName}
-                    </p>
-                    <h3 className="text-base font-semibold text-sage-900">{nl.title}</h3>
-                  </div>
-                  <div className="flex items-center gap-2">
+              <NewsletterCard
+                key={nl.id}
+                title={nl.title}
+                monthLabel={nl.monthLabel}
+                classroomName={nl.classroomName}
+                body={nl.body}
+                templateKey={nl.templateKey}
+                bannerUrl={nl.bannerUrl}
+                blocks={nl.blocks}
+                statusBadge={
+                  <div className="flex items-center gap-2 shrink-0">
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                         nl.status === "PUBLISHED"
                           ? "bg-emerald-100 text-emerald-800"
-                          : "bg-stone-100 text-sage-700"
+                          : "bg-white/90 text-sage-800"
                       }`}
                     >
                       {nl.status}
@@ -454,14 +780,13 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
                     <button
                       type="button"
                       onClick={() => void toggleNewsletterPublish(nl)}
-                      className="rounded-lg border border-stone-200 px-2.5 py-1 text-[11px] font-semibold text-sage-800 hover:bg-sage-100 cursor-pointer"
+                      className="rounded-lg bg-white/90 border border-black/10 px-2.5 py-1 text-[11px] font-semibold text-[#26133B] hover:bg-white cursor-pointer"
                     >
                       {nl.status === "PUBLISHED" ? "Unpublish" : "Publish"}
                     </button>
                   </div>
-                </div>
-                <p className="text-sm text-sage-900/85 whitespace-pre-wrap leading-relaxed">{nl.body}</p>
-              </article>
+                }
+              />
             ))}
           </div>
         </div>

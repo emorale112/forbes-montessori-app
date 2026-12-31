@@ -411,6 +411,12 @@ export const newsletters = sqliteTable("newsletters", {
   title: text("title").notNull(),
   monthLabel: text("month_label").notNull(),
   body: text("body").notNull(),
+  /** forbes_classic | montessori_spotlight | celebration_gold */
+  templateKey: text("template_key").notNull().default("forbes_classic"),
+  /** Optional uploaded banner image stored in private R2 */
+  bannerMediaId: text("banner_media_id"),
+  /** Structured newsletter blocks JSON */
+  blocksJson: text("blocks_json"),
   /** DRAFT | PUBLISHED */
   status: text("status").notNull().default("DRAFT"),
   authorId: text("author_id").notNull(),
@@ -521,4 +527,41 @@ export const staffLoginLogs = sqliteTable("staff_login_logs", {
   /** YYYY-MM-DD in America/Chicago */
   loginDate: text("login_date").notNull(),
   loggedInAt: text("logged_in_at").notNull(),
+});
+
+// ---------------------------------------------------------------------------
+// In-App Lead & Staff Feedback Tracker (Staff Only)
+// ---------------------------------------------------------------------------
+
+export const FEEDBACK_CATEGORIES = [
+  "BUG",
+  "IDEA",
+  "NICE_TO_HAVE",
+  "QUESTION",
+] as const;
+
+export type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number];
+
+export const FEEDBACK_STATUSES = ["OPEN", "IN_REVIEW", "DONE"] as const;
+
+export type FeedbackStatus = (typeof FEEDBACK_STATUSES)[number];
+
+export const appFeedback = sqliteTable("app_feedback", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  userName: text("user_name").notNull(),
+  userRole: text("user_role").notNull(),
+  classroomId: text("classroom_id"),
+  pageContext: text("page_context").notNull().default("General"),
+  /** BUG | IDEA | NICE_TO_HAVE | QUESTION */
+  category: text("category").notNull().default("IDEA"),
+  title: text("title").notNull(),
+  details: text("details").notNull(),
+  /** OPEN | IN_REVIEW | DONE */
+  status: text("status").notNull().default("OPEN"),
+  adminNotes: text("admin_notes"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
 });

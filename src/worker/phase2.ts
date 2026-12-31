@@ -2,12 +2,15 @@ import { Hono } from "hono";
 import { and, asc, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import {
+  appFeedback,
   attendanceLogs,
   careLogs,
   classrooms,
   curriculumItems,
   dailyNonNegotiableLogs,
   dailyNonNegotiables,
+  FEEDBACK_CATEGORIES,
+  FEEDBACK_STATUSES,
   guideTodos,
   households,
   lessonTeksLinks,
@@ -27,6 +30,8 @@ import {
   students,
   teksStandards,
   users,
+  type FeedbackCategory,
+  type FeedbackStatus,
   type MedicationLogStatus,
   type UserRole,
 } from "../db/schema.ts";
@@ -714,6 +719,36 @@ phase2.post("/messages", async (c) => {
 // Newsletter Studio (Classroom-Scoped or School-Wide)
 // ---------------------------------------------------------------------------
 
+const ALLOWED_NEWSLETTER_TEMPLATES = [
+  "forbes_classic",
+  "montessori_spotlight",
+  "celebration_gold",
+] as const;
+
+interface NewsletterBlocksPayload {
+  welcome?: string;
+  highlights?: string[];
+  dates?: Array<{ date: string; label: string }>;
+  homeTip?: string;
+  footer?: string;
+}
+
+function summarizeBlocksToBody(blocks: NewsletterBlocksPayload | null, fallbackBody: string): string {
+  if (fallbackBody.trim()) return fallbackBody.trim();
+  if (!blocks) return "";
+  const parts: string[] = [];
+  if (blocks.welcome?.trim()) parts.push(blocks.welcome.trim());
+  if ((blocks.highlights ?? []).length > 0) {
+    parts.push("Highlights:\n" + (blocks.highlights ?? []).map((h) => `• ${h}`).join("\n"));
+  }
+  if ((blocks.dates ?? []).length > 0) {
+    parts.push("Upcoming Dates:\n" + (blocks.dates ?? []).map((d) => `• ${d.date}: ${d.label}`).join("\n"));
+  }
+  if (blocks.homeTip?.trim()) parts.push(`Montessori at Home: ${blocks.homeTip.trim()}`);
+  if (blocks.footer?.trim()) parts.push(blocks.footer.trim());
+  return parts.join("\n\n");
+}
+
 phase2.get("/newsletters", async (c) => {
   const user = c.get("user");
   const db = drizzle(c.env.DB);
@@ -744,6 +779,10 @@ phase2.get("/newsletters", async (c) => {
       title: n.title,
       monthLabel: n.monthLabel,
       body: n.body,
+      templateKey: n.templateKey || "forbes_classic",
+      bannerMediaId: n.bannerMediaId ?? null,
+      bannerUrl: n.bannerMediaId ? `/api/media/${n.bannerMediaId}/file` : null,
+      blocks: safeJsonParse<NewsletterBlocksPayload | null>(n.blocksJson, null),
       status: n.status,
       publishedAt: n.publishedAt,
       createdAt: n.createdAt,
@@ -761,12 +800,22 @@ phase2.post("/newsletters", async (c) => {
     monthLabel?: string;
     body?: string;
     classroomId?: string | null;
+    templateKey?: string;
+    bannerMediaId?: string | null;
+    blocks?: NewsletterBlocksPayload | null;
     status?: string;
   }>();
 
-  if (!body.title?.trim() || !body.body?.trim()) {
-    return c.json({ error: "Title and newsletter body are required." }, 400);
+  const plainBody = summarizeBlocksToBody(body.blocks ?? null, body.body ?? "");
+  if (!body.title?.trim() || !plainBody) {
+    return c.json({ error: "Title and at least one newsletter section are required." }, 400);
   }
+
+  const templateKey = ALLOWED_NEWSLETTER_TEMPLATES.includes(
+    body.templateKey as (typeof ALLOWED_NEWSLETTER_TEMPLATES)[number]
+  )
+    ? body.templateKey!
+    : "forbes_classic";
 
   const status = body.status === "PUBLISHED" ? "PUBLISHED" : "DRAFT";
   const id = createId("nl");
@@ -777,7 +826,10 @@ phase2.post("/newsletters", async (c) => {
     classroomId: body.classroomId?.trim() || null,
     title: body.title.trim(),
     monthLabel: body.monthLabel?.trim() || new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" }),
-    body: body.body.trim(),
+    body: plainBody,
+    templateKey,
+    bannerMediaId: body.bannerMediaId?.trim() || null,
+    blocksJson: body.blocks ? JSON.stringify(body.blocks) : null,
     status,
     authorId: user.id,
     publishedAt: status === "PUBLISHED" ? now : null,
@@ -785,7 +837,7 @@ phase2.post("/newsletters", async (c) => {
     updatedAt: now,
   });
 
-  return c.json({ id, status }, 201);
+  return c.json({ id, status, templateKey }, 201);
 });
 
 phase2.patch("/newsletters/:id", async (c) => {
@@ -800,16 +852,37 @@ phase2.patch("/newsletters/:id", async (c) => {
   const body = await c.req.json<{
     title?: string;
     body?: string;
+    templateKey?: string;
+    bannerMediaId?: string | null;
+    blocks?: NewsletterBlocksPayload | null;
     status?: string;
   }>();
   const nextStatus = body.status === "PUBLISHED" ? "PUBLISHED" : body.status === "DRAFT" ? "DRAFT" : existing.status;
+  const nextTemplate =
+    body.templateKey &&
+    ALLOWED_NEWSLETTER_TEMPLATES.includes(
+      body.templateKey as (typeof ALLOWED_NEWSLETTER_TEMPLATES)[number]
+    )
+      ? body.templateKey
+      : existing.templateKey;
   const now = new Date().toISOString();
 
   await db
     .update(newsletters)
     .set({
       title: body.title?.trim() || existing.title,
-      body: body.body?.trim() || existing.body,
+      body: body.body !== undefined ? body.body.trim() || existing.body : existing.body,
+      templateKey: nextTemplate,
+      bannerMediaId:
+        body.bannerMediaId !== undefined
+          ? body.bannerMediaId?.trim() || null
+          : existing.bannerMediaId,
+      blocksJson:
+        body.blocks !== undefined
+          ? body.blocks
+            ? JSON.stringify(body.blocks)
+            : null
+          : existing.blocksJson,
       status: nextStatus,
       publishedAt: nextStatus === "PUBLISHED" ? existing.publishedAt ?? now : null,
       updatedAt: now,
@@ -2032,6 +2105,106 @@ phase2.get("/admin/staff-activity.csv", async (c) => {
       "Content-Disposition": `attachment; filename="forbes-lead-activity-${safeDate}.csv"`,
       "Cache-Control": "no-store",
     },
+  });
+});
+
+// ---------------------------------------------------------------------------
+// In-App Lead & Staff Feedback Tracker (Staff Only)
+// ---------------------------------------------------------------------------
+
+phase2.get("/feedback", async (c) => {
+  const user = c.get("user");
+  if (user.role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  const db = drizzle(c.env.DB);
+  const rows =
+    user.role === "ADMIN"
+      ? await db.select().from(appFeedback).orderBy(desc(appFeedback.createdAt))
+      : await db
+          .select()
+          .from(appFeedback)
+          .where(eq(appFeedback.userId, user.id))
+          .orderBy(desc(appFeedback.createdAt));
+
+  const openCount = rows.filter((r) => r.status === "OPEN").length;
+  return c.json({ feedback: rows, openCount });
+});
+
+phase2.post("/feedback", async (c) => {
+  const user = c.get("user");
+  if (user.role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  const body = await c.req.json<{
+    category?: string;
+    title?: string;
+    details?: string;
+    pageContext?: string;
+    classroomId?: string | null;
+  }>();
+
+  const title = body.title?.trim();
+  const details = body.details?.trim();
+  if (!title || !details) {
+    return c.json({ error: "Please include both a short title and details." }, 400);
+  }
+
+  const rawCat = (body.category ?? "IDEA").toUpperCase();
+  const category = (FEEDBACK_CATEGORIES as readonly string[]).includes(rawCat)
+    ? (rawCat as FeedbackCategory)
+    : "IDEA";
+
+  const id = createId("fb");
+  const now = new Date().toISOString();
+  const entry = {
+    id,
+    userId: user.id,
+    userName: user.fullName,
+    userRole: user.role,
+    classroomId: body.classroomId?.trim() || null,
+    pageContext: body.pageContext?.trim() || "General",
+    category,
+    title,
+    details,
+    status: "OPEN" as FeedbackStatus,
+    adminNotes: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await drizzle(c.env.DB).insert(appFeedback).values(entry);
+  return c.json({ feedback: entry }, 201);
+});
+
+phase2.patch("/feedback/:id", async (c) => {
+  if (c.get("user").role !== "ADMIN") {
+    return c.json({ error: "Admin access required" }, 403);
+  }
+
+  const id = c.req.param("id");
+  const db = drizzle(c.env.DB);
+  const [existing] = await db.select().from(appFeedback).where(eq(appFeedback.id, id)).limit(1);
+  if (!existing) return c.json({ error: "Feedback entry not found" }, 404);
+
+  const body = await c.req.json<{ status?: string; adminNotes?: string | null }>();
+  const nextStatus =
+    body.status && (FEEDBACK_STATUSES as readonly string[]).includes(body.status.toUpperCase())
+      ? (body.status.toUpperCase() as FeedbackStatus)
+      : (existing.status as FeedbackStatus);
+  const nextNotes =
+    body.adminNotes !== undefined ? body.adminNotes?.trim() || null : existing.adminNotes;
+  const now = new Date().toISOString();
+
+  await db
+    .update(appFeedback)
+    .set({ status: nextStatus, adminNotes: nextNotes, updatedAt: now })
+    .where(eq(appFeedback.id, id));
+
+  return c.json({
+    feedback: { ...existing, status: nextStatus, adminNotes: nextNotes, updatedAt: now },
   });
 });
 
