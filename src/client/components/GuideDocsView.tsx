@@ -438,8 +438,19 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "iPad/iPhone Dictation Guidance & Clearer Voice Feedback",
+    title: "Cloudflare Deployment Version Tags & Commit Messages",
     commit: "latest",
+    items: [
+      {
+        type: "Added",
+        text: "GitHub Actions now attaches the short Git commit hash (--tag) and commit message (--message) to every Cloudflare Workers deployment.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "iPad/iPhone Dictation Guidance & Clearer Voice Feedback",
+    commit: "6a9c6ff",
     items: [
       {
         type: "Fixed",

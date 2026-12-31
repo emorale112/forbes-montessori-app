@@ -29,8 +29,13 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Capture Git commit metadata
+        run: |
+          echo "SHORT_SHA=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+          echo "COMMIT_MSG=$(git log -1 --pretty=%s | tr '\r\n' ' ' | tr '"' "'" | cut -c1-180)" >> "$GITHUB_ENV"
+
       - name: Deploy to Cloudflare Workers
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --tag "$SHORT_SHA" --message "$COMMIT_MSG"

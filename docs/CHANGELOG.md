@@ -4,7 +4,12 @@
 
 ---
 
-## 2026-12-31 — iPad/iPhone Dictation Guidance & Clearer Voice Feedback *(latest)*
+## 2026-12-31 — Cloudflare Deployment Version Tags & Commit Messages *(latest)*
+- **Added:** GitHub Actions deployments now pass `--tag <short-sha>` and `--message <commit-subject>` to `wrangler deploy`, so every version listed in Cloudflare Workers Deployments displays its exact Git commit hash and change summary.
+
+---
+
+## 2026-12-31 — iPad/iPhone Dictation Guidance & Clearer Voice Feedback (`6a9c6ff`)
 - **Fixed:** On iPad and iPhone (where Safari/PWA restricts the web `SpeechRecognition` API), tapping **Voice-to-Text** / **Dictate** in `New Observation` and `Quick Camera Mode` now focuses the note box and displays a clear tip to use the **Apple keyboard microphone key** instead of failing silently.
 - **Fixed:** On desktop/Android browsers, microphone permission denial or dictation errors now show clear feedback messages instead of stopping quietly.
 - **Added:** iPad floating-keyboard docking and dictation tips to `docs/LEAD_GUIDE.md` and the in-app **Lead Guide & Help** center.
