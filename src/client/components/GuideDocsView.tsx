@@ -145,12 +145,14 @@ const GUIDE_SECTIONS: GuideSection[] = [
     shortLabel: "Dashboard",
     badge: "Classroom Hub",
     summary:
-      "One calm morning screen for Daily Non-Negotiables, To-Dos, Attendance, Toddler Care Logs, Ready-to-Present lessons, and Follow-the-Child nudges.",
+      "Organized into 3 calm tabs—Today's Focus, Attendance & Care, and Lessons & Exports—so classroom iPads stay uncluttered.",
     icon: LayoutDashboard,
     navTarget: "hub",
     navLabel: "Open Classroom Hub",
     keywords: [
       "dashboard",
+      "tabs",
+      "focus",
       "non-negotiables",
       "todo",
       "attendance",
@@ -167,29 +169,19 @@ const GUIDE_SECTIONS: GuideSection[] = [
     ],
     steps: [
       {
-        heading: "Daily Non-Negotiables (Auto-Reset)",
+        heading: "Tab 1: Today's Focus",
         detail:
-          "Check off core morning, safety, pedagogy, and closing items. The checklist resets automatically every morning and stamps who completed each item. Tap + Add to customize items for your room.",
+          "View Scheduled Medications (slim single-line bar when empty), Daily Non-Negotiables (auto-resetting daily with audit stamp), Guide To-Do List, and active Allergy Watch flags.",
       },
       {
-        heading: "Guide To-Do List",
+        heading: "Tab 2: Attendance & Care",
         detail:
-          "Track one-off classroom prep, material repairs, and reminders with optional due dates.",
+          "Tap Present, Ext. Day, or Absent in one tap per child. For Infant/Toddler rooms, record Meal, Nap, Diaper, Supplies Needed, or Mood updates right here.",
       },
       {
-        heading: "Quick Attendance & Toddler Care Logs",
+        heading: "Tab 3: Lessons & Exports",
         detail:
-          "Tap Present, Ext. Day, or Absent in one tap per child. For Infant/Toddler rooms, record Meal, Nap, Diaper, Supplies Needed, or Mood updates right from the Hub.",
-      },
-      {
-        heading: "Ready to Present & Smart Nudges",
-        detail:
-          "Any lesson marked Planned on a student profile surfaces under Ready to Present with a 1-tap Mark Presented button. Nudges gently flag children with no observation in 7+ days and drafts awaiting review.",
-      },
-      {
-        heading: "One-Click CSV Exports",
-        detail:
-          "Download clean Students CSV or Progress & TEKS CSV files anytime for Excel or Google Sheets.",
+          "See Ready-to-Present planned lessons, Follow-the-Child nudges (children with no note in 7+ days + drafts waiting), and one-click Students / Progress & TEKS CSV exports.",
       },
     ],
   },
@@ -230,14 +222,14 @@ const GUIDE_SECTIONS: GuideSection[] = [
           "iOS requires one user tap before playing audio. Have guides tap Enable Alarm Sound (or Sound On) once at the start of the morning so chimes and optional notifications fire automatically.",
       },
       {
-        heading: "3-Tier Alarm Escalation",
+        heading: "Full-Screen Lockout (Works Even When Muted)",
         detail:
-          "Upcoming (≤15 min before) shows soft gold. Due Now (0–10 min past) turns amber with a 2-tone chime. Overdue (>10 min past) turns high-contrast red with a repeating chime until logged or snoozed 5 min.",
+          "Upcoming (≤15 min before) shows a soft gold banner. Once Due Now or Overdue (>10 min past), a full-screen blocking alarm takes over the portal—preventing access until staff tap Mark Given, Skip / Absent / Refused, or Snooze 5m.",
       },
       {
-        heading: "Log & Audit Trail",
+        heading: "Optional Sound Toggle & Audit Trail",
         detail:
-          "Tap Mark Given or Skip / Absent / Refused directly on the alarm banner or Classroom Hub card. Each log records your name and exact timestamp and is strictly hidden from parents and Quick Camera Mode.",
+          "Tap Enable Optional Sound / Sound On if you want Web Audio chimes too. Every logged dose records your name and exact timestamp and is strictly hidden from parents and Quick Camera Mode.",
       },
     ],
     tip: "Medication alarms never appear inside the Parent Portal or on a phone running Quick Camera Mode.",
@@ -440,8 +432,27 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Observation Shortcuts, Lesson Removal, Scroll Fix & Living Changelog",
+    title: "Full-Screen Medication Alarm Lockout & Decluttered Dashboard",
     commit: "latest",
+    items: [
+      {
+        type: "Changed",
+        text: "Upgraded Due Now & Overdue medication alarms to a full-screen blocking overlay so muted classroom iPads can never miss a dose until logged or snoozed 5m.",
+      },
+      {
+        type: "Changed",
+        text: "Reorganized Classroom Hub into 3 calm tabs: Today's Focus, Attendance & Care, and Lessons & Exports.",
+      },
+      {
+        type: "Changed",
+        text: "Collapsed Scheduled Medications to a slim notice when empty and hid Allergy Watch when zero flags exist.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Observation Shortcuts, Lesson Removal, Scroll Fix & Living Changelog",
+    commit: "384e589",
     items: [
       {
         type: "Added",

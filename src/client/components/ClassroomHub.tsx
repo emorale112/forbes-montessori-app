@@ -54,6 +54,7 @@ export function ClassroomHub({
   onMedicationChanged,
 }: ClassroomHubProps) {
   const [daily, setDaily] = useState<DailyDashboardResponse | null>(null);
+  const [hubTab, setHubTab] = useState<"focus" | "care" | "lessons">("focus");
   const [todayMeds, setTodayMeds] = useState<MedicationScheduleItem[]>([]);
   const [loggingMedId, setLoggingMedId] = useState<string | null>(null);
   const [newNnTitle, setNewNnTitle] = useState("");
@@ -250,24 +251,26 @@ export function ClassroomHub({
     day: "numeric",
   });
 
+  const lessonsAndNudgesCount =
+    (daily?.plannedLessons.length ?? 0) +
+    (daily?.nudges.staleObservationStudents.length ?? 0) +
+    ((daily?.nudges.draftObservationCount ?? 0) > 0 ? 1 : 0);
+
   return (
-    <div className="space-y-6">
-      {/* Header Banner */}
-      <section className="rounded-2xl bg-[#5D1694] text-white p-5 sm:p-6 border-b-4 border-b-[#EDD015] shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="space-y-5">
+      {/* Compact Header Banner */}
+      <section className="rounded-2xl bg-[#5D1694] text-white p-4 sm:p-5 border-b-4 border-b-[#EDD015] shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#FDF7CC]">
-              Today&apos;s Guide Dashboard · {selectedClassroomName}
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#FDF7CC]">
+              {selectedClassroomName} · Today&apos;s Guide Dashboard
             </p>
-            <h1 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight">{todayDisplay}</h1>
-            <p className="mt-1 text-sm text-white/85">
-              Non-negotiables, attendance, care logs, ready-to-present lessons, and follow-the-child nudges in one calm screen.
-            </p>
+            <h1 className="mt-0.5 text-xl sm:text-2xl font-semibold tracking-tight">{todayDisplay}</h1>
           </div>
           <button
             type="button"
             onClick={onQuickCapture}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#EDD015] px-4 py-2.5 text-sm font-semibold text-[#26133B] hover:bg-[#EBD859] shrink-0 cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#EDD015] px-4 py-2 text-sm font-semibold text-[#26133B] hover:bg-[#EBD859] shrink-0 cursor-pointer"
           >
             <Camera className="h-4 w-4" />
             New Observation
@@ -275,31 +278,103 @@ export function ClassroomHub({
         </div>
 
         {/* Summary KPI Strip */}
-        <div className="mt-5 grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="rounded-xl bg-white/12 border border-white/15 p-3.5">
-            <p className="text-[11px] font-medium text-[#FDF7CC]">Non-Negotiables</p>
-            <p className="mt-1 text-xl font-bold">
+        <div className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div className="rounded-xl bg-white/12 border border-white/15 px-3 py-2.5">
+            <p className="text-[10px] font-medium text-[#FDF7CC]">Non-Negotiables</p>
+            <p className="text-lg font-bold leading-snug">
               {nnDone}/{nnTotal}
             </p>
           </div>
-          <div className="rounded-xl bg-white/12 border border-white/15 p-3.5">
-            <p className="text-[11px] font-medium text-[#FDF7CC]">Checked In Today</p>
-            <p className="mt-1 text-xl font-bold">
+          <div className="rounded-xl bg-white/12 border border-white/15 px-3 py-2.5">
+            <p className="text-[10px] font-medium text-[#FDF7CC]">Checked In Today</p>
+            <p className="text-lg font-bold leading-snug">
               {presentCount}/{students.length}
             </p>
           </div>
-          <div className="rounded-xl bg-white/12 border border-white/15 p-3.5">
-            <p className="text-[11px] font-medium text-[#FDF7CC]">Curriculum / TEKS</p>
-            <p className="mt-1 text-xl font-bold">
+          <div className="rounded-xl bg-white/12 border border-white/15 px-3 py-2.5">
+            <p className="text-[10px] font-medium text-[#FDF7CC]">Curriculum / TEKS</p>
+            <p className="text-lg font-bold leading-snug">
               {bootstrap?.stats.curriculumItems ?? 0} / {bootstrap?.stats.teksStandards ?? 0}
             </p>
           </div>
-          <div className="rounded-xl bg-white/12 border border-white/15 p-3.5">
-            <p className="text-[11px] font-medium text-[#FDF7CC]">Allergy Flags</p>
-            <p className="mt-1 text-xl font-bold">{allergyStudents.length}</p>
+          <div className="rounded-xl bg-white/12 border border-white/15 px-3 py-2.5">
+            <p className="text-[10px] font-medium text-[#FDF7CC]">Allergy Flags</p>
+            <p className="text-lg font-bold leading-snug">{allergyStudents.length}</p>
           </div>
         </div>
       </section>
+
+      {/* Calm 3-Tab Switcher */}
+      <div
+        role="tablist"
+        aria-label="Dashboard sections"
+        className="grid grid-cols-3 gap-1.5 rounded-2xl bg-white border border-stone-200 p-1.5 shadow-2xs"
+      >
+        <button
+          role="tab"
+          type="button"
+          aria-selected={hubTab === "focus"}
+          onClick={() => setHubTab("focus")}
+          className={`rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+            hubTab === "focus"
+              ? "bg-[#5D1694] text-white shadow-xs"
+              : "text-sage-800 hover:bg-stone-50"
+          }`}
+        >
+          Today&apos;s Focus
+          {todayMeds.filter((m) => !m.log).length > 0 && (
+            <span
+              className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                hubTab === "focus" ? "bg-[#EDD015] text-[#26133B]" : "bg-[#5D1694]/10 text-[#481278]"
+              }`}
+            >
+              {todayMeds.filter((m) => !m.log).length}
+            </span>
+          )}
+        </button>
+        <button
+          role="tab"
+          type="button"
+          aria-selected={hubTab === "care"}
+          onClick={() => setHubTab("care")}
+          className={`rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+            hubTab === "care"
+              ? "bg-[#5D1694] text-white shadow-xs"
+              : "text-sage-800 hover:bg-stone-50"
+          }`}
+        >
+          Attendance &amp; Care
+          <span
+            className={`ml-1.5 hidden sm:inline rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+              hubTab === "care" ? "bg-white/20 text-white" : "bg-stone-100 text-sage-700"
+            }`}
+          >
+            {presentCount}/{students.length}
+          </span>
+        </button>
+        <button
+          role="tab"
+          type="button"
+          aria-selected={hubTab === "lessons"}
+          onClick={() => setHubTab("lessons")}
+          className={`rounded-xl px-3 py-2.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+            hubTab === "lessons"
+              ? "bg-[#5D1694] text-white shadow-xs"
+              : "text-sage-800 hover:bg-stone-50"
+          }`}
+        >
+          Lessons &amp; Exports
+          {lessonsAndNudgesCount > 0 && (
+            <span
+              className={`ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                hubTab === "lessons" ? "bg-white/20 text-white" : "bg-stone-100 text-sage-700"
+              }`}
+            >
+              {lessonsAndNudgesCount}
+            </span>
+          )}
+        </button>
+      </div>
 
       {toast && (
         <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-xs font-medium text-emerald-800 flex items-center gap-2">
@@ -308,111 +383,120 @@ export function ClassroomHub({
         </div>
       )}
 
-      {/* Today's Scheduled Medications */}
-      <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-sage-900 flex items-center gap-2">
-            <Pill className="h-4 w-4 text-[#5D1694]" />
-            Today&apos;s Scheduled Medications ({todayMeds.length})
-          </h2>
-          <span className="text-[11px] text-sage-700/80">
-            Staff-only · Alarms chime when sound is enabled
-          </span>
-        </div>
-        {todayMeds.length === 0 ? (
-          <p className="text-xs text-sage-700/75">
-            No scheduled medications for today. Add one anytime from a student&apos;s profile under <strong>Students</strong>.
-          </p>
-        ) : (
-          <div className="space-y-2">
-            {todayMeds.map((med) => {
-              const { urgency } = getMedUrgency(med, new Date());
-              const isBusy = loggingMedId === med.id;
-              return (
-                <div
-                  key={med.id}
-                  className={`rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
-                    med.log
-                      ? "bg-emerald-50/50 border-emerald-200"
-                      : urgency === "OVERDUE"
-                      ? "bg-red-50 border-red-300"
-                      : urgency === "DUE_NOW"
-                      ? "bg-amber-50 border-amber-300"
-                      : urgency === "UPCOMING"
-                      ? "bg-[#FDF7CC]/70 border-[#EDD015]"
-                      : "bg-stone-50/70 border-stone-200"
-                  }`}
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-md bg-white border border-stone-200 px-2 py-0.5 text-xs font-bold text-[#481278]">
-                        {formatTime12h(med.scheduledTime)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onOpenStudent(med.studentId)}
-                        className="text-sm font-semibold text-sage-900 hover:underline cursor-pointer"
-                      >
-                        {med.studentName}
-                      </button>
-                      <span className="text-xs text-sage-700/80">
-                        {med.medicationName} · {med.dosage}
-                      </span>
+      {/* TAB 1: TODAY'S FOCUS */}
+      {hubTab === "focus" && (
+        <div className="space-y-4">
+          {/* Today's Scheduled Medications — sleek single line when empty */}
+          {todayMeds.length === 0 ? (
+            <div className="rounded-xl bg-white border border-stone-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-sage-700/85">
+              <span className="inline-flex items-center gap-2">
+                <Pill className="h-3.5 w-3.5 text-[#5D1694]" />
+                No medications scheduled today.
+              </span>
+              <span className="text-[11px] text-sage-700/70">
+                Add schedules inside any child&apos;s profile under Students
+              </span>
+            </div>
+          ) : (
+            <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-sage-900 flex items-center gap-2">
+                  <Pill className="h-4 w-4 text-[#5D1694]" />
+                  Today&apos;s Scheduled Medications ({todayMeds.length})
+                </h2>
+                <span className="text-[11px] text-sage-700/80">
+                  Staff-only · Full-screen alarm triggers when due
+                </span>
+              </div>
+              <div className="space-y-2">
+                {todayMeds.map((med) => {
+                  const { urgency } = getMedUrgency(med, new Date());
+                  const isBusy = loggingMedId === med.id;
+                  return (
+                    <div
+                      key={med.id}
+                      className={`rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
+                        med.log
+                          ? "bg-emerald-50/50 border-emerald-200"
+                          : urgency === "OVERDUE"
+                          ? "bg-red-50 border-red-300"
+                          : urgency === "DUE_NOW"
+                          ? "bg-amber-50 border-amber-300"
+                          : urgency === "UPCOMING"
+                          ? "bg-[#FDF7CC]/70 border-[#EDD015]"
+                          : "bg-stone-50/70 border-stone-200"
+                      }`}
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-md bg-white border border-stone-200 px-2 py-0.5 text-xs font-bold text-[#481278]">
+                            {formatTime12h(med.scheduledTime)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onOpenStudent(med.studentId)}
+                            className="text-sm font-semibold text-sage-900 hover:underline cursor-pointer"
+                          >
+                            {med.studentName}
+                          </button>
+                          <span className="text-xs text-sage-700/80">
+                            {med.medicationName} · {med.dosage}
+                          </span>
+                        </div>
+                        {med.instructions && (
+                          <p className="text-[11px] text-sage-700">{med.instructions}</p>
+                        )}
+                        {med.log && (
+                          <p className="text-[11px] font-medium text-emerald-800">
+                            {med.log.status} by {med.log.administeredByName} at{" "}
+                            {new Date(med.log.administeredAt).toLocaleTimeString("en-US", {
+                              hour: "numeric",
+                              minute: "2-digit",
+                            })}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {med.log ? (
+                          <span
+                            className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                              med.log.status === "GIVEN"
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-stone-200 text-sage-800"
+                            }`}
+                          >
+                            {med.log.status}
+                          </span>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void logMedication(med.id, "GIVEN")}
+                              className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+                            >
+                              {isBusy ? "Saving..." : "Mark Given"}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void logMedication(med.id, "ABSENT")}
+                              className="rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-sage-700 hover:bg-stone-100 cursor-pointer"
+                            >
+                              Absent
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
-                    {med.instructions && (
-                      <p className="text-[11px] text-sage-700">{med.instructions}</p>
-                    )}
-                    {med.log && (
-                      <p className="text-[11px] font-medium text-emerald-800">
-                        {med.log.status} by {med.log.administeredByName} at{" "}
-                        {new Date(med.log.administeredAt).toLocaleTimeString("en-US", {
-                          hour: "numeric",
-                          minute: "2-digit",
-                        })}
-                      </p>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {med.log ? (
-                      <span
-                        className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
-                          med.log.status === "GIVEN"
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-stone-200 text-sage-800"
-                        }`}
-                      >
-                        {med.log.status}
-                      </span>
-                    ) : (
-                      <>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void logMedication(med.id, "GIVEN")}
-                          className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
-                        >
-                          {isBusy ? "Saving..." : "Mark Given"}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void logMedication(med.id, "ABSENT")}
-                          className="rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-sage-700 hover:bg-stone-100 cursor-pointer"
-                        >
-                          Absent
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
-      {/* Non-Negotiables + Guide To-Dos */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {/* Non-Negotiables + Guide To-Dos */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3.5">
           <div className="flex items-center justify-between gap-2">
             <div>
@@ -588,10 +672,48 @@ export function ClassroomHub({
             </div>
           )}
         </section>
-      </div>
+          </div>
 
-      {/* Quick Daily Attendance + Toddler Care Logs */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {/* Allergy & Medical Watch (only shown when flags exist) */}
+          {allergyStudents.length > 0 && (
+            <section className="rounded-2xl bg-amber-50/70 border border-amber-200 p-4 space-y-2.5">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 text-amber-600" />
+                <h2 className="text-sm font-semibold text-amber-950">
+                  Allergy &amp; Medical Watch ({allergyStudents.length})
+                </h2>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                {allergyStudents.map((stu) => (
+                  <button
+                    key={stu.id}
+                    type="button"
+                    onClick={() => onOpenStudent(stu.id)}
+                    className="w-full text-left rounded-xl bg-white border border-amber-200/80 p-3 flex items-center justify-between gap-2 hover:bg-amber-50 transition-colors cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-amber-950">
+                        {stu.preferredName} {stu.lastName}
+                        <span className="ml-1.5 font-normal text-amber-800/80">
+                          · {stu.classroomName}
+                        </span>
+                      </p>
+                      <p className="text-[11px] text-amber-900 truncate mt-0.5">
+                        {stu.allergyMedicalAlerts}
+                      </p>
+                    </div>
+                    <span className="text-xs font-medium text-amber-900 shrink-0">→</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: ATTENDANCE & CARE */}
+      {hubTab === "care" && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3">
           <h2 className="text-sm font-semibold text-sage-900 flex items-center gap-2">
             <Users className="h-4 w-4 text-sage-800" />
@@ -711,10 +833,13 @@ export function ClassroomHub({
             </div>
           )}
         </section>
-      </div>
+        </div>
+      )}
 
-      {/* Planned Lessons ("Ready to Present") + Smart Nudges */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {/* TAB 3: LESSONS & EXPORTS */}
+      {hubTab === "lessons" && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3">
           <h2 className="text-sm font-semibold text-sage-900 flex items-center gap-2">
             <BookOpen className="h-4 w-4 text-sage-800" />
@@ -793,72 +918,37 @@ export function ClassroomHub({
             </div>
           )}
         </section>
-      </div>
+          </div>
 
-      {/* Allergy Watch + One-Click Exports */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <section className="lg:col-span-2 rounded-2xl bg-white border border-stone-200 p-5">
-          <div className="flex items-center gap-2 mb-3">
-            <AlertTriangle className="h-4 w-4 text-amber-600" />
-            <h2 className="text-sm font-semibold text-sage-900">
-              Allergy &amp; Medical Watch ({allergyStudents.length})
-            </h2>
-          </div>
-          {allergyStudents.length === 0 ? (
-            <p className="text-sm text-sage-700/70">No allergy or medical alerts flagged in this view.</p>
-          ) : (
-            <div className="space-y-2">
-              {allergyStudents.map((stu) => (
-                <button
-                  key={stu.id}
-                  type="button"
-                  onClick={() => onOpenStudent(stu.id)}
-                  className="w-full text-left rounded-xl bg-amber-50 border border-amber-200/80 p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 hover:bg-amber-100/70 transition-colors cursor-pointer"
-                >
-                  <div>
-                    <p className="text-sm font-semibold text-amber-950">
-                      {stu.preferredName} {stu.lastName}
-                      <span className="ml-2 text-xs font-normal text-amber-800/80">
-                        {stu.classroomName}
-                      </span>
-                    </p>
-                    <p className="text-xs text-amber-900 mt-0.5">{stu.allergyMedicalAlerts}</p>
-                  </div>
-                  <span className="text-xs font-medium text-amber-900 shrink-0">Open profile →</span>
-                </button>
-              ))}
+          <section className="rounded-2xl bg-[#FDF7CC] border border-[#E0C304]/45 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2 text-[#481278] font-semibold text-sm">
+                <FileSpreadsheet className="h-4 w-4 text-[#5D1694]" />
+                One-Click CSV Exports
+              </div>
+              <p className="mt-1 text-xs text-sage-900/75 leading-relaxed">
+                Download clean spreadsheets ready for Excel or Google Sheets anytime.
+              </p>
             </div>
-          )}
-        </section>
-
-        <section className="rounded-2xl bg-[#FDF7CC] border border-[#E0C304]/45 p-5 flex flex-col justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 text-[#481278] font-semibold text-sm">
-              <FileSpreadsheet className="h-4 w-4 text-[#5D1694]" />
-              One-Click Exports
+            <div className="flex flex-wrap gap-2 shrink-0">
+              <a
+                href="/api/export/students.csv"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-white border border-terracotta-500/30 px-3.5 py-2 text-xs font-semibold text-sage-900 hover:bg-stone-50 transition-colors"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Students CSV
+              </a>
+              <a
+                href="/api/export/progress.csv"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-sage-800 px-3.5 py-2 text-xs font-semibold text-stone-50 hover:bg-sage-700 transition-colors"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Progress &amp; TEKS CSV
+              </a>
             </div>
-            <p className="mt-1.5 text-xs text-sage-900/75 leading-relaxed">
-              Export clean CSV spreadsheets ready for Excel or Google Sheets anytime.
-            </p>
-          </div>
-          <div className="space-y-2">
-            <a
-              href="/api/export/students.csv"
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-white border border-terracotta-500/30 px-3 py-2 text-xs font-semibold text-sage-900 hover:bg-stone-50 transition-colors"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Export Students CSV
-            </a>
-            <a
-              href="/api/export/progress.csv"
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-sage-800 px-3 py-2 text-xs font-semibold text-stone-50 hover:bg-sage-700 transition-colors"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Export Progress &amp; TEKS CSV
-            </a>
-          </div>
-        </section>
-      </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

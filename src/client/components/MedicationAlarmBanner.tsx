@@ -273,152 +273,214 @@ export function MedicationAlarmBanner({
     );
   }
 
-  const containerStyle = hasOverdue
-    ? "bg-red-600 text-white border-red-700 shadow-lg"
-    : hasDueNow
-    ? "bg-amber-500 text-[#26133B] border-amber-600 shadow-md"
-    : "bg-[#FDF7CC] text-[#26133B] border-[#EDD015]";
+  const blockingItems = alertedItems.filter(
+    (x) => x.urgency === "OVERDUE" || x.urgency === "DUE_NOW"
+  );
+  const upcomingItems = alertedItems.filter((x) => x.urgency === "UPCOMING");
 
-  return (
-    <section
-      role="alert"
-      aria-live="assertive"
-      className={`mb-5 rounded-2xl border-2 p-4 space-y-3 ${containerStyle}`}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 font-bold text-sm">
-          {hasOverdue ? (
-            <AlertOctagon className="h-5 w-5 shrink-0 animate-pulse" />
-          ) : hasDueNow ? (
-            <Bell className="h-5 w-5 shrink-0 animate-bounce" />
-          ) : (
-            <Clock className="h-5 w-5 shrink-0" />
-          )}
-          <span>
-            {hasOverdue
-              ? "OVERDUE Medication Alert"
-              : hasDueNow
-              ? "Medication Due Now"
-              : "Upcoming Medication (within 15 min)"}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={toggleSound}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold border cursor-pointer ${
-            hasOverdue
-              ? "bg-white/15 border-white/40 text-white hover:bg-white/25"
-              : "bg-white/80 border-black/15 text-[#26133B] hover:bg-white"
-          }`}
-        >
-          {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
-          {soundEnabled ? "Sound On" : "Sound Off — Tap to Enable"}
-        </button>
-      </div>
-
-      <div className="space-y-2">
-        {alertedItems.map(({ item, urgency, diffMinutes }) => {
-          const isBusy = loggingId === item.id;
-          const timeBadge =
-            urgency === "OVERDUE"
-              ? `${Math.abs(diffMinutes)} min overdue`
-              : urgency === "DUE_NOW"
-              ? "Due now"
-              : `In ${diffMinutes} min`;
-          return (
-            <div
-              key={item.id}
-              className={`rounded-xl p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
-                hasOverdue ? "bg-white text-[#26133B]" : "bg-white/95 text-[#26133B]"
+  function renderActionRow(
+    item: MedicationScheduleItem,
+    urgency: MedUrgency,
+    diffMinutes: number,
+    large: boolean
+  ) {
+    const isBusy = loggingId === item.id;
+    const timeBadge =
+      urgency === "OVERDUE"
+        ? `${Math.abs(diffMinutes)} min overdue`
+        : urgency === "DUE_NOW"
+        ? "Due now"
+        : `In ${diffMinutes} min`;
+    return (
+      <div
+        key={item.id}
+        className={`rounded-2xl border border-stone-200 bg-white text-[#26133B] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
+          large ? "p-4 sm:p-5 shadow-xs" : "p-3"
+        }`}
+      >
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={large ? "font-bold text-lg" : "font-bold text-sm"}>
+              {item.studentName}
+            </span>
+            <span className="text-xs font-medium text-sage-700">{item.classroomName}</span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
+                urgency === "OVERDUE"
+                  ? "bg-red-100 text-red-800"
+                  : urgency === "DUE_NOW"
+                  ? "bg-amber-100 text-amber-900"
+                  : "bg-[#FDF7CC] text-[#481278]"
               }`}
             >
-              <div className="min-w-0 space-y-0.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold text-sm">{item.studentName}</span>
-                  <span className="text-xs font-medium text-sage-700">
-                    {item.classroomName}
-                  </span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                      urgency === "OVERDUE"
-                        ? "bg-red-100 text-red-800"
-                        : urgency === "DUE_NOW"
-                        ? "bg-amber-100 text-amber-900"
-                        : "bg-[#FDF7CC] text-[#481278]"
-                    }`}
-                  >
-                    {formatTime12h(item.scheduledTime)} · {timeBadge}
-                  </span>
-                </div>
-                <p className="text-xs font-semibold text-[#481278]">
-                  {item.medicationName} — {item.dosage}
-                </p>
-                {item.instructions && (
-                  <p className="text-xs text-sage-700">{item.instructions}</p>
-                )}
-              </div>
+              {formatTime12h(item.scheduledTime)} · {timeBadge}
+            </span>
+          </div>
+          <p className={large ? "text-sm font-semibold text-[#481278]" : "text-xs font-semibold text-[#481278]"}>
+            {item.medicationName} — {item.dosage}
+          </p>
+          {item.instructions && (
+            <p className="text-xs text-sage-700 leading-relaxed">{item.instructions}</p>
+          )}
+        </div>
 
-              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  disabled={isBusy}
-                  onClick={() => void logDose(item.id, "GIVEN")}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  {isBusy ? "Saving..." : "Mark Given"}
-                </button>
-                {skipMenuId === item.id ? (
-                  <>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void logDose(item.id, "SKIPPED")}
-                      className="rounded-xl bg-stone-200 px-2.5 py-2 text-xs font-semibold text-sage-900 hover:bg-stone-300 cursor-pointer"
-                    >
-                      Skip
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void logDose(item.id, "ABSENT")}
-                      className="rounded-xl bg-stone-200 px-2.5 py-2 text-xs font-semibold text-sage-900 hover:bg-stone-300 cursor-pointer"
-                    >
-                      Absent
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => void logDose(item.id, "REFUSED")}
-                      className="rounded-xl bg-red-100 px-2.5 py-2 text-xs font-semibold text-red-800 hover:bg-red-200 cursor-pointer"
-                    >
-                      Refused
-                    </button>
-                  </>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => void logDose(item.id, "GIVEN")}
+            className={`inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 disabled:opacity-50 cursor-pointer ${
+              large ? "px-5 py-3 text-sm" : "px-3.5 py-2 text-xs"
+            }`}
+          >
+            <CheckCircle2 className={large ? "h-4 w-4" : "h-3.5 w-3.5"} />
+            {isBusy ? "Saving..." : "Mark Given"}
+          </button>
+          {skipMenuId === item.id ? (
+            <>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void logDose(item.id, "SKIPPED")}
+                className="rounded-xl bg-stone-200 px-3 py-2.5 text-xs font-semibold text-sage-900 hover:bg-stone-300 cursor-pointer"
+              >
+                Skip
+              </button>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void logDose(item.id, "ABSENT")}
+                className="rounded-xl bg-stone-200 px-3 py-2.5 text-xs font-semibold text-sage-900 hover:bg-stone-300 cursor-pointer"
+              >
+                Absent
+              </button>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => void logDose(item.id, "REFUSED")}
+                className="rounded-xl bg-red-100 px-3 py-2.5 text-xs font-semibold text-red-800 hover:bg-red-200 cursor-pointer"
+              >
+                Refused
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => setSkipMenuId(item.id)}
+              className={`rounded-xl border border-stone-300 bg-white font-semibold text-sage-800 hover:bg-stone-100 cursor-pointer ${
+                large ? "px-3.5 py-3 text-xs" : "px-2.5 py-2 text-xs"
+              }`}
+            >
+              Skip / Absent
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => snooze(item.id)}
+            className={`inline-flex items-center gap-1 rounded-xl border border-stone-300 bg-white font-semibold text-sage-700 hover:bg-stone-100 cursor-pointer ${
+              large ? "px-3.5 py-3 text-xs" : "px-2.5 py-2 text-xs"
+            }`}
+            title="Snooze alarm for 5 minutes"
+          >
+            <BellOff className="h-3.5 w-3.5" />
+            Snooze 5m
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {/* Non-blocking Upcoming (<= 15 min) soft-gold heads-up banner */}
+      {upcomingItems.length > 0 && (
+        <section
+          role="status"
+          className="mb-5 rounded-2xl border-2 border-[#EDD015] bg-[#FDF7CC] text-[#26133B] p-4 space-y-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-bold text-sm">
+              <Clock className="h-4 w-4 shrink-0 text-[#481278]" />
+              <span>Upcoming Medication (within 15 min)</span>
+            </div>
+            <button
+              type="button"
+              onClick={toggleSound}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/85 border border-black/15 px-3 py-1.5 text-xs font-semibold text-[#26133B] hover:bg-white cursor-pointer"
+            >
+              {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+              {soundEnabled ? "Sound On" : "Enable Optional Sound"}
+            </button>
+          </div>
+          <div className="space-y-2">
+            {upcomingItems.map(({ item, urgency, diffMinutes }) =>
+              renderActionRow(item, urgency, diffMinutes, false)
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Full-Screen Blocking Takeover for Due Now & Overdue (Protects silent/muted iPads) */}
+      {blockingItems.length > 0 && (
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-live="assertive"
+          aria-label="Urgent Medication Alarm"
+          className="fixed inset-0 z-50 bg-[#26133B]/85 backdrop-blur-sm overflow-y-auto flex items-center justify-center p-4 sm:p-6"
+        >
+          <div className="w-full max-w-2xl rounded-3xl overflow-hidden shadow-2xl border-4 border-white/20 bg-stone-50">
+            <div
+              className={`px-6 py-5 flex flex-wrap items-center justify-between gap-3 ${
+                hasOverdue ? "bg-red-600 text-white" : "bg-amber-500 text-[#26133B]"
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                {hasOverdue ? (
+                  <AlertOctagon className="h-8 w-8 shrink-0 animate-pulse" />
                 ) : (
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    onClick={() => setSkipMenuId(item.id)}
-                    className="rounded-xl border border-stone-300 bg-white px-2.5 py-2 text-xs font-semibold text-sage-800 hover:bg-stone-100 cursor-pointer"
-                  >
-                    Skip / Absent
-                  </button>
+                  <Bell className="h-8 w-8 shrink-0 animate-bounce" />
                 )}
-                <button
-                  type="button"
-                  onClick={() => snooze(item.id)}
-                  className="inline-flex items-center gap-1 rounded-xl border border-stone-300 bg-white px-2.5 py-2 text-xs font-semibold text-sage-700 hover:bg-stone-100 cursor-pointer"
-                  title="Snooze alarm chime for 5 minutes"
-                >
-                  <BellOff className="h-3.5 w-3.5" />
-                  Snooze 5m
-                </button>
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider opacity-90">
+                    Action Required to Continue
+                  </p>
+                  <h2 className="text-xl sm:text-2xl font-bold leading-tight">
+                    {hasOverdue ? "OVERDUE Medication Alert" : "Medication Due Now"}
+                  </h2>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={toggleSound}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold border cursor-pointer ${
+                  hasOverdue
+                    ? "bg-white/15 border-white/40 text-white hover:bg-white/25"
+                    : "bg-white/80 border-black/15 text-[#26133B] hover:bg-white"
+                }`}
+              >
+                {soundEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+                {soundEnabled ? "Sound On" : "Sound Off"}
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 space-y-3">
+              <p className="text-xs text-sage-700">
+                To ensure no dose is missed on muted classroom iPads, please log{" "}
+                <strong>Mark Given</strong>, choose <strong>Skip / Absent</strong>, or{" "}
+                <strong>Snooze 5m</strong> to return to the portal.
+              </p>
+
+              <div className="space-y-3">
+                {blockingItems.map(({ item, urgency, diffMinutes }) =>
+                  renderActionRow(item, urgency, diffMinutes, true)
+                )}
               </div>
             </div>
-          );
-        })}
-      </div>
-    </section>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

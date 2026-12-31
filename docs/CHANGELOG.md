@@ -4,7 +4,14 @@
 
 ---
 
-## 2026-12-31 — Observation Shortcuts, Lesson Removal, Scroll Fix & Living Changelog *(latest)*
+## 2026-12-31 — Full-Screen Medication Alarm Lockout & Decluttered Dashboard *(latest)*
+- **Changed:** Upgraded **Due Now** and **Overdue** medication alarms into a **full-screen blocking overlay** that prevents accessing the rest of the portal until staff log `Mark Given`, choose `Skip / Absent / Refused`, or tap `Snooze 5m`—ensuring doses are never missed even when classroom iPads are muted.
+- **Changed:** Reorganized the **Classroom Hub** into 3 calm, focused tabs (**Today's Focus**, **Attendance & Care**, **Lessons & Exports**) and tightened the header so everything fits cleanly without vertical clutter.
+- **Changed:** Collapsed **Today's Scheduled Medications** to a slim single-line notice when no doses are scheduled and hid **Allergy & Medical Watch** when there are zero active alerts.
+
+---
+
+## 2026-12-31 — Observation Shortcuts, Lesson Removal, Scroll Fix & Living Changelog (`384e589`)
 - **Added:** **`+ New Observation` buttons** right inside each student's profile header and **Observations Timeline** section (pre-tags that child automatically and jumps straight to the observation note composer).
 - **Added:** **Remove lesson button** (`DELETE /api/students/:id/progress/:curriculumItemId`, staff-only) next to the `Planned / Presented / Practiced / Mastered` buttons on every assigned lesson so mistaken Quick-Assign entries can be undone cleanly.
 - **Added:** Living **`docs/CHANGELOG.md`** and an in-app **What's New (Changelog)** tab inside **Lead Guide & Help**.

@@ -59,19 +59,20 @@ The **Quick Camera Companion** turns a phone into a fast, PII-safe classroom cam
 
 ## 3. Today's Guide Dashboard (Classroom Hub)
 
-Open **Classroom Hub** each morning to keep the room calm, compliant, and on track:
+Open **Classroom Hub** each morning—organized into **3 calm tabs** so the iPad stays uncluttered:
 
-- **Daily Non-Negotiables** — school-wide or classroom checklists (allergy cabinet check, attendance/ratio check, morning observations, toddler care logs, closing reset).
-  - Auto-resets every morning by date.
-  - Records **who** checked off each item and **when**.
-  - Tap **+ Add** to customize classroom-specific non-negotiables.
-- **Guide To-Do List** — quick one-off reminders like shelf repairs, material prep, or supply orders with optional due dates.
-- **Quick Daily Attendance** — one-tap `Present`, `Ext. Day`, or `Absent` toggles per child.
-- **Infant / Toddler Daily Care Logs** — quickly record `MEAL`, `NAP`, `DIAPER`, `SUPPLIES NEEDED`, or `MOOD` entries that share cleanly with the child's family.
-- **Ready to Present (Planned Lessons)** — any lesson marked **Planned** on a student's profile surfaces here automatically. Tap **Mark Presented** right after giving the lesson.
-- **Follow-the-Child Nudges** — gentle reminders showing students who have not had an observation logged in 7+ days and how many draft observations are waiting for Lead review.
-- **Allergy & Medical Watch** — prominently flags students with allergies or medical alerts.
-- **One-Click Exports** — download clean **Students CSV** or **Progress & TEKS CSV** files anytime for Excel or Google Sheets.
+- **Tab 1 — Today's Focus:**
+  - **Today's Scheduled Medications** (shows a slim single-line notice when no doses are scheduled).
+  - **Daily Non-Negotiables** — school-wide or classroom checklists that auto-reset every morning and stamp **who** checked off each item. Tap **+ Add** to customize.
+  - **Guide To-Do List** — quick one-off reminders like shelf repairs, material prep, or supply orders with optional due dates.
+  - **Allergy & Medical Watch** — shown automatically when active flags exist.
+- **Tab 2 — Attendance & Care:**
+  - **Quick Daily Attendance** — one-tap `Present`, `Ext. Day`, or `Absent` toggles per child.
+  - **Infant / Toddler Daily Care Logs** — quickly record `MEAL`, `NAP`, `DIAPER`, `SUPPLIES NEEDED`, or `MOOD` entries shared with the child's family.
+- **Tab 3 — Lessons & Exports:**
+  - **Ready to Present (Planned Lessons)** — any lesson marked **Planned** on a student's profile surfaces here with a 1-tap **Mark Presented** button.
+  - **Follow-the-Child Nudges** — gentle reminders showing students without an observation in 7+ days and drafts awaiting Lead review.
+  - **One-Click Exports** — download clean **Students CSV** or **Progress & TEKS CSV** files anytime for Excel or Google Sheets.
 
 ---
 
@@ -88,16 +89,16 @@ Medication tracking is **100% staff-only** (never visible to parents or in Quick
 ### Daily iPad Setup for Sound Alarms
 > **Important iPad Safari Step:** iOS requires one user tap before playing audio. At the start of the morning, tap **Enable Alarm Sound** (or **Sound On**) once on the classroom iPad. This unlocks the Web Audio chime and lets you opt into browser Notifications.
 
-### How Alarms Escalate
-- **Upcoming (within 15 min):** Soft gold banner alerts you before the dose is due.
-- **Due Now (0–10 min past):** Prominent amber banner + gentle 2-tone classroom chime.
-- **Overdue (> 10 min past):** High-contrast red urgent banner + repeating chime every ~30 seconds until logged or snoozed.
+### How Alarms Escalate (Works Even When Muted)
+- **Upcoming (within 15 min):** Soft gold non-blocking banner gives an early heads-up.
+- **Due Now (0–10 min past):** **Full-screen blocking takeover** (amber header + optional 2-tone chime) that prevents using the rest of the portal until handled.
+- **Overdue (> 10 min past):** **Full-screen blocking takeover** (high-contrast red urgent header + optional repeating chime) until logged or snoozed.
 
 ### Logging & Audit Trail
-- From either the **live top banner** or **Today's Scheduled Medications** on the Classroom Hub, tap:
-  - **Mark Given** — logs immediately with your name and exact timestamp.
-  - **Skip / Absent / Refused** — records why a dose was not given (with audit stamp).
-  - **Snooze 5m** — temporarily pauses the alarm chime for 5 minutes.
+- On the full-screen alarm takeover (or **Today's Scheduled Medications** card on the Classroom Hub), tap:
+  - **Mark Given** — logs immediately with your name and exact timestamp and unblocks the app.
+  - **Skip / Absent / Refused** — records why a dose was not given (with audit stamp) and unblocks the app.
+  - **Snooze 5m** — temporarily dismisses the takeover for 5 minutes; it returns full-screen automatically until logged.
 - Every logged entry updates both the Classroom Hub and the child's Breakdown Page immediately.
 
 ---
