@@ -991,24 +991,6 @@ export function CurriculumView({
         </div>
       )}
 
-      {/* Editorial Studio Summary Strip */}
-      <div className="editorial-only grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="rounded-2xl bg-[#F5F3FF] border border-[#DDD6FE] px-4 py-3.5">
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#6D28D9]">Lessons in View</p>
-          <p className="font-editorial text-2xl font-bold text-[#111827] mt-0.5">{filtered.length}</p>
-        </div>
-        <div className="rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] px-4 py-3.5">
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#1D4ED8]">Albums</p>
-          <p className="font-editorial text-2xl font-bold text-[#111827] mt-0.5">{groupedAlbums.length}</p>
-        </div>
-        <div className="rounded-2xl bg-[#FEF9E7] border border-[#FDE68A] px-4 py-3.5">
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#B45309]">Texas TEKS Aligned</p>
-          <p className="font-editorial text-2xl font-bold text-[#111827] mt-0.5">
-            {filtered.filter((i) => i.teks.length > 0).length}
-          </p>
-        </div>
-      </div>
-
       {showAddForm && (
         <form
           onSubmit={(e) => void handleAddLesson(e)}
@@ -1787,10 +1769,17 @@ export function CurriculumView({
                         Rename Album
                       </button>
                     )}
-                    {firstArea && <span className="hidden md:inline">{firstArea}</span>}
-                    <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-semibold text-sage-900">
-                      {albumItems.length}
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => toggleAlbum(albumName)}
+                      aria-label={open ? `Collapse ${albumName}` : `Expand ${albumName}`}
+                      className="flex items-center gap-2 cursor-pointer"
+                    >
+                      {firstArea && <span className="hidden md:inline">{firstArea}</span>}
+                      <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-semibold text-sage-900">
+                        {albumItems.length}
+                      </span>
+                    </button>
                   </div>
                 </div>
 
@@ -1800,6 +1789,9 @@ export function CurriculumView({
                       <div
                         key={item.id}
                         draggable={organizeMode}
+                        onClick={() => {
+                          if (!organizeMode) openLesson(item.id);
+                        }}
                         onDragStart={(e) => {
                           if (!organizeMode) return;
                           e.dataTransfer.setData("text/plain", item.id);
@@ -1810,9 +1802,13 @@ export function CurriculumView({
                           setDropTargetKey(null);
                         }}
                         className={`px-4 py-3 flex items-center justify-between gap-2 transition-colors ${
+                          !organizeMode ? "cursor-pointer hover:bg-[#F8F4FC]/60" : ""
+                        } ${
                           organizeMode && bulkSelectedIds.has(item.id)
                             ? "bg-[#F8F4FC]/80"
-                            : "hover:bg-[#F8F4FC]/40"
+                            : organizeMode
+                            ? "hover:bg-[#F8F4FC]/40"
+                            : ""
                         }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -1829,7 +1825,14 @@ export function CurriculumView({
                           )}
                           <button
                             type="button"
-                            onClick={() => (organizeMode ? toggleBulkLesson(item.id) : openLesson(item.id))}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (organizeMode) {
+                                toggleBulkLesson(item.id);
+                              } else {
+                                openLesson(item.id);
+                              }
+                            }}
                             className="text-left min-w-0 flex-1 space-y-0.5 cursor-pointer"
                           >
                             <p className="text-sm font-medium text-sage-900 truncate">{item.title}</p>
@@ -1846,7 +1849,10 @@ export function CurriculumView({
                               <button
                                 type="button"
                                 disabled={idx === 0 || bulkBusy}
-                                onClick={() => void moveLessonInAlbum(albumItems, idx, idx - 1)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void moveLessonInAlbum(albumItems, idx, idx - 1);
+                                }}
                                 title="Move up in sequence"
                                 className="rounded-md border border-stone-200 bg-white p-1 text-sage-700 hover:bg-stone-100 disabled:opacity-30 cursor-pointer"
                               >
@@ -1855,7 +1861,10 @@ export function CurriculumView({
                               <button
                                 type="button"
                                 disabled={idx === albumItems.length - 1 || bulkBusy}
-                                onClick={() => void moveLessonInAlbum(albumItems, idx, idx + 1)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void moveLessonInAlbum(albumItems, idx, idx + 1);
+                                }}
                                 title="Move down in sequence"
                                 className="rounded-md border border-stone-200 bg-white p-1 text-sage-700 hover:bg-stone-100 disabled:opacity-30 cursor-pointer"
                               >
@@ -1872,9 +1881,16 @@ export function CurriculumView({
                                   {std.code}
                                 </span>
                               ))}
-                              <span className="text-xs font-semibold text-[#5D1694] ml-1">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openLesson(item.id);
+                                }}
+                                className="text-xs font-semibold text-[#5D1694] hover:underline ml-1 cursor-pointer"
+                              >
                                 Open →
-                              </span>
+                              </button>
                             </>
                           )}
                         </div>

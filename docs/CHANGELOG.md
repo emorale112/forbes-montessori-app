@@ -4,7 +4,13 @@
 
 ---
 
-## 2026-12-31 — Editable Daily Non-Negotiables, Full Editorial Cohesion & Portrait iPad Polish *(latest)*
+## 2026-12-31 — Cleaner Sub-Pages & Fixed Curriculum Album Click Targets *(latest)*
+- **Changed:** Removed redundant colored summary KPI strips from **Students**, **Observations**, **Curriculum**, and **Community & Comms** so every screen opens directly to its main workspace.
+- **Fixed:** In **Curriculum Album View**, made the entire lesson row and the **`Open →`** link real clickable buttons, and made the right side of each album header (subject name and lesson count badge) toggle the album open/closed.
+
+---
+
+## 2026-12-31 — Editable Daily Non-Negotiables, Full Editorial Cohesion & Portrait iPad Polish (`9d3e189`)
 - **Added (Editable Daily Non-Negotiables):** Staff can now edit (title + category) or delete **Daily Non-Negotiables** directly on the Classroom Hub card in both **Editorial Studio** and **Forbes Classic** modes via new `PATCH /api/dashboard/non-negotiables/:id`, with an **`Edit` / `Done`** header toggle, inline pencil/trash actions, and a category selector on `+ Add`.
 - **Changed (Full Editorial Studio Cohesion):** Unified global Editorial Studio CSS tokens (`--color-sage-700`, `--color-sage-100`, `--color-terracotta-100`) and converted **Community & Comms**, **Parent Portal**, **Lead Guide & Help**, and **Lead Activity** to crisp white Editorial Studio headers, serif `Newsreader` titles, underline tabs, and soft-tinted KPI/accent bands (with Classic mode preserved intact).
 - **Fixed (Portrait iPad Layout):** Added a balanced 2-column `md:` layout for the **Editorial Studio** Daily Overview on portrait iPads (checklists + weekly chart side-by-side, schedule + priorities cleanly below) and polished tablet top/bottom navigation spacing and touch targets.

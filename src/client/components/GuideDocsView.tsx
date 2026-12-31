@@ -439,8 +439,23 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Editable Daily Non-Negotiables, Full Editorial Cohesion & Portrait iPad Polish",
+    title: "Cleaner Sub-Pages & Fixed Curriculum Album Click Targets",
     commit: "latest",
+    items: [
+      {
+        type: "Changed",
+        text: "Removed redundant colored summary KPI strips from Students, Observations, Curriculum, and Community & Comms so pages feel calmer and start directly at the content.",
+      },
+      {
+        type: "Fixed",
+        text: "Made the entire lesson row and Open → link clickable in Curriculum Album View, and made the right side of each album header (subject & count) toggle the album.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Editable Daily Non-Negotiables, Full Editorial Cohesion & Portrait iPad Polish",
+    commit: "9d3e189",
     items: [
       {
         type: "Added",

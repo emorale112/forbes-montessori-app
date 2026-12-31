@@ -38,10 +38,6 @@
   letter-spacing: -0.02em;
 }
 
-.editorial-only {
-  display: none;
-}
-
 /* Editorial Studio Design Mode (toggleable ON/OFF in Settings) */
 html[data-ui-theme="editorial"] {
   --color-sage-900: #111827;
@@ -51,10 +47,6 @@ html[data-ui-theme="editorial"] {
   --color-stone-50: #FCFCFD;
   --color-stone-100: #F4F5F7;
   --color-stone-200: #EAECEF;
-}
-
-html[data-ui-theme="editorial"] .editorial-only {
-  display: grid;
 }
 
 html[data-ui-theme="editorial"],

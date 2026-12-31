@@ -580,7 +580,6 @@ export function CommsView({
   }
 
   const totalUnread = threads.reduce((sum, t) => sum + (t.unreadCount ?? 0), 0);
-  const publishedNewslettersCount = newsletters.filter((n) => n.status === "PUBLISHED").length;
 
   return (
     <div className="space-y-5">
@@ -597,22 +596,6 @@ export function CommsView({
         <p className="text-sm text-sage-700/90">
           Direct 1:1 parent messaging with quiet hours, monthly newsletters, and integrated conference/volunteer signups.
         </p>
-      </div>
-
-      {/* Editorial KPI Strip */}
-      <div className="editorial-only grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="editorial-band-purple rounded-2xl bg-white border border-[#EAECEF] px-4 py-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6D28D9]">Unread Messages</p>
-          <p className="font-editorial text-2xl font-bold text-[#111827] mt-0.5">{totalUnread}</p>
-        </div>
-        <div className="editorial-band-blue rounded-2xl bg-white border border-[#EAECEF] px-4 py-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#2563EB]">Published Newsletters</p>
-          <p className="font-editorial text-2xl font-bold text-[#111827] mt-0.5">{publishedNewslettersCount}</p>
-        </div>
-        <div className="editorial-band-gold rounded-2xl bg-white border border-[#EAECEF] px-4 py-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#B45309]">Active Signups</p>
-          <p className="font-editorial text-2xl font-bold text-[#111827] mt-0.5">{events.length}</p>
-        </div>
       </div>
 
       {/* Tabs */}
