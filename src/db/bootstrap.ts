@@ -117,6 +117,23 @@ const SCHEMA_STATEMENTS = [
     uploaded_by TEXT NOT NULL,
     created_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    full_name TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'GUIDE',
+    household_id TEXT REFERENCES households(id) ON DELETE set null,
+    password_hash TEXT NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE cascade,
+    expires_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
 ];
 
 let bootstrapped = false;

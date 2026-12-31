@@ -1,5 +1,32 @@
 export type LessonStatus = "PLANNED" | "PRESENTED" | "PRACTICED" | "MASTERED" | "REVIEW";
 export type ObservationVisibility = "INTERNAL" | "DRAFT_PARENTS" | "PUBLISHED";
+export type UserRole = "ADMIN" | "GUIDE" | "PARENT";
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  householdId: string | null;
+}
+
+export interface AuthMeResponse {
+  needsSetup: boolean;
+  initialAdminEmail: string;
+  user: AuthUser | null;
+}
+
+export interface ManagedUser extends AuthUser {
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface HouseholdSummary {
+  id: string;
+  familyName: string;
+  primaryEmail: string | null;
+}
 
 export interface Program {
   id: string;

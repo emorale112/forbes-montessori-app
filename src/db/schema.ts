@@ -43,6 +43,10 @@ export const OBSERVATION_VISIBILITIES = [
 
 export type ObservationVisibility = (typeof OBSERVATION_VISIBILITIES)[number];
 
+export const USER_ROLES = ["ADMIN", "GUIDE", "PARENT"] as const;
+
+export type UserRole = (typeof USER_ROLES)[number];
+
 // ---------------------------------------------------------------------------
 // School Structure: Programs & Classrooms
 // ---------------------------------------------------------------------------
@@ -241,5 +245,35 @@ export const mediaAssets = sqliteTable("media_assets", {
   sizeBytes: integer("size_bytes"),
   caption: text("caption"),
   uploadedBy: text("uploaded_by").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+// ---------------------------------------------------------------------------
+// Authentication & Role-Based Access Control (Admin / Guide / Parent)
+// ---------------------------------------------------------------------------
+
+export const users = sqliteTable("users", {
+  id: text("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  fullName: text("full_name").notNull(),
+  /** ADMIN | GUIDE | PARENT */
+  role: text("role").notNull().default("GUIDE"),
+  /** Scopes PARENT accounts strictly to one household */
+  householdId: text("household_id").references(() => households.id, {
+    onDelete: "set null",
+  }),
+  passwordHash: text("password_hash").notNull(),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const sessions = sqliteTable("sessions", {
+  /** SHA-256 hex hash of the opaque cookie token */
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: text("expires_at").notNull(),
   createdAt: text("created_at").notNull(),
 });

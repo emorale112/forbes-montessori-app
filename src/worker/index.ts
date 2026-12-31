@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import {
   classrooms,
@@ -12,15 +12,39 @@ import {
   observations,
   observationStudents,
   programs,
+  sessions,
   studentLessonProgress,
   students,
   teksStandards,
+  USER_ROLES,
+  users,
   type LessonStatus,
   type ObservationVisibility,
+  type UserRole,
 } from "../db/schema.ts";
 import { ensureDatabaseReady } from "../db/bootstrap.ts";
+import {
+  buildClearSessionCookie,
+  buildSessionCookie,
+  generateSessionToken,
+  hashPassword,
+  hashSessionToken,
+  INITIAL_ADMIN_EMAIL,
+  parseCookie,
+  SESSION_COOKIE_NAME,
+  SESSION_TTL_SECONDS,
+  verifyPassword,
+} from "./auth.ts";
 
-const app = new Hono<{ Bindings: Env }>();
+interface AuthUser {
+  id: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  householdId: string | null;
+}
+
+const app = new Hono<{ Bindings: Env; Variables: { user: AuthUser } }>();
 
 function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;
@@ -52,8 +76,57 @@ function createId(prefix: string): string {
   return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
 }
 
+async function resolveSessionUser(db: D1Database, cookieHeader: string | undefined): Promise<AuthUser | null> {
+  const token = parseCookie(cookieHeader, SESSION_COOKIE_NAME);
+  if (!token) return null;
+
+  const tokenHash = await hashSessionToken(token);
+  const drizzleDb = drizzle(db);
+  const nowIso = new Date().toISOString();
+
+  const [session] = await drizzleDb
+    .select()
+    .from(sessions)
+    .where(and(eq(sessions.id, tokenHash), gt(sessions.expiresAt, nowIso)))
+    .limit(1);
+
+  if (!session) return null;
+
+  const [user] = await drizzleDb
+    .select()
+    .from(users)
+    .where(and(eq(users.id, session.userId), eq(users.active, true)))
+    .limit(1);
+
+  if (!user) return null;
+
+  return {
+    id: user.id,
+    email: user.email,
+    fullName: user.fullName,
+    role: user.role as UserRole,
+    householdId: user.householdId,
+  };
+}
+
+async function createSessionForUser(db: D1Database, userId: string): Promise<string> {
+  const token = generateSessionToken();
+  const tokenHash = await hashSessionToken(token);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SESSION_TTL_SECONDS * 1000);
+
+  await drizzle(db).insert(sessions).values({
+    id: tokenHash,
+    userId,
+    expiresAt: expiresAt.toISOString(),
+    createdAt: now.toISOString(),
+  });
+
+  return token;
+}
+
 // ---------------------------------------------------------------------------
-// Health & Bootstrap
+// Public Health Check (no student or school data exposed)
 // ---------------------------------------------------------------------------
 
 app.get("/api/health", (c) => {
@@ -69,27 +142,199 @@ app.get("/api/health", (c) => {
   });
 });
 
-app.get("/api/bootstrap", async (c) => {
+// ---------------------------------------------------------------------------
+// Public Authentication Endpoints
+// ---------------------------------------------------------------------------
+
+app.get("/api/auth/me", async (c) => {
   await ensureDatabaseReady(c.env.DB);
+  const countRow = await c.env.DB
+    .prepare("SELECT COUNT(*) as count FROM users")
+    .first<{ count: number }>();
+  const needsSetup = !countRow || Number(countRow.count) === 0;
+  const user = needsSetup ? null : await resolveSessionUser(c.env.DB, c.req.header("Cookie"));
+
+  return c.json({
+    needsSetup,
+    initialAdminEmail: INITIAL_ADMIN_EMAIL,
+    user,
+  });
+});
+
+app.post("/api/auth/setup", async (c) => {
+  await ensureDatabaseReady(c.env.DB);
+  const countRow = await c.env.DB
+    .prepare("SELECT COUNT(*) as count FROM users")
+    .first<{ count: number }>();
+
+  if (countRow && Number(countRow.count) > 0) {
+    return c.json({ error: "Initial admin setup is already complete." }, 403);
+  }
+
+  const body = await c.req.json<{
+    email?: string;
+    fullName?: string;
+    password?: string;
+  }>();
+
+  const email = (body.email ?? "").trim().toLowerCase();
+  const fullName = (body.fullName ?? "").trim();
+  const password = body.password ?? "";
+
+  if (email !== INITIAL_ADMIN_EMAIL) {
+    return c.json(
+      { error: `Initial admin setup is restricted to ${INITIAL_ADMIN_EMAIL}.` },
+      403
+    );
+  }
+  if (!fullName) {
+    return c.json({ error: "Full name is required." }, 400);
+  }
+  if (password.length < 10) {
+    return c.json({ error: "Password must be at least 10 characters long." }, 400);
+  }
+
+  const id = createId("usr");
+  const now = new Date().toISOString();
+  const passwordHash = await hashPassword(password);
+
+  await drizzle(c.env.DB).insert(users).values({
+    id,
+    email,
+    fullName,
+    role: "ADMIN",
+    householdId: null,
+    passwordHash,
+    active: true,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  const token = await createSessionForUser(c.env.DB, id);
+  c.header("Set-Cookie", buildSessionCookie(token, c.req.url));
+
+  return c.json(
+    {
+      user: {
+        id,
+        email,
+        fullName,
+        role: "ADMIN" as UserRole,
+        householdId: null,
+      },
+    },
+    201
+  );
+});
+
+app.post("/api/auth/login", async (c) => {
+  await ensureDatabaseReady(c.env.DB);
+  const body = await c.req.json<{ email?: string; password?: string }>();
+  const email = (body.email ?? "").trim().toLowerCase();
+  const password = body.password ?? "";
+
+  if (!email || !password) {
+    return c.json({ error: "Email and password are required." }, 400);
+  }
+
+  const [user] = await drizzle(c.env.DB)
+    .select()
+    .from(users)
+    .where(and(eq(users.email, email), eq(users.active, true)))
+    .limit(1);
+
+  if (!user) {
+    return c.json({ error: "Invalid email or password." }, 401);
+  }
+
+  const valid = await verifyPassword(password, user.passwordHash);
+  if (!valid) {
+    return c.json({ error: "Invalid email or password." }, 401);
+  }
+
+  const token = await createSessionForUser(c.env.DB, user.id);
+  c.header("Set-Cookie", buildSessionCookie(token, c.req.url));
+
+  return c.json({
+    user: {
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      role: user.role as UserRole,
+      householdId: user.householdId,
+    },
+  });
+});
+
+app.post("/api/auth/logout", async (c) => {
+  await ensureDatabaseReady(c.env.DB);
+  const token = parseCookie(c.req.header("Cookie"), SESSION_COOKIE_NAME);
+  if (token) {
+    const tokenHash = await hashSessionToken(token);
+    await drizzle(c.env.DB).delete(sessions).where(eq(sessions.id, tokenHash));
+  }
+  c.header("Set-Cookie", buildClearSessionCookie(c.req.url));
+  return c.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// Global Auth Middleware (protects ALL other /api/* routes)
+// ---------------------------------------------------------------------------
+
+app.use("/api/*", async (c, next) => {
+  const path = c.req.path;
+  if (path === "/api/health" || path.startsWith("/api/auth/")) {
+    await next();
+    return;
+  }
+
+  await ensureDatabaseReady(c.env.DB);
+  const user = await resolveSessionUser(c.env.DB, c.req.header("Cookie"));
+  if (!user) {
+    return c.json({ error: "Authentication required" }, 401);
+  }
+
+  c.set("user", user);
+  await next();
+});
+
+// ---------------------------------------------------------------------------
+// Bootstrap (authenticated)
+// ---------------------------------------------------------------------------
+
+app.get("/api/bootstrap", async (c) => {
   const db = drizzle(c.env.DB);
+  const currentUser = c.get("user");
 
   const [programList, classroomList, studentList, obsList, curList, teksList] = await Promise.all([
     db.select().from(programs).orderBy(asc(programs.sortOrder)),
     db.select().from(classrooms).orderBy(asc(classrooms.name)),
-    db.select({ id: students.id, allergy: students.allergyMedicalAlerts }).from(students),
+    db
+      .select({
+        id: students.id,
+        allergy: students.allergyMedicalAlerts,
+        householdId: students.householdId,
+      })
+      .from(students),
     db.select({ id: observations.id }).from(observations),
     db.select({ id: curriculumItems.id }).from(curriculumItems),
     db.select({ id: teksStandards.id }).from(teksStandards),
   ]);
+
+  const scopedStudents =
+    currentUser.role === "PARENT"
+      ? studentList.filter((s) => Boolean(currentUser.householdId) && s.householdId === currentUser.householdId)
+      : studentList;
 
   return c.json({
     programs: programList,
     classrooms: classroomList,
     domains: OBSERVATION_DOMAINS,
     stats: {
-      students: studentList.length,
-      allergyAlerts: studentList.filter((s) => Boolean(s.allergy)).length,
-      observations: obsList.length,
+      students: scopedStudents.length,
+      allergyAlerts:
+        currentUser.role === "PARENT" ? 0 : scopedStudents.filter((s) => Boolean(s.allergy)).length,
+      observations: currentUser.role === "PARENT" ? 0 : obsList.length,
       curriculumItems: curList.length,
       teksStandards: teksList.length,
     },
@@ -97,15 +342,197 @@ app.get("/api/bootstrap", async (c) => {
 });
 
 // ---------------------------------------------------------------------------
-// School Settings: Classrooms Management
+// Admin Only: Team & Parent User Management
+// ---------------------------------------------------------------------------
+
+app.get("/api/users", async (c) => {
+  const currentUser = c.get("user");
+  if (currentUser.role !== "ADMIN") {
+    return c.json({ error: "Admin access required" }, 403);
+  }
+
+  const db = drizzle(c.env.DB);
+  const [userRows, householdRows] = await Promise.all([
+    db
+      .select({
+        id: users.id,
+        email: users.email,
+        fullName: users.fullName,
+        role: users.role,
+        householdId: users.householdId,
+        active: users.active,
+        createdAt: users.createdAt,
+        updatedAt: users.updatedAt,
+      })
+      .from(users)
+      .orderBy(asc(users.role), asc(users.fullName)),
+    db
+      .select({
+        id: households.id,
+        familyName: households.familyName,
+        primaryEmail: households.primaryEmail,
+      })
+      .from(households)
+      .orderBy(asc(households.familyName)),
+  ]);
+
+  return c.json({ users: userRows, households: householdRows });
+});
+
+app.post("/api/users", async (c) => {
+  const currentUser = c.get("user");
+  if (currentUser.role !== "ADMIN") {
+    return c.json({ error: "Admin access required" }, 403);
+  }
+
+  const body = await c.req.json<{
+    email?: string;
+    fullName?: string;
+    role?: string;
+    householdId?: string | null;
+    password?: string;
+  }>();
+
+  const email = (body.email ?? "").trim().toLowerCase();
+  const fullName = (body.fullName ?? "").trim();
+  const roleRaw = (body.role ?? "GUIDE").toUpperCase();
+  const password = body.password ?? "";
+  const householdId = body.householdId?.trim() || null;
+
+  if (!email || !email.includes("@")) {
+    return c.json({ error: "A valid email address is required." }, 400);
+  }
+  if (!fullName) {
+    return c.json({ error: "Full name is required." }, 400);
+  }
+  if (!USER_ROLES.includes(roleRaw as UserRole)) {
+    return c.json({ error: `Invalid role. Allowed: ${USER_ROLES.join(", ")}` }, 400);
+  }
+  if (password.length < 8) {
+    return c.json({ error: "Temporary password must be at least 8 characters long." }, 400);
+  }
+  if (roleRaw === "PARENT" && !householdId) {
+    return c.json({ error: "Select a family household for parent accounts." }, 400);
+  }
+
+  const db = drizzle(c.env.DB);
+  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
+  if (existing) {
+    return c.json({ error: "A user with this email already exists." }, 409);
+  }
+
+  if (householdId) {
+    const [hh] = await db
+      .select({ id: households.id })
+      .from(households)
+      .where(eq(households.id, householdId))
+      .limit(1);
+    if (!hh) {
+      return c.json({ error: "Selected household not found." }, 404);
+    }
+  }
+
+  const id = createId("usr");
+  const now = new Date().toISOString();
+  const passwordHash = await hashPassword(password);
+
+  await db.insert(users).values({
+    id,
+    email,
+    fullName,
+    role: roleRaw,
+    householdId: roleRaw === "PARENT" ? householdId : null,
+    passwordHash,
+    active: true,
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  return c.json(
+    {
+      user: {
+        id,
+        email,
+        fullName,
+        role: roleRaw,
+        householdId: roleRaw === "PARENT" ? householdId : null,
+        active: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+    },
+    201
+  );
+});
+
+app.patch("/api/users/:id", async (c) => {
+  const currentUser = c.get("user");
+  if (currentUser.role !== "ADMIN") {
+    return c.json({ error: "Admin access required" }, 403);
+  }
+
+  const targetId = c.req.param("id");
+  const db = drizzle(c.env.DB);
+  const [existing] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
+  if (!existing) {
+    return c.json({ error: "User not found" }, 404);
+  }
+
+  const body = await c.req.json<{
+    active?: boolean;
+    password?: string;
+  }>();
+
+  if (body.active === false && targetId === currentUser.id) {
+    return c.json({ error: "You cannot deactivate your own admin account." }, 400);
+  }
+
+  const now = new Date().toISOString();
+  const nextActive = body.active !== undefined ? Boolean(body.active) : existing.active;
+  let nextPasswordHash = existing.passwordHash;
+
+  if (body.password !== undefined) {
+    if (body.password.length < 8) {
+      return c.json({ error: "New password must be at least 8 characters long." }, 400);
+    }
+    nextPasswordHash = await hashPassword(body.password);
+  }
+
+  await db
+    .update(users)
+    .set({ active: nextActive, passwordHash: nextPasswordHash, updatedAt: now })
+    .where(eq(users.id, targetId));
+
+  if (!nextActive) {
+    await db.delete(sessions).where(eq(sessions.userId, targetId));
+  }
+
+  return c.json({
+    user: {
+      id: existing.id,
+      email: existing.email,
+      fullName: existing.fullName,
+      role: existing.role,
+      householdId: existing.householdId,
+      active: nextActive,
+      createdAt: existing.createdAt,
+      updatedAt: now,
+    },
+  });
+});
+
+// ---------------------------------------------------------------------------
+// School Settings: Classrooms Management (ADMIN only)
 // ---------------------------------------------------------------------------
 
 const ALLOWED_FRAMEWORKS = ["AMI", "NAMC", "HYBRID"] as const;
 
 app.post("/api/classrooms", async (c) => {
-  await ensureDatabaseReady(c.env.DB);
-  const db = drizzle(c.env.DB);
+  if (c.get("user").role !== "ADMIN") {
+    return c.json({ error: "Admin access required" }, 403);
+  }
 
+  const db = drizzle(c.env.DB);
   const body = await c.req.json<{
     name?: string;
     programId?: string;
@@ -133,12 +560,14 @@ app.post("/api/classrooms", async (c) => {
     ? frameworkRaw
     : "AMI";
 
-  const capacity = body.capacity !== undefined && body.capacity !== null && !Number.isNaN(Number(body.capacity))
-    ? Number(body.capacity)
-    : null;
-  const ratioTarget = body.ratioTarget !== undefined && body.ratioTarget !== null && !Number.isNaN(Number(body.ratioTarget))
-    ? Number(body.ratioTarget)
-    : null;
+  const capacity =
+    body.capacity !== undefined && body.capacity !== null && !Number.isNaN(Number(body.capacity))
+      ? Number(body.capacity)
+      : null;
+  const ratioTarget =
+    body.ratioTarget !== undefined && body.ratioTarget !== null && !Number.isNaN(Number(body.ratioTarget))
+      ? Number(body.ratioTarget)
+      : null;
 
   const id = createId("cls");
   const now = new Date().toISOString();
@@ -159,7 +588,10 @@ app.post("/api/classrooms", async (c) => {
 });
 
 app.patch("/api/classrooms/:id", async (c) => {
-  await ensureDatabaseReady(c.env.DB);
+  if (c.get("user").role !== "ADMIN") {
+    return c.json({ error: "Admin access required" }, 403);
+  }
+
   const db = drizzle(c.env.DB);
   const classroomId = c.req.param("id");
 
@@ -238,18 +670,28 @@ app.patch("/api/classrooms/:id", async (c) => {
 });
 
 // ---------------------------------------------------------------------------
-// Students & Full Student Breakdown (Guide + Parent views)
+// Students & Full Student Breakdown (strictly scoped for PARENT)
 // ---------------------------------------------------------------------------
 
 app.get("/api/students", async (c) => {
-  await ensureDatabaseReady(c.env.DB);
   const db = drizzle(c.env.DB);
+  const currentUser = c.get("user");
+
+  if (currentUser.role === "PARENT" && !currentUser.householdId) {
+    return c.json({ students: [] });
+  }
 
   const classroomId = c.req.query("classroomId")?.trim();
   const q = c.req.query("q")?.trim().toLowerCase();
 
-  const [studentRows, householdRows, classroomRows, programRows, progressRows] = await Promise.all([
-    classroomId
+  const [rawStudentRows, householdRows, classroomRows, programRows, progressRows] = await Promise.all([
+    currentUser.role === "PARENT"
+      ? db
+          .select()
+          .from(students)
+          .where(eq(students.householdId, currentUser.householdId!))
+          .orderBy(asc(students.firstName))
+      : classroomId
       ? db.select().from(students).where(eq(students.classroomId, classroomId)).orderBy(asc(students.firstName))
       : db.select().from(students).orderBy(asc(students.firstName)),
     db.select().from(households),
@@ -257,6 +699,11 @@ app.get("/api/students", async (c) => {
     db.select().from(programs),
     db.select().from(studentLessonProgress),
   ]);
+
+  const studentRows =
+    currentUser.role === "PARENT" && classroomId
+      ? rawStudentRows.filter((s) => s.classroomId === classroomId)
+      : rawStudentRows;
 
   const householdMap = new Map(householdRows.map((h) => [h.id, h]));
   const classroomMap = new Map(classroomRows.map((cls) => [cls.id, cls]));
@@ -305,8 +752,8 @@ app.get("/api/students", async (c) => {
       enrollmentStatus: s.enrollmentStatus,
       allergyMedicalAlerts: s.allergyMedicalAlerts,
       customFields: safeJsonParse<Record<string, string>>(s.customFieldsJson, {}),
-      externalCordeliaId: s.externalCordeliaId,
-      externalMrxId: s.externalMrxId,
+      externalCordeliaId: currentUser.role === "PARENT" ? null : s.externalCordeliaId,
+      externalMrxId: currentUser.role === "PARENT" ? null : s.externalMrxId,
       progressCounts: progressByStudent.get(s.id) ?? {
         planned: 0,
         presented: 0,
@@ -328,13 +775,17 @@ app.get("/api/students", async (c) => {
 });
 
 app.get("/api/students/:id", async (c) => {
-  await ensureDatabaseReady(c.env.DB);
   const db = drizzle(c.env.DB);
+  const currentUser = c.get("user");
   const studentId = c.req.param("id");
 
   const [student] = await db.select().from(students).where(eq(students.id, studentId)).limit(1);
   if (!student) {
     return c.json({ error: "Student not found" }, 404);
+  }
+
+  if (currentUser.role === "PARENT" && student.householdId !== currentUser.householdId) {
+    return c.json({ error: "Access denied" }, 403);
   }
 
   const [
@@ -399,7 +850,7 @@ app.get("/api/students/:id", async (c) => {
         status: p.status as LessonStatus,
         lastPresentedAt: p.lastPresentedAt,
         masteredAt: p.masteredAt,
-        guideNotes: p.guideNotes,
+        guideNotes: currentUser.role === "PARENT" ? null : p.guideNotes,
         updatedAt: p.updatedAt,
         lesson: {
           id: lesson.id,
@@ -416,28 +867,29 @@ app.get("/api/students/:id", async (c) => {
     .filter((item): item is NonNullable<typeof item> => item !== null)
     .sort((a, b) => a.lesson.area.localeCompare(b.lesson.area) || a.lesson.title.localeCompare(b.lesson.title));
 
-  // Student-First Quick-Assign: prioritize classroom program + Forbes Shared + student custom lessons
-  const availableLessons = allCurriculum
-    .filter((item) => !assignedIds.has(item.id))
-    .filter(
-      (item) =>
-        item.layer === "FORBES_SHARED" ||
-        item.ownerStudentId === studentId ||
-        !classroom ||
-        item.programId === classroom.programId
-    )
-    .map((item) => ({
-      id: item.id,
-      title: item.title,
-      area: item.area,
-      album: item.album,
-      layer: item.layer,
-      programId: item.programId,
-      parentFriendlySummary: item.parentFriendlySummary,
-      teks: teksByLesson.get(item.id) ?? [],
-    }));
+  const availableLessons =
+    currentUser.role === "PARENT"
+      ? []
+      : allCurriculum
+          .filter((item) => !assignedIds.has(item.id))
+          .filter(
+            (item) =>
+              item.layer === "FORBES_SHARED" ||
+              item.ownerStudentId === studentId ||
+              !classroom ||
+              item.programId === classroom.programId
+          )
+          .map((item) => ({
+            id: item.id,
+            title: item.title,
+            area: item.area,
+            album: item.album,
+            layer: item.layer,
+            programId: item.programId,
+            parentFriendlySummary: item.parentFriendlySummary,
+            teks: teksByLesson.get(item.id) ?? [],
+          }));
 
-  // Compute individualized Texas TEKS Coverage from Montessori progress
   const teksCoverageMap = new Map<
     string,
     {
@@ -492,6 +944,7 @@ app.get("/api/students/:id", async (c) => {
   const obsIdsForStudent = new Set(obsLinkRows.map((row) => row.observationId));
   const studentObservations = allObs
     .filter((o) => obsIdsForStudent.has(o.id))
+    .filter((o) => (currentUser.role === "PARENT" ? o.visibility === "PUBLISHED" : true))
     .map((o) => {
       const lesson = o.curriculumItemId ? curriculumMap.get(o.curriculumItemId) ?? null : null;
       return {
@@ -525,8 +978,8 @@ app.get("/api/students/:id", async (c) => {
       enrollmentStatus: student.enrollmentStatus,
       allergyMedicalAlerts: student.allergyMedicalAlerts,
       customFields: safeJsonParse<Record<string, string>>(student.customFieldsJson, {}),
-      externalCordeliaId: student.externalCordeliaId,
-      externalMrxId: student.externalMrxId,
+      externalCordeliaId: currentUser.role === "PARENT" ? null : student.externalCordeliaId,
+      externalMrxId: currentUser.role === "PARENT" ? null : student.externalMrxId,
     },
     siblings: siblingRows
       .filter((s) => s.id !== student.id)
@@ -539,7 +992,10 @@ app.get("/api/students/:id", async (c) => {
 });
 
 app.post("/api/students/:id/progress", async (c) => {
-  await ensureDatabaseReady(c.env.DB);
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
   const db = drizzle(c.env.DB);
   const studentId = c.req.param("id");
 
@@ -630,8 +1086,12 @@ app.post("/api/students/:id/progress", async (c) => {
 // ---------------------------------------------------------------------------
 
 app.get("/api/observations", async (c) => {
-  await ensureDatabaseReady(c.env.DB);
   const db = drizzle(c.env.DB);
+  const currentUser = c.get("user");
+
+  if (currentUser.role === "PARENT" && !currentUser.householdId) {
+    return c.json({ observations: [] });
+  }
 
   const classroomId = c.req.query("classroomId")?.trim();
   const studentId = c.req.query("studentId")?.trim();
@@ -652,10 +1112,20 @@ app.get("/api/observations", async (c) => {
   const classroomMap = new Map(classroomRows.map((cls) => [cls.id, cls]));
   const curMap = new Map(curRows.map((item) => [item.id, item]));
 
+  const allowedStudentIds =
+    currentUser.role === "PARENT"
+      ? new Set(
+          studentRows
+            .filter((s) => s.householdId === currentUser.householdId)
+            .map((s) => s.id)
+        )
+      : null;
+
   const studentsByObs = new Map<string, Array<{ id: string; firstName: string; lastName: string; preferredName: string }>>();
   for (const link of linkRows) {
     const stu = studentMap.get(link.studentId);
     if (!stu) continue;
+    if (allowedStudentIds && !allowedStudentIds.has(stu.id)) continue;
     const list = studentsByObs.get(link.observationId) ?? [];
     list.push({
       id: stu.id,
@@ -683,13 +1153,16 @@ app.get("/api/observations", async (c) => {
     };
   });
 
+  if (currentUser.role === "PARENT") {
+    items = items.filter((o) => o.visibility === "PUBLISHED" && o.students.length > 0);
+  }
   if (studentId) {
     items = items.filter((o) => o.students.some((s) => s.id === studentId));
   }
   if (domain) {
     items = items.filter((o) => o.domains.includes(domain));
   }
-  if (visibility) {
+  if (visibility && currentUser.role !== "PARENT") {
     items = items.filter((o) => o.visibility === visibility);
   }
 
@@ -697,9 +1170,12 @@ app.get("/api/observations", async (c) => {
 });
 
 app.post("/api/observations", async (c) => {
-  await ensureDatabaseReady(c.env.DB);
-  const db = drizzle(c.env.DB);
+  const currentUser = c.get("user");
+  if (currentUser.role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
 
+  const db = drizzle(c.env.DB);
   const payload = await c.req.json<{
     classroomId?: string | null;
     studentIds?: string[];
@@ -755,7 +1231,7 @@ app.post("/api/observations", async (c) => {
     id,
     classroomId: resolvedClassroomId,
     curriculumItemId: linkedLesson?.id ?? null,
-    authorId: "guide-demo",
+    authorId: currentUser.id,
     body: text,
     domainsJson: JSON.stringify(domains),
     visibility: nextVisibility,
@@ -781,7 +1257,7 @@ app.post("/api/observations", async (c) => {
         domains,
         visibility: nextVisibility,
         observedAt: now,
-        authorId: "guide-demo",
+        authorId: currentUser.id,
         students: taggedStudents.map((s) => ({
           id: s.id,
           firstName: s.firstName,
@@ -800,9 +1276,7 @@ app.post("/api/observations", async (c) => {
 // ---------------------------------------------------------------------------
 
 app.get("/api/curriculum", async (c) => {
-  await ensureDatabaseReady(c.env.DB);
   const db = drizzle(c.env.DB);
-
   const layer = c.req.query("layer")?.trim();
   const area = c.req.query("area")?.trim();
   const q = c.req.query("q")?.trim().toLowerCase();
@@ -866,9 +1340,11 @@ app.get("/api/curriculum", async (c) => {
 });
 
 app.post("/api/curriculum", async (c) => {
-  await ensureDatabaseReady(c.env.DB);
-  const db = drizzle(c.env.DB);
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
 
+  const db = drizzle(c.env.DB);
   const payload = await c.req.json<{
     programId?: string | null;
     area?: string;
@@ -925,13 +1401,15 @@ app.post("/api/curriculum", async (c) => {
 });
 
 // ---------------------------------------------------------------------------
-// One-Click CSV Exports (Excel / Google Sheets compatible)
+// One-Click CSV Exports (Staff only: ADMIN or GUIDE)
 // ---------------------------------------------------------------------------
 
 app.get("/api/export/students.csv", async (c) => {
-  await ensureDatabaseReady(c.env.DB);
-  const db = drizzle(c.env.DB);
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
 
+  const db = drizzle(c.env.DB);
   const [studentRows, householdRows, classroomRows] = await Promise.all([
     db.select().from(students).orderBy(asc(students.lastName), asc(students.firstName)),
     db.select().from(households),
@@ -992,9 +1470,11 @@ app.get("/api/export/students.csv", async (c) => {
 });
 
 app.get("/api/export/progress.csv", async (c) => {
-  await ensureDatabaseReady(c.env.DB);
-  const db = drizzle(c.env.DB);
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
 
+  const db = drizzle(c.env.DB);
   const [progressRows, studentRows, clsRows, curRows, linkRows, teksRows] = await Promise.all([
     db.select().from(studentLessonProgress),
     db.select().from(students),

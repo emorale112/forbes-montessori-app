@@ -1,8 +1,25 @@
-import { useState } from "react";
-import { CheckCircle2, Pencil, Plus, Save, Settings, X } from "lucide-react";
-import type { Classroom, Program } from "../types.ts";
+import { useEffect, useState } from "react";
+import {
+  CheckCircle2,
+  Pencil,
+  Plus,
+  Save,
+  Settings,
+  Shield,
+  UserPlus,
+  X,
+} from "lucide-react";
+import type {
+  AuthUser,
+  Classroom,
+  HouseholdSummary,
+  ManagedUser,
+  Program,
+  UserRole,
+} from "../types.ts";
 
 interface SettingsViewProps {
+  currentUser: AuthUser;
   classrooms: Classroom[];
   programs: Program[];
   onUpdated: () => void;
@@ -10,7 +27,15 @@ interface SettingsViewProps {
 
 const FRAMEWORKS = ["AMI", "NAMC", "HYBRID"] as const;
 
-export function SettingsView({ classrooms, programs, onUpdated }: SettingsViewProps) {
+export function SettingsView({
+  currentUser,
+  classrooms,
+  programs,
+  onUpdated,
+}: SettingsViewProps) {
+  const isAdmin = currentUser.role === "ADMIN";
+
+  // Classroom state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editProgramId, setEditProgramId] = useState("");
@@ -28,7 +53,42 @@ export function SettingsView({ classrooms, programs, onUpdated }: SettingsViewPr
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "ok" | "error"; text: string } | null>(null);
 
+  // User management state (ADMIN only)
+  const [managedUsers, setManagedUsers] = useState<ManagedUser[]>([]);
+  const [households, setHouseholds] = useState<HouseholdSummary[]>([]);
+  const [showAddUser, setShowAddUser] = useState(false);
+  const [userFullName, setUserFullName] = useState("");
+  const [userEmail, setUserEmail] = useState("");
+  const [userRole, setUserRole] = useState<UserRole>("GUIDE");
+  const [userHouseholdId, setUserHouseholdId] = useState("");
+  const [userPassword, setUserPassword] = useState("");
+  const [userFeedback, setUserFeedback] = useState<{ type: "ok" | "error"; text: string } | null>(
+    null
+  );
+  const [userSaving, setUserSaving] = useState(false);
+
   const programMap = new Map(programs.map((p) => [p.id, p]));
+  const householdMap = new Map(households.map((h) => [h.id, h]));
+
+  async function loadUsers() {
+    if (!isAdmin) return;
+    const res = await fetch("/api/users");
+    if (!res.ok) return;
+    const data = (await res.json()) as {
+      users: ManagedUser[];
+      households: HouseholdSummary[];
+    };
+    setManagedUsers(data.users);
+    setHouseholds(data.households);
+    if (!userHouseholdId && data.households[0]) {
+      setUserHouseholdId(data.households[0].id);
+    }
+  }
+
+  useEffect(() => {
+    void loadUsers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin]);
 
   function startEdit(cls: Classroom) {
     setEditingId(cls.id);
@@ -38,10 +98,6 @@ export function SettingsView({ classrooms, programs, onUpdated }: SettingsViewPr
     setEditCapacity(cls.capacity !== null ? String(cls.capacity) : "");
     setEditRatio(cls.ratioTarget !== null ? String(cls.ratioTarget) : "");
     setFeedback(null);
-  }
-
-  function cancelEdit() {
-    setEditingId(null);
   }
 
   async function saveEdit(id: string) {
@@ -120,272 +176,493 @@ export function SettingsView({ classrooms, programs, onUpdated }: SettingsViewPr
     }
   }
 
+  async function handleAddUser(e: React.FormEvent) {
+    e.preventDefault();
+    setUserFeedback(null);
+    setUserSaving(true);
+    try {
+      const res = await fetch("/api/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: userFullName.trim(),
+          email: userEmail.trim(),
+          role: userRole,
+          householdId: userRole === "PARENT" ? userHouseholdId : null,
+          password: userPassword,
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        throw new Error(data.error ?? "Could not create user.");
+      }
+      setUserFeedback({ type: "ok", text: `Created ${userRole} account for ${userEmail.trim()}.` });
+      setUserFullName("");
+      setUserEmail("");
+      setUserPassword("");
+      setShowAddUser(false);
+      await loadUsers();
+    } catch (err) {
+      setUserFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not create user.",
+      });
+    } finally {
+      setUserSaving(false);
+    }
+  }
+
+  async function toggleUserActive(target: ManagedUser) {
+    setUserFeedback(null);
+    const res = await fetch(`/api/users/${encodeURIComponent(target.id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ active: !target.active }),
+    });
+    const data = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      setUserFeedback({ type: "error", text: data.error ?? "Update failed" });
+      return;
+    }
+    setUserFeedback({
+      type: "ok",
+      text: `${target.fullName} is now ${!target.active ? "active" : "disabled"}.`,
+    });
+    await loadUsers();
+  }
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold text-sage-900 flex items-center gap-2">
-            <Settings className="h-5 w-5 text-sage-800" />
-            Settings &amp; Classrooms
-          </h1>
-          <p className="text-sm text-sage-700/80">
-            Rename, configure, or add Forbes Academy classrooms, programs, curriculum frameworks, and licensing ratios right inside the app.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => {
-            if (!newProgramId && programs[0]) setNewProgramId(programs[0].id);
-            setShowAddForm((prev) => !prev);
-            setFeedback(null);
-          }}
-          className="inline-flex items-center gap-2 rounded-xl bg-sage-800 px-4 py-2.5 text-sm font-medium text-stone-50 hover:bg-sage-700 shrink-0 cursor-pointer"
-        >
-          {showAddForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-          {showAddForm ? "Close" : "Add Classroom"}
-        </button>
-      </div>
-
-      {feedback && (
-        <div
-          className={`rounded-xl px-4 py-2.5 text-xs font-medium flex items-center gap-2 ${
-            feedback.type === "ok"
-              ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-              : "bg-red-50 text-red-700 border border-red-200"
-          }`}
-        >
-          {feedback.type === "ok" && <CheckCircle2 className="h-4 w-4 shrink-0" />}
-          {feedback.text}
-        </div>
-      )}
-
-      {showAddForm && (
-        <form
-          onSubmit={(e) => void handleAddClassroom(e)}
-          className="rounded-2xl bg-white border border-stone-200 p-5 space-y-4 shadow-xs"
-        >
-          <h2 className="text-sm font-semibold text-sage-900">New Classroom</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
-                Classroom Name
-              </label>
-              <input
-                type="text"
-                required
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="e.g., Willow Primary"
-                className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
-                Program
-              </label>
-              <select
-                value={newProgramId}
-                onChange={(e) => setNewProgramId(e.target.value)}
-                className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
-              >
-                {programs.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.ageRange})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
-                Curriculum Framework
-              </label>
-              <select
-                value={newFramework}
-                onChange={(e) => setNewFramework(e.target.value)}
-                className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
-              >
-                {FRAMEWORKS.map((fw) => (
-                  <option key={fw} value={fw}>
-                    {fw}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
-                Capacity (optional)
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={newCapacity}
-                onChange={(e) => setNewCapacity(e.target.value)}
-                placeholder="e.g., 24"
-                className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
-                Ratio Target (optional)
-              </label>
-              <input
-                type="number"
-                min={1}
-                value={newRatio}
-                onChange={(e) => setNewRatio(e.target.value)}
-                placeholder="e.g., 12"
-                className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
-              />
-            </div>
+    <div className="space-y-8">
+      {/* Classrooms Section */}
+      <div className="space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-semibold text-sage-900 flex items-center gap-2">
+              <Settings className="h-5 w-5 text-sage-800" />
+              Settings &amp; Classrooms
+            </h1>
+            <p className="text-sm text-sage-700/80">
+              Rename, configure, or add Forbes Academy classrooms, programs, curriculum frameworks, and ratios.
+            </p>
           </div>
-          <div className="flex justify-end">
+          {isAdmin && (
             <button
-              type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-2 rounded-xl bg-sage-800 px-4 py-2 text-sm font-medium text-stone-50 hover:bg-sage-700 disabled:opacity-50 cursor-pointer"
+              type="button"
+              onClick={() => {
+                if (!newProgramId && programs[0]) setNewProgramId(programs[0].id);
+                setShowAddForm((prev) => !prev);
+                setFeedback(null);
+              }}
+              className="inline-flex items-center gap-2 rounded-xl bg-sage-800 px-4 py-2.5 text-sm font-medium text-stone-50 hover:bg-sage-700 shrink-0 cursor-pointer"
             >
-              <Save className="h-4 w-4" />
-              {saving ? "Adding..." : "Create Classroom"}
+              {showAddForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+              {showAddForm ? "Close" : "Add Classroom"}
             </button>
+          )}
+        </div>
+
+        {feedback && (
+          <div
+            className={`rounded-xl px-4 py-2.5 text-xs font-medium flex items-center gap-2 ${
+              feedback.type === "ok"
+                ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                : "bg-red-50 text-red-700 border border-red-200"
+            }`}
+          >
+            {feedback.type === "ok" && <CheckCircle2 className="h-4 w-4 shrink-0" />}
+            {feedback.text}
           </div>
-        </form>
-      )}
+        )}
 
-      {/* Existing Classrooms */}
-      <section className="space-y-3">
-        {classrooms.map((cls) => {
-          const isEditing = editingId === cls.id;
-          const program = programMap.get(cls.programId);
+        {isAdmin && showAddForm && (
+          <form
+            onSubmit={(e) => void handleAddClassroom(e)}
+            className="rounded-2xl bg-white border border-stone-200 p-5 space-y-4 shadow-xs"
+          >
+            <h2 className="text-sm font-semibold text-sage-900">New Classroom</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                  Classroom Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="e.g., Willow Primary"
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                  Program
+                </label>
+                <select
+                  value={newProgramId}
+                  onChange={(e) => setNewProgramId(e.target.value)}
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                >
+                  {programs.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.ageRange})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                  Curriculum Framework
+                </label>
+                <select
+                  value={newFramework}
+                  onChange={(e) => setNewFramework(e.target.value)}
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                >
+                  {FRAMEWORKS.map((fw) => (
+                    <option key={fw} value={fw}>
+                      {fw}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                  Capacity (optional)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={newCapacity}
+                  onChange={(e) => setNewCapacity(e.target.value)}
+                  placeholder="e.g., 24"
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                  Ratio Target (optional)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={newRatio}
+                  onChange={(e) => setNewRatio(e.target.value)}
+                  placeholder="e.g., 12"
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={saving}
+                className="inline-flex items-center gap-2 rounded-xl bg-sage-800 px-4 py-2 text-sm font-medium text-stone-50 hover:bg-sage-700 disabled:opacity-50 cursor-pointer"
+              >
+                <Save className="h-4 w-4" />
+                {saving ? "Adding..." : "Create Classroom"}
+              </button>
+            </div>
+          </form>
+        )}
 
-          if (isEditing) {
+        <section className="space-y-3">
+          {classrooms.map((cls) => {
+            const isEditing = isAdmin && editingId === cls.id;
+            const program = programMap.get(cls.programId);
+
+            if (isEditing) {
+              return (
+                <div
+                  key={cls.id}
+                  className="rounded-2xl bg-white border-2 border-sage-800/30 p-5 space-y-4 shadow-xs"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                        Classroom Name
+                      </label>
+                      <input
+                        type="text"
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                        Program
+                      </label>
+                      <select
+                        value={editProgramId}
+                        onChange={(e) => setEditProgramId(e.target.value)}
+                        className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                      >
+                        {programs.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} ({p.ageRange})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                        Curriculum Framework
+                      </label>
+                      <select
+                        value={editFramework}
+                        onChange={(e) => setEditFramework(e.target.value)}
+                        className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                      >
+                        {FRAMEWORKS.map((fw) => (
+                          <option key={fw} value={fw}>
+                            {fw}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                        Capacity
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={editCapacity}
+                        onChange={(e) => setEditCapacity(e.target.value)}
+                        placeholder="Optional"
+                        className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                        Ratio Target (students/guide)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={editRatio}
+                        onChange={(e) => setEditRatio(e.target.value)}
+                        placeholder="Optional"
+                        className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingId(null)}
+                      className="rounded-xl border border-stone-200 px-3.5 py-2 text-xs font-medium text-sage-800 hover:bg-stone-50 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void saveEdit(cls.id)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-sage-800 px-4 py-2 text-xs font-medium text-stone-50 hover:bg-sage-700 disabled:opacity-50 cursor-pointer"
+                    >
+                      <Save className="h-3.5 w-3.5" />
+                      {saving ? "Saving..." : "Save"}
+                    </button>
+                  </div>
+                </div>
+              );
+            }
+
             return (
               <div
                 key={cls.id}
-                className="rounded-2xl bg-white border-2 border-sage-800/30 p-5 space-y-4 shadow-xs"
+                className="rounded-2xl bg-white border border-stone-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
               >
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
-                      Classroom Name
-                    </label>
-                    <input
-                      type="text"
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
-                    />
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base font-semibold text-sage-900">{cls.name}</h3>
+                    <span className="rounded-full bg-sage-100 text-sage-800 px-2.5 py-0.5 text-[11px] font-semibold">
+                      {cls.curriculumFramework}
+                    </span>
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
-                      Program
-                    </label>
-                    <select
-                      value={editProgramId}
-                      onChange={(e) => setEditProgramId(e.target.value)}
-                      className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
-                    >
-                      {programs.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} ({p.ageRange})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
-                      Curriculum Framework
-                    </label>
-                    <select
-                      value={editFramework}
-                      onChange={(e) => setEditFramework(e.target.value)}
-                      className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
-                    >
-                      {FRAMEWORKS.map((fw) => (
-                        <option key={fw} value={fw}>
-                          {fw}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
-                      Capacity
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={editCapacity}
-                      onChange={(e) => setEditCapacity(e.target.value)}
-                      placeholder="Optional"
-                      className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
-                      Ratio Target (students/guide)
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={editRatio}
-                      onChange={(e) => setEditRatio(e.target.value)}
-                      placeholder="Optional"
-                      className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
-                    />
-                  </div>
+                  <p className="text-xs text-sage-700/85">
+                    {program ? `${program.name} (${program.ageRange})` : cls.programId}
+                    {cls.capacity !== null ? ` · Capacity: ${cls.capacity}` : ""}
+                    {cls.ratioTarget !== null ? ` · Target Ratio: 1:${cls.ratioTarget}` : ""}
+                  </p>
                 </div>
-                <div className="flex justify-end gap-2">
+                {isAdmin && (
                   <button
                     type="button"
-                    onClick={cancelEdit}
-                    className="rounded-xl border border-stone-200 px-3.5 py-2 text-xs font-medium text-sage-800 hover:bg-stone-50 cursor-pointer"
+                    onClick={() => startEdit(cls)}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-medium text-sage-900 hover:bg-sage-100 transition-colors shrink-0 cursor-pointer"
                   >
-                    Cancel
+                    <Pencil className="h-3.5 w-3.5" />
+                    Edit
                   </button>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void saveEdit(cls.id)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-sage-800 px-4 py-2 text-xs font-medium text-stone-50 hover:bg-sage-700 disabled:opacity-50 cursor-pointer"
-                  >
-                    <Save className="h-3.5 w-3.5" />
-                    {saving ? "Saving..." : "Save"}
-                  </button>
-                </div>
+                )}
               </div>
             );
-          }
+          })}
+        </section>
+      </div>
 
-          return (
-            <div
-              key={cls.id}
-              className="rounded-2xl bg-white border border-stone-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
-            >
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-base font-semibold text-sage-900">{cls.name}</h3>
-                  <span className="rounded-full bg-sage-100 text-sage-800 px-2.5 py-0.5 text-[11px] font-semibold">
-                    {cls.curriculumFramework}
-                  </span>
-                </div>
-                <p className="text-xs text-sage-700/85">
-                  {program ? `${program.name} (${program.ageRange})` : cls.programId}
-                  {cls.capacity !== null ? ` · Capacity: ${cls.capacity}` : ""}
-                  {cls.ratioTarget !== null ? ` · Target Ratio: 1:${cls.ratioTarget}` : ""}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => startEdit(cls)}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-medium text-sage-900 hover:bg-sage-100 transition-colors shrink-0 cursor-pointer"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                Edit
-              </button>
+      {/* Team & Parent Accounts (ADMIN ONLY) */}
+      {isAdmin && (
+        <section className="space-y-4 pt-4 border-t border-stone-200">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-semibold text-sage-900 flex items-center gap-2">
+                <Shield className="h-5 w-5 text-sage-800" />
+                Team &amp; Parent Accounts
+              </h2>
+              <p className="text-sm text-sage-700/80">
+                Invite-only access. Create Lead Guide, Admin, or family-scoped Parent logins here.
+              </p>
             </div>
-          );
-        })}
-      </section>
+            <button
+              type="button"
+              onClick={() => {
+                setShowAddUser((prev) => !prev);
+                setUserFeedback(null);
+              }}
+              className="inline-flex items-center gap-2 rounded-xl bg-terracotta-500 px-4 py-2.5 text-sm font-medium text-white hover:opacity-90 shrink-0 cursor-pointer"
+            >
+              {showAddUser ? <X className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
+              {showAddUser ? "Close" : "Add User"}
+            </button>
+          </div>
+
+          {userFeedback && (
+            <div
+              className={`rounded-xl px-4 py-2.5 text-xs font-medium flex items-center gap-2 ${
+                userFeedback.type === "ok"
+                  ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                  : "bg-red-50 text-red-700 border border-red-200"
+              }`}
+            >
+              {userFeedback.type === "ok" && <CheckCircle2 className="h-4 w-4 shrink-0" />}
+              {userFeedback.text}
+            </div>
+          )}
+
+          {showAddUser && (
+            <form
+              onSubmit={(e) => void handleAddUser(e)}
+              className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3 shadow-xs"
+            >
+              <h3 className="text-sm font-semibold text-sage-900">Create Invite-Only Account</h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  required
+                  value={userFullName}
+                  onChange={(e) => setUserFullName(e.target.value)}
+                  placeholder="Full name"
+                  className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                />
+                <input
+                  type="email"
+                  required
+                  value={userEmail}
+                  onChange={(e) => setUserEmail(e.target.value)}
+                  placeholder="Email address"
+                  className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                />
+                <select
+                  value={userRole}
+                  onChange={(e) => setUserRole(e.target.value as UserRole)}
+                  className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                >
+                  <option value="GUIDE">Lead / Assistant Guide</option>
+                  <option value="PARENT">Parent / Guardian (Family-Scoped)</option>
+                  <option value="ADMIN">Administrator</option>
+                </select>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={userPassword}
+                  onChange={(e) => setUserPassword(e.target.value)}
+                  placeholder="Temporary password (min 8 chars)"
+                  className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                />
+              </div>
+              {userRole === "PARENT" && (
+                <div>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                    Linked Family Household (Parent sees ONLY this family)
+                  </label>
+                  <select
+                    value={userHouseholdId}
+                    onChange={(e) => setUserHouseholdId(e.target.value)}
+                    className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                  >
+                    {households.map((hh) => (
+                      <option key={hh.id} value={hh.id}>
+                        {hh.familyName} {hh.primaryEmail ? `(${hh.primaryEmail})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={userSaving}
+                  className="rounded-xl bg-sage-800 px-4 py-2 text-sm font-medium text-stone-50 hover:bg-sage-700 disabled:opacity-50 cursor-pointer"
+                >
+                  {userSaving ? "Creating..." : "Create Account"}
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="space-y-2.5">
+            {managedUsers.map((u) => {
+              const hh = u.householdId ? householdMap.get(u.householdId) : null;
+              return (
+                <div
+                  key={u.id}
+                  className="rounded-2xl bg-white border border-stone-200 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                >
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-semibold text-sage-900">{u.fullName}</p>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          u.role === "ADMIN"
+                            ? "bg-sage-800 text-stone-50"
+                            : u.role === "GUIDE"
+                            ? "bg-sage-100 text-sage-800"
+                            : "bg-terracotta-100 text-terracotta-500"
+                        }`}
+                      >
+                        {u.role}
+                      </span>
+                      {!u.active && (
+                        <span className="rounded-full bg-red-50 text-red-700 px-2 py-0.5 text-[10px] font-semibold">
+                          Disabled
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-sage-700/80">
+                      {u.email}
+                      {hh ? ` · Household: ${hh.familyName}` : ""}
+                    </p>
+                  </div>
+                  {u.id !== currentUser.id && (
+                    <button
+                      type="button"
+                      onClick={() => void toggleUserActive(u)}
+                      className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-medium text-sage-900 hover:bg-stone-100 shrink-0 cursor-pointer"
+                    >
+                      {u.active ? "Disable" : "Re-enable"}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

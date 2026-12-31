@@ -4,12 +4,14 @@ import {
   Camera,
   CreditCard,
   Home,
+  LogOut,
   MessageSquareHeart,
   Settings,
   ShieldCheck,
   UserPlus,
   Users,
 } from "lucide-react";
+import { AuthGate } from "./components/AuthGate.tsx";
 import { ClassroomHub } from "./components/ClassroomHub.tsx";
 import { StudentsView } from "./components/StudentsView.tsx";
 import { ObservationsView } from "./components/ObservationsView.tsx";
@@ -17,6 +19,8 @@ import { CurriculumView } from "./components/CurriculumView.tsx";
 import { ParentPortalView } from "./components/ParentPortalView.tsx";
 import { SettingsView } from "./components/SettingsView.tsx";
 import type {
+  AuthMeResponse,
+  AuthUser,
   BootstrapResponse,
   CurriculumResponse,
   ObservationItem,
@@ -69,6 +73,11 @@ const NAV_ITEMS: Array<{
 ];
 
 export default function App() {
+  const [authChecking, setAuthChecking] = useState(true);
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const [initialAdminEmail, setInitialAdminEmail] = useState("erik@forbes.academy");
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+
   const [activeNav, setActiveNav] = useState<NavKey>("hub");
   const [selectedClassroomId, setSelectedClassroomId] = useState<string>("");
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
@@ -82,10 +91,36 @@ export default function App() {
     areas: [],
     teksStandards: [],
   });
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/auth/me")
+      .then((res) => res.json() as Promise<AuthMeResponse>)
+      .then((data) => {
+        if (cancelled) return;
+        setNeedsSetup(data.needsSetup);
+        setInitialAdminEmail(data.initialAdminEmail);
+        setAuthUser(data.user);
+        if (data.user?.role === "PARENT") {
+          setViewMode("parent");
+          setActiveNav("parents");
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setAuthUser(null);
+      })
+      .finally(() => {
+        if (!cancelled) setAuthChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const loadAll = useCallback(async (classroomId: string) => {
+    setLoading(true);
     setError(null);
     const qs = classroomId ? `?classroomId=${encodeURIComponent(classroomId)}` : "";
     try {
@@ -95,6 +130,16 @@ export default function App() {
         fetch(`/api/observations${qs}`),
         fetch("/api/curriculum"),
       ]);
+
+      if (
+        bootRes.status === 401 ||
+        stuRes.status === 401 ||
+        obsRes.status === 401 ||
+        curRes.status === 401
+      ) {
+        setAuthUser(null);
+        return;
+      }
 
       if (!bootRes.ok || !stuRes.ok || !obsRes.ok || !curRes.ok) {
         throw new Error("One or more API endpoints failed to respond.");
@@ -119,11 +164,90 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!authUser) return;
     void loadAll(selectedClassroomId);
-  }, [loadAll, selectedClassroomId]);
+  }, [authUser, loadAll, selectedClassroomId]);
+
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    setAuthUser(null);
+    setNeedsSetup(false);
+    setStudents([]);
+    setObservations([]);
+    setSelectedStudentId(null);
+    setActiveNav("hub");
+    setViewMode("guide");
+  }
+
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-stone-50 flex items-center justify-center text-sm text-sage-700">
+        Verifying session...
+      </div>
+    );
+  }
+
+  if (!authUser) {
+    return (
+      <AuthGate
+        needsSetup={needsSetup}
+        initialAdminEmail={initialAdminEmail}
+        onAuthenticated={(user) => {
+          setNeedsSetup(false);
+          setAuthUser(user);
+          if (user.role === "PARENT") {
+            setViewMode("parent");
+            setActiveNav("parents");
+          } else {
+            setViewMode("guide");
+            setActiveNav("hub");
+          }
+        }}
+      />
+    );
+  }
+
+  // Strictly scoped Parent-only shell
+  if (authUser.role === "PARENT") {
+    return (
+      <div className="min-h-screen bg-stone-50 text-sage-900">
+        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-stone-200 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <img src="/icon.svg" alt="Forbes Academy" className="h-8 w-8 rounded-lg" />
+            <div>
+              <p className="text-sm font-semibold text-sage-800 leading-none">Forbes Academy</p>
+              <p className="text-[11px] text-sage-700/80 mt-0.5">{authUser.fullName} · Family Portal</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-medium text-sage-800 hover:bg-stone-100 cursor-pointer"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Sign Out
+          </button>
+        </header>
+        <main className="max-w-4xl mx-auto px-4 sm:px-6 py-6">
+          {loading ? (
+            <div className="rounded-2xl bg-white border border-stone-200 p-10 text-center text-sm text-sage-700">
+              Loading your family portal...
+            </div>
+          ) : (
+            <ParentPortalView students={students} />
+          )}
+        </main>
+      </div>
+    );
+  }
 
   const selectedClassroomName =
     bootstrap?.classrooms.find((c) => c.id === selectedClassroomId)?.name ?? "All Classrooms";
+
+  const visibleNavItems =
+    authUser.role === "ADMIN"
+      ? NAV_ITEMS
+      : NAV_ITEMS.filter((item) => item.key !== "settings");
 
   function openStudent(id: string) {
     setSelectedStudentId(id);
@@ -183,7 +307,7 @@ export default function App() {
         </div>
 
         <nav className="flex-1 space-y-1" aria-label="Primary navigation">
-          {NAV_ITEMS.map((item) => {
+          {visibleNavItems.map((item) => {
             const Icon = item.icon;
             const isActive = item.key === activeNav;
             return (
@@ -208,22 +332,30 @@ export default function App() {
           })}
         </nav>
 
-        <div className="mt-6 rounded-xl bg-sage-100/70 p-3 text-xs text-sage-800 border border-sage-800/10">
+        <div className="mt-6 rounded-xl bg-sage-100/70 p-3 text-xs text-sage-800 border border-sage-800/10 space-y-2">
           <div className="flex items-center gap-2 font-medium">
             <ShieldCheck className="h-4 w-4 text-sage-800 shrink-0" />
-            <span>Phase 1 Classroom MVP</span>
+            <span className="truncate">{authUser.fullName}</span>
           </div>
-          <p className="mt-1 text-sage-700/90 leading-relaxed">
-            Running on local Cloudflare D1 with synthetic demo data. Zero real student PII is stored in Git.
+          <p className="text-[11px] text-sage-700/90 truncate">
+            {authUser.role} · {authUser.email}
           </p>
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-white border border-sage-800/15 px-2.5 py-1.5 text-[11px] font-semibold text-sage-900 hover:bg-stone-50 cursor-pointer"
+          >
+            <LogOut className="h-3 w-3" />
+            Sign Out
+          </button>
         </div>
       </aside>
 
       {/* Main Content */}
       <div className="flex-1 md:pl-64 lg:pl-72 pb-24 md:pb-12">
-        {/* Top Bar (Guide/Parent Switch + Mobile Classroom Picker) */}
+        {/* Top Bar */}
         <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-stone-200 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 md:hidden">
+          <div className="flex items-center gap-2 md:hidden">
             <img src="/icon.svg" alt="Forbes Academy" className="h-8 w-8 rounded-lg" />
             <select
               value={selectedClassroomId}
@@ -241,56 +373,68 @@ export default function App() {
                 </option>
               ))}
             </select>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveNav("settings");
-                setViewMode("guide");
-                setSelectedStudentId(null);
-              }}
-              aria-label="Open Settings & Classrooms"
-              className={`rounded-lg p-1.5 border transition-colors cursor-pointer ${
-                activeNav === "settings"
-                  ? "bg-sage-800 text-stone-50 border-sage-800"
-                  : "bg-stone-50 text-sage-800 border-stone-200"
-              }`}
-            >
-              <Settings className="h-4 w-4" />
-            </button>
+            {authUser.role === "ADMIN" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveNav("settings");
+                  setViewMode("guide");
+                  setSelectedStudentId(null);
+                }}
+                aria-label="Open Settings & Classrooms"
+                className={`rounded-lg p-1.5 border transition-colors cursor-pointer ${
+                  activeNav === "settings"
+                    ? "bg-sage-800 text-stone-50 border-sage-800"
+                    : "bg-stone-50 text-sage-800 border-stone-200"
+                }`}
+              >
+                <Settings className="h-4 w-4" />
+              </button>
+            )}
           </div>
 
           <div className="hidden md:flex items-center gap-2 text-xs text-sage-700">
             <span className="h-2 w-2 rounded-full bg-emerald-600" />
             <span>
-              D1 Connected · {bootstrap?.stats.students ?? 0} students ·{" "}
+              Secured D1 · {bootstrap?.stats.students ?? 0} students ·{" "}
               {bootstrap?.stats.curriculumItems ?? 0} lessons ·{" "}
               {bootstrap?.stats.teksStandards ?? 0} TEKS
             </span>
           </div>
 
-          {/* Guide View / Parent View Toggle */}
-          <div className="inline-flex rounded-xl bg-stone-100 p-1 border border-stone-200">
+          <div className="flex items-center gap-2">
+            {/* Guide View / Parent View Toggle */}
+            <div className="inline-flex rounded-xl bg-stone-100 p-1 border border-stone-200">
+              <button
+                type="button"
+                onClick={() => handleViewModeToggle("guide")}
+                className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                  viewMode === "guide"
+                    ? "bg-white text-sage-900 shadow-xs"
+                    : "text-sage-700/70 hover:text-sage-900"
+                }`}
+              >
+                Guide View
+              </button>
+              <button
+                type="button"
+                onClick={() => handleViewModeToggle("parent")}
+                className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                  viewMode === "parent"
+                    ? "bg-white text-sage-900 shadow-xs"
+                    : "text-sage-700/70 hover:text-sage-900"
+                }`}
+              >
+                Parent View
+              </button>
+            </div>
             <button
               type="button"
-              onClick={() => handleViewModeToggle("guide")}
-              className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                viewMode === "guide"
-                  ? "bg-white text-sage-900 shadow-xs"
-                  : "text-sage-700/70 hover:text-sage-900"
-              }`}
+              onClick={() => void handleLogout()}
+              aria-label="Sign out"
+              className="md:hidden rounded-lg p-1.5 border border-stone-200 bg-stone-50 text-sage-800 cursor-pointer"
             >
-              Guide View
-            </button>
-            <button
-              type="button"
-              onClick={() => handleViewModeToggle("parent")}
-              className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                viewMode === "parent"
-                  ? "bg-white text-sage-900 shadow-xs"
-                  : "text-sage-700/70 hover:text-sage-900"
-              }`}
-            >
-              Parent View
+              <LogOut className="h-4 w-4" />
             </button>
           </div>
         </header>
@@ -304,7 +448,7 @@ export default function App() {
 
           {loading ? (
             <div className="rounded-2xl bg-white border border-stone-200 p-10 text-center text-sm text-sage-700">
-              Bootstrapping Forbes Academy D1 database...
+              Loading Forbes Academy workspace...
             </div>
           ) : activeNav === "hub" ? (
             <ClassroomHub
@@ -341,8 +485,9 @@ export default function App() {
             />
           ) : activeNav === "parents" ? (
             <ParentPortalView students={students} />
-          ) : activeNav === "settings" ? (
+          ) : activeNav === "settings" && authUser.role === "ADMIN" ? (
             <SettingsView
+              currentUser={authUser}
               classrooms={bootstrap?.classrooms ?? []}
               programs={bootstrap?.programs ?? []}
               onUpdated={() => void loadAll(selectedClassroomId)}
@@ -381,27 +526,29 @@ export default function App() {
         aria-label="Mobile navigation"
       >
         <div className="grid grid-cols-5">
-          {NAV_ITEMS.filter((item) => item.mobile).map((item) => {
-            const Icon = item.icon;
-            const isActive = item.key === activeNav;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => {
-                  setActiveNav(item.key);
-                  setViewMode(item.key === "parents" ? "parent" : "guide");
-                  if (item.key !== "students") setSelectedStudentId(null);
-                }}
-                className={`flex flex-col items-center justify-center py-2.5 gap-1 text-[11px] font-medium transition-colors cursor-pointer ${
-                  isActive ? "text-sage-800" : "text-sage-700/60"
-                }`}
-              >
-                <Icon className="h-5 w-5" />
-                <span className="truncate max-w-full px-1">{item.shortLabel}</span>
-              </button>
-            );
-          })}
+          {visibleNavItems
+            .filter((item) => item.mobile)
+            .map((item) => {
+              const Icon = item.icon;
+              const isActive = item.key === activeNav;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => {
+                    setActiveNav(item.key);
+                    setViewMode(item.key === "parents" ? "parent" : "guide");
+                    if (item.key !== "students") setSelectedStudentId(null);
+                  }}
+                  className={`flex flex-col items-center justify-center py-2.5 gap-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                    isActive ? "text-sage-800" : "text-sage-700/60"
+                  }`}
+                >
+                  <Icon className="h-5 w-5" />
+                  <span className="truncate max-w-full px-1">{item.shortLabel}</span>
+                </button>
+              );
+            })}
         </div>
       </nav>
     </div>
