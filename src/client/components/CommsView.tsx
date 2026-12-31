@@ -20,9 +20,10 @@ import type {
 
 interface CommsViewProps {
   classrooms: Classroom[];
+  onUnreadChanged?: () => void;
 }
 
-export function CommsView({ classrooms }: CommsViewProps) {
+export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
   const [tab, setTab] = useState<"messages" | "newsletters" | "signups">("messages");
   const [toast, setToast] = useState<string | null>(null);
 
@@ -57,21 +58,48 @@ export function CommsView({ classrooms }: CommsViewProps) {
     window.setTimeout(() => setToast(null), 3000);
   }
 
-  const loadMessages = useCallback(async (hhId?: string) => {
-    const qs = hhId ? `?householdId=${encodeURIComponent(hhId)}` : "";
-    const res = await fetch(`/api/messages${qs}`);
-    if (!res.ok) return;
-    const data = (await res.json()) as {
-      threads: MessageThreadSummary[];
-      activeHouseholdId: string | null;
-      messages: MessageItem[];
-      quietHours: string;
-    };
-    setThreads(data.threads);
-    setActiveHouseholdId(hhId || data.activeHouseholdId || "");
-    setThreadMessages(data.messages);
-    setQuietHours(data.quietHours);
-  }, []);
+  const markThreadRead = useCallback(
+    async (householdId: string) => {
+      if (!householdId) return;
+      const res = await fetch("/api/messages/mark-read", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ householdId }),
+      });
+      if (res.ok) {
+        onUnreadChanged?.();
+      }
+    },
+    [onUnreadChanged]
+  );
+
+  const loadMessages = useCallback(
+    async (hhId?: string, shouldMarkRead = false) => {
+      const qs = hhId ? `?householdId=${encodeURIComponent(hhId)}` : "";
+      const res = await fetch(`/api/messages${qs}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        threads: MessageThreadSummary[];
+        activeHouseholdId: string | null;
+        messages: MessageItem[];
+        quietHours: string;
+      };
+      const resolvedHh = hhId || data.activeHouseholdId || "";
+      setThreads(data.threads);
+      setActiveHouseholdId(resolvedHh);
+      setThreadMessages(data.messages);
+      setQuietHours(data.quietHours);
+
+      const targetThread = data.threads.find((t) => t.householdId === resolvedHh);
+      if (shouldMarkRead && resolvedHh && (targetThread?.unreadCount ?? 0) > 0) {
+        await markThreadRead(resolvedHh);
+        setThreads((prev) =>
+          prev.map((t) => (t.householdId === resolvedHh ? { ...t, unreadCount: 0 } : t))
+        );
+      }
+    },
+    [markThreadRead]
+  );
 
   const loadNewsletters = useCallback(async () => {
     const res = await fetch("/api/newsletters");
@@ -88,10 +116,19 @@ export function CommsView({ classrooms }: CommsViewProps) {
   }, []);
 
   useEffect(() => {
-    void loadMessages();
+    void loadMessages(undefined, true);
     void loadNewsletters();
     void loadSignups();
   }, [loadMessages, loadNewsletters, loadSignups]);
+
+  // Live 15-second auto-refresh while viewing Direct Messages
+  useEffect(() => {
+    if (tab !== "messages") return;
+    const id = window.setInterval(() => {
+      void loadMessages(activeHouseholdId || undefined, true);
+    }, 15_000);
+    return () => window.clearInterval(id);
+  }, [tab, activeHouseholdId, loadMessages]);
 
   async function handleSendMessage(e: React.FormEvent) {
     e.preventDefault();
@@ -103,7 +140,8 @@ export function CommsView({ classrooms }: CommsViewProps) {
     });
     if (res.ok) {
       setDraftMessage("");
-      await loadMessages(activeHouseholdId);
+      await loadMessages(activeHouseholdId, false);
+      onUnreadChanged?.();
     }
   }
 
@@ -166,6 +204,8 @@ export function CommsView({ classrooms }: CommsViewProps) {
     }
   }
 
+  const totalUnread = threads.reduce((sum, t) => sum + (t.unreadCount ?? 0), 0);
+
   return (
     <div className="space-y-5">
       <div>
@@ -191,6 +231,11 @@ export function CommsView({ classrooms }: CommsViewProps) {
         >
           <MessageSquare className="h-3.5 w-3.5" />
           Direct Messages
+          {totalUnread > 0 && (
+            <span className="rounded-full bg-[#EDD015] text-[#26133B] px-1.5 py-0.5 text-[10px] font-bold">
+              {totalUnread}
+            </span>
+          )}
         </button>
         <button
           type="button"
@@ -239,7 +284,7 @@ export function CommsView({ classrooms }: CommsViewProps) {
                 <button
                   key={t.householdId}
                   type="button"
-                  onClick={() => void loadMessages(t.householdId)}
+                  onClick={() => void loadMessages(t.householdId, true)}
                   className={`w-full text-left rounded-xl p-2.5 transition-colors cursor-pointer ${
                     activeHouseholdId === t.householdId
                       ? "bg-sage-100 text-sage-900 border border-sage-800/20"
@@ -248,11 +293,15 @@ export function CommsView({ classrooms }: CommsViewProps) {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold truncate">{t.familyName}</span>
-                    {t.messageCount > 0 && (
-                      <span className="rounded-full bg-sage-800 text-white px-1.5 py-0.5 text-[10px]">
+                    {(t.unreadCount ?? 0) > 0 ? (
+                      <span className="rounded-full bg-[#EDD015] text-[#26133B] px-1.5 py-0.5 text-[10px] font-bold">
+                        {t.unreadCount} new
+                      </span>
+                    ) : t.messageCount > 0 ? (
+                      <span className="rounded-full bg-stone-200 text-sage-700 px-1.5 py-0.5 text-[10px]">
                         {t.messageCount}
                       </span>
-                    )}
+                    ) : null}
                   </div>
                   <p className="text-[11px] text-sage-700/75 truncate mt-0.5">
                     {t.lastMessage ? t.lastMessage.body : "No messages yet"}

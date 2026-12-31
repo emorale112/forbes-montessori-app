@@ -32,6 +32,7 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
   const [attendanceStatus, setAttendanceStatus] = useState<string | null>(null);
 
   const [messages, setMessages] = useState<MessageItem[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [quietHours, setQuietHours] = useState("");
   const [draftMsg, setDraftMsg] = useState("");
 
@@ -79,10 +80,11 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
     const msgQs = activeHouseholdId
       ? `?householdId=${encodeURIComponent(activeHouseholdId)}`
       : "";
-    const [mRes, nRes, sRes] = await Promise.all([
+    const [mRes, nRes, sRes, uRes] = await Promise.all([
       fetch(`/api/messages${msgQs}`),
       fetch("/api/newsletters"),
       fetch("/api/signups"),
+      fetch("/api/messages/unread"),
     ]);
     if (mRes.ok) {
       const mData = (await mRes.json()) as { messages: MessageItem[]; quietHours: string };
@@ -97,11 +99,37 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
       const sData = (await sRes.json()) as { events: SignupEventItem[] };
       setSignupEvents(sData.events);
     }
+    if (uRes.ok) {
+      const uData = (await uRes.json()) as { totalUnread?: number };
+      setUnreadCount(uData.totalUnread ?? 0);
+    }
   }, [selectedId, students]);
 
   useEffect(() => {
     void loadFamilyComms();
   }, [loadFamilyComms]);
+
+  // Live 15-second auto-refresh for parent messages & community updates
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      void loadFamilyComms();
+    }, 15_000);
+    return () => window.clearInterval(id);
+  }, [loadFamilyComms]);
+
+  // Mark thread read automatically when family opens Messages tab
+  useEffect(() => {
+    if (tab !== "messages" || unreadCount === 0) return;
+    const activeHouseholdId =
+      students.find((s) => s.id === selectedId)?.householdId ?? students[0]?.householdId;
+    void fetch("/api/messages/mark-read", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ householdId: activeHouseholdId }),
+    }).then((res) => {
+      if (res.ok) setUnreadCount(0);
+    });
+  }, [tab, unreadCount, selectedId, students]);
 
   async function handleSendParentMsg(e: React.FormEvent) {
     e.preventDefault();
@@ -198,6 +226,11 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
             >
               <Icon className="h-3.5 w-3.5" />
               {t.label}
+              {t.key === "messages" && unreadCount > 0 && (
+                <span className="rounded-full bg-[#EDD015] text-[#26133B] px-1.5 py-0.5 text-[10px] font-bold">
+                  {unreadCount}
+                </span>
+              )}
             </button>
           );
         })}

@@ -405,9 +405,9 @@ const GUIDE_SECTIONS: GuideSection[] = [
     ],
     steps: [
       {
-        heading: "Direct 1:1 Messaging with Quiet Hours",
+        heading: "Direct 1:1 Messaging with Live Unread Badges",
         detail:
-          "Message families cleanly inside household threads. A clear Quiet Hours reminder (Mon–Fri 5:30 PM – 7:30 AM & Weekends) sets healthy boundaries for guides.",
+          "Message families cleanly inside household threads with a Quiet Hours reminder (Mon–Fri 5:30 PM – 7:30 AM & Weekends). Both staff and parent portals auto-refresh every 15 seconds and show gold unread badges so replies are never missed.",
       },
       {
         heading: "Newsletter Studio",
@@ -438,8 +438,23 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Admin-Only Live Lead Activity Dashboard",
+    title: "Live Two-Way Messaging Auto-Refresh & Unread Badges",
     commit: "latest",
+    items: [
+      {
+        type: "Added",
+        text: "Per-user unread message tracking (message_reads) with gold unread badges on sidebar/mobile Comms nav, family threads, and Parent Portal Messages.",
+      },
+      {
+        type: "Added",
+        text: "15-second live auto-refresh for both staff and parent threads with automatic mark-read sync.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Admin-Only Live Lead Activity Dashboard",
+    commit: "24c2ab0",
     items: [
       {
         type: "Added",

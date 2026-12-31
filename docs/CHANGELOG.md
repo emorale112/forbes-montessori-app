@@ -4,7 +4,14 @@
 
 ---
 
-## 2026-12-31 — Admin-Only Live Lead Activity Dashboard *(latest)*
+## 2026-12-31 — Live Two-Way Messaging Auto-Refresh & Unread Badges *(latest)*
+- **Added:** `message_reads` D1 table plus `GET /api/messages/unread` and `POST /api/messages/mark-read` endpoints strictly scoped to each user's role/household.
+- **Added:** Gold **unread message badges** on the **Community & Comms** sidebar/mobile nav items, per-family thread list, and Parent Portal **Messages** tab.
+- **Added:** **15-second live auto-refresh** on both staff **Direct Messages** and Parent Portal **Messages**, plus automatic mark-read sync when a thread is opened or replied to.
+
+---
+
+## 2026-12-31 — Admin-Only Live Lead Activity Dashboard (`24c2ab0`)
 - **Added:** Dedicated **`Lead Activity (Live)`** tab (`AdminActivityView.tsx`, strictly `ADMIN`-only in nav and `403` for `GUIDE`/`PARENT` on the API) that auto-refreshes every 30 seconds with a date picker for prior school days.
 - **Added:** School-wide Pulse KPI strip, per-lead daily utilization cards (sign-in time, 7-day consistency, observations/published/media, non-negotiables, attendance, care logs, medications, lesson updates, and parent messages), and a filterable real-time Activity Stream.
 - **Changed:** Decluttered **Settings** by replacing the inline activity block with a compact **Open Live Dashboard →** shortcut.

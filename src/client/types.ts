@@ -308,6 +308,7 @@ export interface MessageThreadSummary {
   familyName: string;
   primaryEmail: string | null;
   messageCount: number;
+  unreadCount?: number;
   lastMessage: { body: string; createdAt: string; senderName: string } | null;
 }
 

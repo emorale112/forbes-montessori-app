@@ -124,6 +124,8 @@ export default function App() {
   const [globalToast, setGlobalToast] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"guide" | "parent">("guide");
   const [medRefreshTrigger, setMedRefreshTrigger] = useState(0);
+  const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
+  const [commsRefreshTrigger, setCommsRefreshTrigger] = useState(0);
 
   const [bootstrap, setBootstrap] = useState<BootstrapResponse | null>(null);
   const [students, setStudents] = useState<StudentSummary[]>([]);
@@ -211,6 +213,27 @@ export default function App() {
     if (!authUser) return;
     void loadAll(selectedClassroomId);
   }, [authUser, loadAll, selectedClassroomId]);
+
+  useEffect(() => {
+    if (!authUser || authUser.role === "PARENT") return;
+    let cancelled = false;
+    const pollUnread = async () => {
+      try {
+        const res = await fetch("/api/messages/unread");
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { totalUnread?: number };
+        if (!cancelled) setUnreadMessagesCount(data.totalUnread ?? 0);
+      } catch {
+        // ignore transient network errors
+      }
+    };
+    void pollUnread();
+    const id = window.setInterval(() => void pollUnread(), 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [authUser, commsRefreshTrigger]);
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -412,6 +435,11 @@ export default function App() {
               >
                 <Icon className="h-4 w-4 shrink-0" />
                 <span className="truncate">{item.label}</span>
+                {item.key === "comms" && unreadMessagesCount > 0 && (
+                  <span className="ml-auto rounded-full bg-[#EDD015] text-[#26133B] px-2 py-0.5 text-[10px] font-bold">
+                    {unreadMessagesCount}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -651,7 +679,10 @@ export default function App() {
               onCreated={() => void loadAll(selectedClassroomId, { silent: true })}
             />
           ) : activeNav === "comms" ? (
-            <CommsView classrooms={bootstrap?.classrooms ?? []} />
+            <CommsView
+              classrooms={bootstrap?.classrooms ?? []}
+              onUnreadChanged={() => setCommsRefreshTrigger((n) => n + 1)}
+            />
           ) : activeNav === "parents" ? (
             <ParentPortalView students={students} />
           ) : activeNav === "help" ? (
@@ -728,7 +759,14 @@ export default function App() {
                     isActive ? "text-sage-800" : "text-sage-700/60"
                   }`}
                 >
-                  <Icon className="h-5 w-5" />
+                  <span className="relative">
+                    <Icon className="h-5 w-5" />
+                    {item.key === "comms" && unreadMessagesCount > 0 && (
+                      <span className="absolute -top-1.5 -right-2 rounded-full bg-[#EDD015] text-[#26133B] px-1 text-[9px] font-bold leading-tight min-w-[16px] text-center">
+                        {unreadMessagesCount}
+                      </span>
+                    )}
+                  </span>
                   <span className="truncate max-w-full px-1">{item.shortLabel}</span>
                 </button>
               );

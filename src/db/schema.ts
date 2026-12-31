@@ -388,6 +388,20 @@ export const messages = sqliteTable("messages", {
   createdAt: text("created_at").notNull(),
 });
 
+export const messageReads = sqliteTable(
+  "message_reads",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    householdId: text("household_id")
+      .notNull()
+      .references(() => households.id, { onDelete: "cascade" }),
+    lastReadAt: text("last_read_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.householdId] })]
+);
+
 export const newsletters = sqliteTable("newsletters", {
   id: text("id").primaryKey(),
   /** NULL means whole school */

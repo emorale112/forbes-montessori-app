@@ -172,7 +172,7 @@ Open **Curriculum & TEKS** to manage the school's 3-layer curriculum:
 
 Open **Community & Comms** to stay connected with families inside one calm platform:
 
-- **Direct 1:1 Parent Messaging:** Thread-by-family inbox with a visible **Quiet Hours** reminder (`Mon–Fri 5:30 PM – 7:30 AM & Weekends`).
+- **Direct 1:1 Parent Messaging:** Thread-by-family inbox with a visible **Quiet Hours** reminder (`Mon–Fri 5:30 PM – 7:30 AM & Weekends`), **gold unread message badges** (on the sidebar, mobile nav, and family list), and **15-second live auto-refresh** so replies show up automatically on both sides without reloading.
 - **Newsletter Studio:** Draft and publish monthly newsletters targeted to either a **specific classroom** or the **Whole School**. Families only see `Published` newsletters relevant to their children.
 - **Parent Signups:** Create signup events for Parent-Teacher Conferences, classroom volunteering, events, or supplies with customizable time slots and capacities.
 - **Strict Family Privacy:** Parent logins can **only** view their own linked household's children, `Published` observations/photos, care logs, published newsletters, messages, and signup slots. Internal notes, draft observations, medications, and other families' data are strictly blocked server-side.

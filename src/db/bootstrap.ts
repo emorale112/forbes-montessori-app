@@ -198,6 +198,12 @@ const SCHEMA_STATEMENTS = [
     body TEXT NOT NULL,
     created_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS message_reads (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE cascade,
+    household_id TEXT NOT NULL REFERENCES households(id) ON DELETE cascade,
+    last_read_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, household_id)
+  )`,
   `CREATE TABLE IF NOT EXISTS newsletters (
     id TEXT PRIMARY KEY NOT NULL,
     classroom_id TEXT REFERENCES classrooms(id) ON DELETE set null,

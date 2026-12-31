@@ -13,6 +13,7 @@ import {
   lessonTeksLinks,
   mediaAssets,
   medicationLogs,
+  messageReads,
   messages,
   newsletters,
   observations,
@@ -530,6 +531,63 @@ phase2.get("/care-logs", async (c) => {
 
 const QUIET_HOURS_NOTICE = "Mon–Fri 5:30 PM – 7:30 AM & Weekends";
 
+phase2.get("/messages/unread", async (c) => {
+  const user = c.get("user");
+  const db = drizzle(c.env.DB);
+
+  const [allMsgs, readRows] = await Promise.all([
+    user.role === "PARENT"
+      ? user.householdId
+        ? db.select().from(messages).where(eq(messages.householdId, user.householdId))
+        : Promise.resolve([])
+      : db.select().from(messages),
+    db.select().from(messageReads).where(eq(messageReads.userId, user.id)),
+  ]);
+
+  const readMap = new Map(readRows.map((r) => [r.householdId, r.lastReadAt]));
+  const byHousehold: Record<string, number> = {};
+  let totalUnread = 0;
+
+  for (const m of allMsgs) {
+    if (user.role === "PARENT") {
+      if (m.senderUserId === user.id) continue;
+    } else {
+      if (m.senderRole !== "PARENT") continue;
+    }
+    const lastRead = readMap.get(m.householdId);
+    if (!lastRead || m.createdAt > lastRead) {
+      byHousehold[m.householdId] = (byHousehold[m.householdId] ?? 0) + 1;
+      totalUnread += 1;
+    }
+  }
+
+  return c.json({ totalUnread, byHousehold });
+});
+
+phase2.post("/messages/mark-read", async (c) => {
+  const user = c.get("user");
+  const body = (await c.req.json().catch(() => ({}))) as { householdId?: string };
+  const householdId = user.role === "PARENT" ? user.householdId : body.householdId?.trim();
+  if (!householdId) {
+    return c.json({ error: "householdId is required." }, 400);
+  }
+
+  const lastReadAt = new Date().toISOString();
+  await drizzle(c.env.DB)
+    .insert(messageReads)
+    .values({
+      userId: user.id,
+      householdId,
+      lastReadAt,
+    })
+    .onConflictDoUpdate({
+      target: [messageReads.userId, messageReads.householdId],
+      set: { lastReadAt },
+    });
+
+  return c.json({ ok: true, householdId, lastReadAt });
+});
+
 phase2.get("/messages", async (c) => {
   const user = c.get("user");
   const db = drizzle(c.env.DB);
@@ -552,15 +610,24 @@ phase2.get("/messages", async (c) => {
     });
   }
 
-  const [hhRows, allMsgs] = await Promise.all([
+  const [hhRows, allMsgs, readRows] = await Promise.all([
     db.select().from(households).orderBy(asc(households.familyName)),
     db.select().from(messages).orderBy(asc(messages.createdAt)),
+    db.select().from(messageReads).where(eq(messageReads.userId, user.id)),
   ]);
 
+  const readMap = new Map(readRows.map((r) => [r.householdId, r.lastReadAt]));
   const countByHh = new Map<string, number>();
+  const unreadByHh = new Map<string, number>();
   const lastByHh = new Map<string, { body: string; createdAt: string; senderName: string }>();
   for (const m of allMsgs) {
     countByHh.set(m.householdId, (countByHh.get(m.householdId) ?? 0) + 1);
+    if (m.senderRole === "PARENT") {
+      const lastRead = readMap.get(m.householdId);
+      if (!lastRead || m.createdAt > lastRead) {
+        unreadByHh.set(m.householdId, (unreadByHh.get(m.householdId) ?? 0) + 1);
+      }
+    }
     lastByHh.set(m.householdId, {
       body: m.body,
       createdAt: m.createdAt,
@@ -573,6 +640,7 @@ phase2.get("/messages", async (c) => {
     familyName: hh.familyName,
     primaryEmail: hh.primaryEmail,
     messageCount: countByHh.get(hh.id) ?? 0,
+    unreadCount: unreadByHh.get(hh.id) ?? 0,
     lastMessage: lastByHh.get(hh.id) ?? null,
   }));
 
@@ -602,8 +670,9 @@ phase2.post("/messages", async (c) => {
 
   const id = createId("msg");
   const now = new Date().toISOString();
+  const db = drizzle(c.env.DB);
 
-  await drizzle(c.env.DB).insert(messages).values({
+  await db.insert(messages).values({
     id,
     householdId,
     senderUserId: user.id,
@@ -612,6 +681,18 @@ phase2.post("/messages", async (c) => {
     body: text,
     createdAt: now,
   });
+
+  await db
+    .insert(messageReads)
+    .values({
+      userId: user.id,
+      householdId,
+      lastReadAt: now,
+    })
+    .onConflictDoUpdate({
+      target: [messageReads.userId, messageReads.householdId],
+      set: { lastReadAt: now },
+    });
 
   return c.json(
     {
