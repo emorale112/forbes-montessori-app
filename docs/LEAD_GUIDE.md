@@ -1,0 +1,160 @@
+# Forbes Academy Montessori — Lead Guide & Assistant Working Handbook
+
+> *"Put heart, soul, and passion into everything you do."*
+>
+> Live Portal: **https://portal.forbes.academy**
+> Quick Camera Companion (Phone Mode): **https://portal.forbes.academy/?mode=capture**
+
+This is a living, plain-English handbook for Forbes Academy Montessori Lead Guides, Assistants, and Administrators. The same guide is built directly into the portal under **Lead Guide & Help** so staff can search it right from the classroom iPad.
+
+---
+
+## 1. Getting Started & iPad Setup
+
+### First-Time Sign In
+1. Open **https://portal.forbes.academy** in Safari on your classroom iPad (or Chrome/Safari on desktop).
+2. Sign in using your Forbes Academy staff account created by the administrator.
+3. If you received a **Set Password** invite link, open it within 48 hours to choose your password.
+
+### Add to iPad Home Screen (Recommended)
+1. In Safari on the iPad, tap the **Share** button (square with an arrow pointing up).
+2. Tap **Add to Home Screen**.
+3. Keep the name **Forbes Academy** and tap **Add**.
+4. The portal now opens full-screen like a native app, with portrait-friendly bottom navigation and full-width workspace layout.
+
+### Switching Classrooms & Previewing Parent View
+- Use the **Active Classroom** dropdown (sidebar on landscape iPad/desktop, top bar on portrait iPad/phone) to scope your dashboard, students, observations, and medication alarms to your room.
+- Use the **Guide View / Parent View** toggle in the top bar anytime to preview exactly what families see—only **Published** observations, parent-friendly lesson summaries, newsletters, and signups appear to families.
+
+---
+
+## 2. Quick Camera Companion (Phone Mode)
+
+The **Quick Camera Companion** turns a phone into a fast, PII-safe classroom camera—no App Store download or separate account required.
+
+### How to Open & Install on a Phone
+- **Direct URL:** Open **https://portal.forbes.academy/?mode=capture** on an iPhone or Android phone and sign in with your staff account.
+- **Add to Phone Home Screen:**
+  - *iPhone (Safari):* Tap **Share → Add to Home Screen → Add**.
+  - *Android (Chrome):* Tap **⋮ Menu → Install app / Add to Home screen**.
+- **From Inside the Portal:** Tap the gold **Quick Camera Mode** button in the sidebar (or **Camera** in the top bar on portrait iPad/phone).
+
+### The 10-Second Classroom Workflow
+1. **Take Photo** or **Record Video** — launches the rear camera directly (`capture="environment"`). You can snap multiple photos/videos in one batch, or tap **Choose from Device Files** if needed.
+2. **Tag Children** — tap large, thumb-friendly student chips for one child or a group.
+3. **Optional Quick Caption** — type a short note or tap **Dictate** to speak a quick observation using Voice-to-Text.
+4. **Upload Privately** — streams photos/videos straight into Forbes Academy's private Cloudflare R2 storage and attaches them to a new observation.
+   - By default, captures save as **Draft for Lead Review on iPad** so you can expand the note, link a Montessori lesson, or approve before publishing to parents.
+   - You can also switch the dropdown to **Publish Directly to Parent Portal** or **Internal Guide Note Only**.
+
+### How Student PII Is Protected
+- **Never saved to personal Camera Roll:** Camera captures stay in browser memory only during upload and are immediately cleared after upload finishes—they never mingle with personal iCloud or Google Photos libraries.
+- **First Name + Last Initial only:** The phone screen shows minimal identifiers (e.g., `Sofia A.`). Full last names, parent contact info, birthdates, allergies, and medication schedules are never shown in Quick Camera Mode.
+- **Private authenticated storage:** Files are stored in a private Cloudflare R2 bucket and served only through authenticated portal links—never public URLs.
+- **One-Tap Lock:** Tap **Lock** in the top-right corner to sign out immediately when finished or passing a phone off.
+
+---
+
+## 3. Today's Guide Dashboard (Classroom Hub)
+
+Open **Classroom Hub** each morning to keep the room calm, compliant, and on track:
+
+- **Daily Non-Negotiables** — school-wide or classroom checklists (allergy cabinet check, attendance/ratio check, morning observations, toddler care logs, closing reset).
+  - Auto-resets every morning by date.
+  - Records **who** checked off each item and **when**.
+  - Tap **+ Add** to customize classroom-specific non-negotiables.
+- **Guide To-Do List** — quick one-off reminders like shelf repairs, material prep, or supply orders with optional due dates.
+- **Quick Daily Attendance** — one-tap `Present`, `Ext. Day`, or `Absent` toggles per child.
+- **Infant / Toddler Daily Care Logs** — quickly record `MEAL`, `NAP`, `DIAPER`, `SUPPLIES NEEDED`, or `MOOD` entries that share cleanly with the child's family.
+- **Ready to Present (Planned Lessons)** — any lesson marked **Planned** on a student's profile surfaces here automatically. Tap **Mark Presented** right after giving the lesson.
+- **Follow-the-Child Nudges** — gentle reminders showing students who have not had an observation logged in 7+ days and how many draft observations are waiting for Lead review.
+- **Allergy & Medical Watch** — prominently flags students with allergies or medical alerts.
+- **One-Click Exports** — download clean **Students CSV** or **Progress & TEKS CSV** files anytime for Excel or Google Sheets.
+
+---
+
+## 4. Medication Schedules & Real-Time Alarms
+
+Medication tracking is **100% staff-only** (never visible to parents or in Quick Camera Mode).
+
+### Adding or Pausing a Schedule
+1. Open **Students** and tap a child's profile.
+2. Scroll to **Scheduled Medications & Alarms**.
+3. Tap **Add Medication**, enter the medication name, dosage (e.g., `5 mL`), scheduled 24-hour/local time, and instructions (e.g., *"Give with lunch water, stored in locked cabinet"*), then tap **Save Alarm Schedule**.
+4. When a prescription ends, tap **Pause / Archive** to keep history intact while silencing future alarms.
+
+### Daily iPad Setup for Sound Alarms
+> **Important iPad Safari Step:** iOS requires one user tap before playing audio. At the start of the morning, tap **Enable Alarm Sound** (or **Sound On**) once on the classroom iPad. This unlocks the Web Audio chime and lets you opt into browser Notifications.
+
+### How Alarms Escalate
+- **Upcoming (within 15 min):** Soft gold banner alerts you before the dose is due.
+- **Due Now (0–10 min past):** Prominent amber banner + gentle 2-tone classroom chime.
+- **Overdue (> 10 min past):** High-contrast red urgent banner + repeating chime every ~30 seconds until logged or snoozed.
+
+### Logging & Audit Trail
+- From either the **live top banner** or **Today's Scheduled Medications** on the Classroom Hub, tap:
+  - **Mark Given** — logs immediately with your name and exact timestamp.
+  - **Skip / Absent / Refused** — records why a dose was not given (with audit stamp).
+  - **Snooze 5m** — temporarily pauses the alarm chime for 5 minutes.
+- Every logged entry updates both the Classroom Hub and the child's Breakdown Page immediately.
+
+---
+
+## 5. Students, Lesson Progress & Texas TEKS
+
+- **Add Student & Family:** Under **Students**, tap **Add Student** to create a new household or link siblings to an existing family. Add allergy/medical alerts, Extended Day schedule, and authorized pickups.
+- **Student Breakdown Page:** Tap any child to see their complete picture on one calm page:
+  - Allergy/medical alerts & linked siblings
+  - Scheduled Medications & Alarms
+  - Montessori Area Progress Bars
+  - **Student-First Quick-Assign** — search and assign any AMI, NAMC, or Forbes Shared Library lesson directly from the child's profile (no bouncing around tabs!)
+  - Lesson status buttons: `Planned → Presented → Practiced → Mastered`
+  - **Automatic Texas TEKS Alignment Report** — translates Montessori progress into TEA Pre-K Guidelines and K–6 TEKS standards automatically
+  - Multi-space Observation Timeline (shows both lesson-linked and general observations)
+- **Printable Conference & TEKS Report:** Tap **Conference Report** on a student profile to generate an editable narrative draft from recorded observations and mastery, then click **Print / PDF**.
+
+---
+
+## 6. Observations, Voice & Apple Pencil Handwriting
+
+Open **Observations & Capture** to document classroom moments effortlessly:
+
+- **Lesson Is Always Optional:** Record general/standalone observations for Social-Emotional, Work Habits, Independence, Peer Interactions, Behavior, Concentration, Grace & Courtesy, Motor Skills, or Overall Development without tying them to a lesson.
+- **Multi-Child Tagging:** Tap multiple student chips to attach one observation (and its photos/videos) to every child involved.
+- **Voice-to-Text Dictation:** Tap **Dictate** to speak notes hands-free during or right after a work cycle.
+- **Stylus Handwriting-to-Text Pad:**
+  - Open the handwriting pad to write directly with an **Apple Pencil** or stylus.
+  - Toggle **Apple Pencil Only (Palm Rejection)** so resting your hand on the iPad screen does not create stray marks.
+  - Tap **Convert to Text** to transcribe your handwriting into the observation box (powered privately by Cloudflare Workers AI), or attach the handwritten note as an image.
+- **Visibility Controls:**
+  - `Internal Guide Note` — staff only, never visible to families.
+  - `Draft for Parents` — saved for Lead review before publishing.
+  - `Published` — immediately visible inside the tagged families' Parent Portal.
+
+---
+
+## 7. Curriculum, Albums & Bulk Import
+
+Open **Curriculum & TEKS** to manage the school's 3-layer curriculum:
+1. **Standard AMI / NAMC Albums** — clean Montessori scope & sequence titles and parent-friendly summaries.
+2. **Forbes Shared Library** — supplemental lessons guides create and share across the school.
+3. **Custom Student Lessons** — individualized works created for a specific child.
+
+### Key Tools
+- **Grid / By Album Toggle:** Browse cards or view lessons grouped cleanly by album sequence.
+- **Clickable Lesson Detail Drawer:** Tap any lesson to open 3 tabs:
+  - *Roster & Group Batch Assign* — update multiple students' progress for that lesson at once.
+  - *Edit Lesson* — refine title, album, guide description, or parent-friendly summary.
+  - *Texas TEKS Links* — view or attach aligned TEA TEKS standards.
+- **Bulk Scope & Sequence Importer:** Tap **Import Scope & Sequence** to paste or upload a CSV of lesson titles/areas/albums (automatically skips duplicates). *Reminder: only import standard titles, sequence, original summaries, or your own notes—not verbatim copyrighted AMI/NAMC paid album scripts.*
+
+---
+
+## 8. Parent Communication, Newsletters & Signups
+
+Open **Community & Comms** to stay connected with families inside one calm platform:
+
+- **Direct 1:1 Parent Messaging:** Thread-by-family inbox with a visible **Quiet Hours** reminder (`Mon–Fri 5:30 PM – 7:30 AM & Weekends`).
+- **Newsletter Studio:** Draft and publish monthly newsletters targeted to either a **specific classroom** or the **Whole School**. Families only see `Published` newsletters relevant to their children.
+- **Parent Signups:** Create signup events for Parent-Teacher Conferences, classroom volunteering, events, or supplies with customizable time slots and capacities.
+- **Strict Family Privacy:** Parent logins can **only** view their own linked household's children, `Published` observations/photos, care logs, published newsletters, messages, and signup slots. Internal notes, draft observations, medications, and other families' data are strictly blocked server-side.

@@ -1,0 +1,667 @@
+import { useMemo, useState } from "react";
+import {
+  ArrowRight,
+  BellRing,
+  BookOpen,
+  Camera,
+  Check,
+  Copy,
+  HelpCircle,
+  LayoutDashboard,
+  Lock,
+  Mail,
+  PenTool,
+  Printer,
+  Search,
+  Tablet,
+  Users,
+} from "lucide-react";
+
+type GuideNavTarget = "hub" | "students" | "observations" | "curriculum" | "comms";
+
+interface GuideDocsViewProps {
+  onLaunchCamera: () => void;
+  onNavigate: (nav: GuideNavTarget) => void;
+}
+
+interface GuideSection {
+  id: string;
+  title: string;
+  shortLabel: string;
+  badge: string;
+  summary: string;
+  icon: typeof HelpCircle;
+  highlight?: boolean;
+  navTarget?: GuideNavTarget;
+  navLabel?: string;
+  keywords: string[];
+  steps: Array<{ heading: string; detail: string }>;
+  tip?: string;
+}
+
+const CAPTURE_URL = "https://portal.forbes.academy/?mode=capture";
+
+const GUIDE_SECTIONS: GuideSection[] = [
+  {
+    id: "quick-camera",
+    title: "Quick Camera Companion (Phone Mode)",
+    shortLabel: "Quick Camera",
+    badge: "PII-Safe Phone Mode",
+    summary:
+      "Snap classroom photos and videos straight from a phone into Forbes Academy's private Cloudflare R2 storage—without saving student photos to a personal Camera Roll.",
+    icon: Camera,
+    highlight: true,
+    keywords: [
+      "phone",
+      "mobile",
+      "companion",
+      "camera",
+      "photo",
+      "video",
+      "pii",
+      "privacy",
+      "r2",
+      "upload",
+      "capture",
+      "home screen",
+      "lock",
+      "dictate",
+    ],
+    steps: [
+      {
+        heading: "1. Open & Add to Phone Home Screen",
+        detail:
+          "Open https://portal.forbes.academy/?mode=capture on an iPhone or Android phone and sign in once with your staff account. On iPhone Safari tap Share → Add to Home Screen; on Android Chrome tap ⋮ Menu → Install app. You can also tap Quick Camera Mode right inside the portal.",
+      },
+      {
+        heading: "2. Take Photo or Record Video",
+        detail:
+          "Tap Take Photo or Record Video to open the rear camera directly. Capture one moment or a multi-photo batch in seconds.",
+      },
+      {
+        heading: "3. Tag Children & Add Optional Caption",
+        detail:
+          "Tap large thumb-friendly child chips (one child or a group). Optionally type a brief note or tap Dictate to speak a quick caption hands-free.",
+      },
+      {
+        heading: "4. Upload Privately & Review on iPad",
+        detail:
+          "By default, uploads save as Draft for Lead Review on iPad so you can finish writing, link a Montessori lesson, or approve before families see it. Previews clear from phone memory right after upload.",
+      },
+      {
+        heading: "5. Built-In Student Privacy Protections",
+        detail:
+          "Nothing saves to the personal Camera Roll or iCloud/Google Photos. Only First Name + Last Initial appear (e.g., Sofia A.)—never last names, contacts, allergies, or medications. Tap Lock in the top right to sign out immediately.",
+      },
+    ],
+    tip: "Great workflow: Assistants snap moments during the work cycle on Quick Camera Mode, and Lead Guides review, polish, and publish approved drafts calmly on the classroom iPad.",
+  },
+  {
+    id: "getting-started",
+    title: "Getting Started & iPad Setup",
+    shortLabel: "iPad Setup",
+    badge: "Basics",
+    summary:
+      "Sign in securely, pin the portal full-screen to the classroom iPad Home Screen, switch rooms, and preview what families see.",
+    icon: Tablet,
+    keywords: [
+      "ipad",
+      "safari",
+      "login",
+      "invite",
+      "password",
+      "home screen",
+      "classroom",
+      "parent view",
+      "guide view",
+    ],
+    steps: [
+      {
+        heading: "Sign In & Invite Links",
+        detail:
+          "Visit https://portal.forbes.academy and sign in with your Forbes Academy account. New staff invited by an admin use their 48-hour Set Password link first.",
+      },
+      {
+        heading: "Install Full-Screen on Classroom iPad",
+        detail:
+          "In Safari on the iPad, tap Share → Add to Home Screen → Add. The portal opens full-screen like a native app with comfortable touch targets and portrait bottom navigation.",
+      },
+      {
+        heading: "Active Classroom Filter",
+        detail:
+          "Select your room from the Active Classroom dropdown (sidebar on landscape iPad/desktop, top bar on portrait iPad/phone) to scope rosters, dashboards, and medication alarms.",
+      },
+      {
+        heading: "Guide View / Parent View Toggle",
+        detail:
+          "Use the top-right toggle anytime to preview exactly what families see—only Published moments, parent-friendly summaries, newsletters, and signup events appear to families.",
+      },
+    ],
+  },
+  {
+    id: "daily-dashboard",
+    title: "Today's Guide Dashboard",
+    shortLabel: "Dashboard",
+    badge: "Classroom Hub",
+    summary:
+      "One calm morning screen for Daily Non-Negotiables, To-Dos, Attendance, Toddler Care Logs, Ready-to-Present lessons, and Follow-the-Child nudges.",
+    icon: LayoutDashboard,
+    navTarget: "hub",
+    navLabel: "Open Classroom Hub",
+    keywords: [
+      "dashboard",
+      "non-negotiables",
+      "todo",
+      "attendance",
+      "care log",
+      "toddler",
+      "meal",
+      "nap",
+      "diaper",
+      "planned",
+      "nudges",
+      "export",
+      "csv",
+      "allergy",
+    ],
+    steps: [
+      {
+        heading: "Daily Non-Negotiables (Auto-Reset)",
+        detail:
+          "Check off core morning, safety, pedagogy, and closing items. The checklist resets automatically every morning and stamps who completed each item. Tap + Add to customize items for your room.",
+      },
+      {
+        heading: "Guide To-Do List",
+        detail:
+          "Track one-off classroom prep, material repairs, and reminders with optional due dates.",
+      },
+      {
+        heading: "Quick Attendance & Toddler Care Logs",
+        detail:
+          "Tap Present, Ext. Day, or Absent in one tap per child. For Infant/Toddler rooms, record Meal, Nap, Diaper, Supplies Needed, or Mood updates right from the Hub.",
+      },
+      {
+        heading: "Ready to Present & Smart Nudges",
+        detail:
+          "Any lesson marked Planned on a student profile surfaces under Ready to Present with a 1-tap Mark Presented button. Nudges gently flag children with no observation in 7+ days and drafts awaiting review.",
+      },
+      {
+        heading: "One-Click CSV Exports",
+        detail:
+          "Download clean Students CSV or Progress & TEKS CSV files anytime for Excel or Google Sheets.",
+      },
+    ],
+  },
+  {
+    id: "medications",
+    title: "Medication Schedules & Real-Time Alarms",
+    shortLabel: "Med Alarms",
+    badge: "Safety · Staff Only",
+    summary:
+      "Schedule daily doses with escalating visual banners, optional Web Audio chimes on the classroom iPad, and a daily staff administration audit log.",
+    icon: BellRing,
+    navTarget: "students",
+    navLabel: "Open Students",
+    keywords: [
+      "medication",
+      "medicine",
+      "alarm",
+      "chime",
+      "sound",
+      "overdue",
+      "snooze",
+      "dosage",
+      "given",
+      "absent",
+      "audit",
+      "safari",
+      "safety",
+    ],
+    steps: [
+      {
+        heading: "Add or Pause a Schedule",
+        detail:
+          "Open Students → tap a child → scroll to Scheduled Medications & Alarms → click Add Medication. Enter name, dosage, time, and instructions. Use Pause / Archive when a prescription ends.",
+      },
+      {
+        heading: "Unlock Alarm Sound on iPad Safari (Daily)",
+        detail:
+          "iOS requires one user tap before playing audio. Have guides tap Enable Alarm Sound (or Sound On) once at the start of the morning so chimes and optional notifications fire automatically.",
+      },
+      {
+        heading: "3-Tier Alarm Escalation",
+        detail:
+          "Upcoming (≤15 min before) shows soft gold. Due Now (0–10 min past) turns amber with a 2-tone chime. Overdue (>10 min past) turns high-contrast red with a repeating chime until logged or snoozed 5 min.",
+      },
+      {
+        heading: "Log & Audit Trail",
+        detail:
+          "Tap Mark Given or Skip / Absent / Refused directly on the alarm banner or Classroom Hub card. Each log records your name and exact timestamp and is strictly hidden from parents and Quick Camera Mode.",
+      },
+    ],
+    tip: "Medication alarms never appear inside the Parent Portal or on a phone running Quick Camera Mode.",
+  },
+  {
+    id: "students-teks",
+    title: "Students, Lesson Progress & Texas TEKS",
+    shortLabel: "Students & TEKS",
+    badge: "Profiles & Reports",
+    summary:
+      "Student-first workflows: assign lessons directly from a child's profile, see automatic Texas TEKS coverage, and print Conference Reports.",
+    icon: Users,
+    navTarget: "students",
+    navLabel: "Open Students",
+    keywords: [
+      "student",
+      "family",
+      "sibling",
+      "assign",
+      "progress",
+      "mastered",
+      "teks",
+      "report",
+      "conference",
+      "print",
+      "pdf",
+      "allergy",
+    ],
+    steps: [
+      {
+        heading: "Add Students & Sibling Families",
+        detail:
+          "Tap Add Student to create a new household or link a sibling to an existing family. Include allergy/medical alerts, Extended Day schedule, and authorized pickups.",
+      },
+      {
+        heading: "Student-First Quick-Assign",
+        detail:
+          "Open any child's Breakdown Page to search and assign AMI, NAMC, or Forbes Shared Library lessons directly—no need to bounce through curriculum tabs first.",
+      },
+      {
+        heading: "Track Mastery & Auto-TEKS Crosswalk",
+        detail:
+          "Tap Planned, Presented, Practiced, or Mastered on any assigned lesson. Forbes Academy automatically translates progress into TEA Texas Pre-K Guidelines and K–6 TEKS standards.",
+      },
+      {
+        heading: "Printable Conference & TEKS Report",
+        detail:
+          "Tap Conference Report on a child's profile to generate a private, editable narrative draft from recorded observations and mastery, then click Print / PDF.",
+      },
+    ],
+  },
+  {
+    id: "observations-stylus",
+    title: "Observations, Voice & Apple Pencil",
+    shortLabel: "Observations",
+    badge: "Capture & Notes",
+    summary:
+      "Log standalone or lesson-linked observations for one or multiple children using typing, Voice-to-Text, or Apple Pencil handwriting conversion.",
+    icon: PenTool,
+    navTarget: "observations",
+    navLabel: "Open Observations",
+    keywords: [
+      "observation",
+      "standalone",
+      "general",
+      "voice",
+      "dictate",
+      "stylus",
+      "apple pencil",
+      "palm rejection",
+      "handwriting",
+      "ocr",
+      "draft",
+      "publish",
+      "multi-child",
+    ],
+    steps: [
+      {
+        heading: "Standalone or Lesson-Linked",
+        detail:
+          "Linking a lesson is always optional. Tag developmental domains like Social-Emotional, Work Habits, Independence, Peer Interactions, or Grace & Courtesy directly.",
+      },
+      {
+        heading: "Tag One or Multiple Children",
+        detail:
+          "Select every child involved so the same note and photos automatically appear across each tagged child's profile.",
+      },
+      {
+        heading: "Voice-to-Text & Apple Pencil Pad",
+        detail:
+          "Tap Dictate to speak notes hands-free, or open the Stylus Handwriting Pad to write with an Apple Pencil. Enable Apple Pencil Only (Palm Rejection) so resting your hand won't draw stray marks, then tap Convert to Text.",
+      },
+      {
+        heading: "Visibility Controls",
+        detail:
+          "Choose Internal Guide Note (staff only), Draft for Parents (saved for Lead review), or Published (shared immediately with tagged families).",
+      },
+    ],
+  },
+  {
+    id: "curriculum",
+    title: "Curriculum, Albums & Bulk Import",
+    shortLabel: "Curriculum",
+    badge: "AMI · NAMC · Shared",
+    summary:
+      "Browse standard AMI/NAMC scopes, add Forbes Shared supplemental lessons, batch-assign groups, and bulk import CSV scope & sequence lists.",
+    icon: BookOpen,
+    navTarget: "curriculum",
+    navLabel: "Open Curriculum",
+    keywords: [
+      "curriculum",
+      "album",
+      "ami",
+      "namc",
+      "shared library",
+      "batch",
+      "group",
+      "import",
+      "csv",
+      "scope and sequence",
+      "teks",
+    ],
+    steps: [
+      {
+        heading: "Grid vs. By Album Views",
+        detail:
+          "Switch between card view and grouped album view to scan Developmental Level, Subject Area, and lesson sequence comfortably on an iPad.",
+      },
+      {
+        heading: "Lesson Detail Drawer & Group Batch Assign",
+        detail:
+          "Click any lesson to open 3 tabs: Roster & Group Batch Assign (update multiple students at once), Edit Lesson (title/summaries), and Texas TEKS Links.",
+      },
+      {
+        heading: "Bulk Scope & Sequence Importer",
+        detail:
+          "Tap Import Scope & Sequence to paste or upload a CSV of lessons—duplicates are skipped automatically. Only upload clean titles, sequence, original summaries, or your own notes (not verbatim copyrighted paid album scripts).",
+      },
+    ],
+  },
+  {
+    id: "comms-parents",
+    title: "Parent Messaging, Newsletters & Signups",
+    shortLabel: "Comms & Parents",
+    badge: "Families",
+    summary:
+      "Calm, structured family communication with quiet hours, classroom or school-wide newsletters, conference signups, and strict household privacy.",
+    icon: Mail,
+    navTarget: "comms",
+    navLabel: "Open Community & Comms",
+    keywords: [
+      "parent",
+      "message",
+      "quiet hours",
+      "newsletter",
+      "signup",
+      "conference",
+      "volunteer",
+      "event",
+      "privacy",
+      "portal",
+    ],
+    steps: [
+      {
+        heading: "Direct 1:1 Messaging with Quiet Hours",
+        detail:
+          "Message families cleanly inside household threads. A clear Quiet Hours reminder (Mon–Fri 5:30 PM – 7:30 AM & Weekends) sets healthy boundaries for guides.",
+      },
+      {
+        heading: "Newsletter Studio",
+        detail:
+          "Create monthly newsletters targeted to one classroom or the Whole School. Save drafts while editing and publish when ready.",
+      },
+      {
+        heading: "Integrated Parent Signups",
+        detail:
+          "Post conference slots, volunteer needs, or school events with set capacities. Families claim slots themselves with real-time availability.",
+      },
+      {
+        heading: "Strict Family Data Isolation",
+        detail:
+          "Parent logins are locked server-side to their own household only—they never see other families, Internal notes, Draft observations, or staff medication logs.",
+      },
+    ],
+  },
+];
+
+export function GuideDocsView({ onLaunchCamera, onNavigate }: GuideDocsViewProps) {
+  const [query, setQuery] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  const filteredSections = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return GUIDE_SECTIONS;
+    return GUIDE_SECTIONS.filter((sec) => {
+      const hay = [
+        sec.title,
+        sec.badge,
+        sec.summary,
+        sec.tip ?? "",
+        ...sec.keywords,
+        ...sec.steps.map((s) => `${s.heading} ${s.detail}`),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }, [query]);
+
+  async function handleCopyLink() {
+    try {
+      await navigator.clipboard.writeText(CAPTURE_URL);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    } catch {
+      // Fallback for older browsers without clipboard permission
+      const input = document.createElement("input");
+      input.value = CAPTURE_URL;
+      document.body.appendChild(input);
+      input.select();
+      document.execCommand("copy");
+      document.body.removeChild(input);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    }
+  }
+
+  function jumpToSection(id: string) {
+    const el = document.getElementById(`guide-sec-${id}`);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Branded Header */}
+      <section className="rounded-2xl bg-[#5D1694] text-white p-5 sm:p-6 border-b-4 border-b-[#EDD015] shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#FDF7CC] flex items-center gap-1.5">
+              <HelpCircle className="h-3.5 w-3.5" />
+              Forbes Academy Staff Handbook · Living Docs
+            </p>
+            <h1 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight">
+              Lead Guide &amp; Help Center
+            </h1>
+            <p className="mt-1 text-sm text-white/85 max-w-2xl">
+              Quick step-by-step instructions for every classroom tool—including how to set up and safely use the Phone Quick Camera Companion.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="no-print inline-flex items-center justify-center gap-2 rounded-xl bg-[#EDD015] px-4 py-2.5 text-sm font-semibold text-[#26133B] hover:bg-[#EBD859] shrink-0 cursor-pointer"
+          >
+            <Printer className="h-4 w-4" />
+            Print / Save PDF
+          </button>
+        </div>
+
+        {/* Search */}
+        <div className="no-print relative max-w-xl">
+          <Search className="h-4 w-4 text-[#481278]/70 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search guides (e.g., phone camera, alarms, Apple Pencil, TEKS)..."
+            className="w-full rounded-xl bg-white text-[#26133B] placeholder:text-stone-400 pl-10 pr-4 py-2.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#EDD015]"
+          />
+        </div>
+      </section>
+
+      {/* Quick-Jump Pills */}
+      {!query.trim() && (
+        <div className="no-print flex flex-wrap gap-2">
+          {GUIDE_SECTIONS.map((sec) => {
+            const Icon = sec.icon;
+            return (
+              <button
+                key={sec.id}
+                type="button"
+                onClick={() => jumpToSection(sec.id)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
+                  sec.highlight
+                    ? "bg-[#FDF7CC] text-[#481278] border-[#E0C304]/60 hover:bg-[#EDD015]"
+                    : "bg-white text-sage-800 border-stone-200 hover:border-[#5D1694]/40 hover:bg-[#F8F4FC]"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                {sec.shortLabel}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Sections */}
+      {filteredSections.length === 0 ? (
+        <div className="rounded-2xl bg-white border border-stone-200 p-8 text-center space-y-2">
+          <p className="text-sm font-semibold text-sage-900">
+            No help topics matched &ldquo;{query}&rdquo;
+          </p>
+          <button
+            type="button"
+            onClick={() => setQuery("")}
+            className="text-xs font-semibold text-[#5D1694] underline cursor-pointer"
+          >
+            Clear search
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {filteredSections.map((sec) => {
+            const Icon = sec.icon;
+            return (
+              <section
+                key={sec.id}
+                id={`guide-sec-${sec.id}`}
+                className={`rounded-2xl border p-5 sm:p-6 space-y-4 scroll-mt-20 ${
+                  sec.highlight
+                    ? "bg-[#F8F4FC] border-[#5D1694]/30 border-l-4 border-l-[#EDD015]"
+                    : "bg-white border-stone-200"
+                }`}
+              >
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                          sec.highlight
+                            ? "bg-[#5D1694] text-white"
+                            : "bg-sage-100 text-sage-800"
+                        }`}
+                      >
+                        <Icon className="h-3 w-3" />
+                        {sec.badge}
+                      </span>
+                    </div>
+                    <h2 className="text-lg font-semibold text-sage-900">{sec.title}</h2>
+                    <p className="text-sm text-sage-700/90 leading-relaxed">{sec.summary}</p>
+                  </div>
+
+                  {sec.navTarget && sec.navLabel && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(sec.navTarget!)}
+                      className="no-print inline-flex items-center gap-1.5 rounded-xl border border-[#5D1694]/25 bg-white px-3.5 py-2 text-xs font-semibold text-[#5D1694] hover:bg-[#5D1694] hover:text-white transition-colors shrink-0 cursor-pointer"
+                    >
+                      {sec.navLabel}
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Highlighted Companion Actions */}
+                {sec.id === "quick-camera" && (
+                  <div className="no-print rounded-xl bg-white border border-[#5D1694]/20 p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-[#481278] flex items-center gap-1">
+                        <Lock className="h-3 w-3" />
+                        Phone Companion Link
+                      </p>
+                      <p className="text-xs font-mono text-sage-900 truncate mt-0.5">
+                        {CAPTURE_URL}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyLink()}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-semibold text-sage-900 hover:bg-stone-100 cursor-pointer"
+                      >
+                        {copied ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                            Copied!
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            Copy Phone Link
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onLaunchCamera}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#EDD015] px-3.5 py-2 text-xs font-semibold text-[#26133B] hover:bg-[#EBD859] cursor-pointer"
+                      >
+                        <Camera className="h-3.5 w-3.5" />
+                        Launch Quick Camera Mode
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Steps */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {sec.steps.map((step) => (
+                    <div
+                      key={step.heading}
+                      className="rounded-xl bg-white border border-stone-200/80 p-3.5 space-y-1"
+                    >
+                      <p className="text-xs font-semibold text-[#481278]">{step.heading}</p>
+                      <p className="text-xs text-sage-900/85 leading-relaxed">{step.detail}</p>
+                    </div>
+                  ))}
+                </div>
+
+                {sec.tip && (
+                  <div className="rounded-xl bg-[#FDF7CC] border border-[#E0C304]/50 px-4 py-2.5 text-xs text-[#481278]">
+                    <strong>Lead Tip:</strong> {sec.tip}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Footer note */}
+      <footer className="text-center text-xs text-sage-700/75 pb-2">
+        Need something added to this handbook? Ask your administrator — this working guide lives inside the portal at{" "}
+        <span className="font-mono">docs/LEAD_GUIDE.md</span> and updates automatically as new phases roll out.
+      </footer>
+    </div>
+  );
+}

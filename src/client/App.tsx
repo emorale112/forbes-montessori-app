@@ -3,6 +3,7 @@ import {
   BookOpen,
   Camera,
   CreditCard,
+  HelpCircle,
   Home,
   LogOut,
   Mail,
@@ -18,6 +19,7 @@ import { StudentsView } from "./components/StudentsView.tsx";
 import { ObservationsView } from "./components/ObservationsView.tsx";
 import { CurriculumView } from "./components/CurriculumView.tsx";
 import { CommsView } from "./components/CommsView.tsx";
+import { GuideDocsView } from "./components/GuideDocsView.tsx";
 import { MedicationAlarmBanner } from "./components/MedicationAlarmBanner.tsx";
 import { ParentPortalView } from "./components/ParentPortalView.tsx";
 import { SettingsView } from "./components/SettingsView.tsx";
@@ -38,6 +40,7 @@ type NavKey =
   | "curriculum"
   | "comms"
   | "parents"
+  | "help"
   | "admissions"
   | "billing"
   | "settings";
@@ -77,6 +80,13 @@ const NAV_ITEMS: Array<{
     label: "Parent Portal",
     shortLabel: "Parents",
     icon: MessageSquareHeart,
+    mobile: false,
+  },
+  {
+    key: "help",
+    label: "Lead Guide & Help",
+    shortLabel: "Guide",
+    icon: HelpCircle,
     mobile: false,
   },
   { key: "admissions", label: "Admissions (Phase 3)", shortLabel: "Admissions", icon: UserPlus, mobile: false },
@@ -429,6 +439,22 @@ export default function App() {
                 </option>
               ))}
             </select>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveNav("help");
+                setViewMode("guide");
+                setSelectedStudentId(null);
+              }}
+              aria-label="Open Lead Guide & Help"
+              className={`rounded-lg p-1.5 border transition-colors cursor-pointer ${
+                activeNav === "help"
+                  ? "bg-sage-800 text-stone-50 border-sage-800"
+                  : "bg-stone-50 text-sage-800 border-stone-200"
+              }`}
+            >
+              <HelpCircle className="h-4 w-4" />
+            </button>
             {authUser.role === "ADMIN" && (
               <button
                 type="button"
@@ -566,6 +592,15 @@ export default function App() {
             <CommsView classrooms={bootstrap?.classrooms ?? []} />
           ) : activeNav === "parents" ? (
             <ParentPortalView students={students} />
+          ) : activeNav === "help" ? (
+            <GuideDocsView
+              onLaunchCamera={() => setCaptureMode(true)}
+              onNavigate={(nav) => {
+                setActiveNav(nav);
+                setViewMode("guide");
+                if (nav !== "students") setSelectedStudentId(null);
+              }}
+            />
           ) : activeNav === "settings" && authUser.role === "ADMIN" ? (
             <SettingsView
               currentUser={authUser}
