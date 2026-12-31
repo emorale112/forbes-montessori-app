@@ -1438,8 +1438,8 @@ const ALLOWED_IMPORT_LAYERS = [
 ] as const;
 
 phase2.post("/curriculum/import", async (c) => {
-  if (c.get("user").role === "PARENT") {
-    return c.json({ error: "Staff access required" }, 403);
+  if (c.get("user").role !== "ADMIN") {
+    return c.json({ error: "Admin access required" }, 403);
   }
 
   const body = await c.req.json<{
@@ -1543,8 +1543,8 @@ phase2.post("/curriculum/import", async (c) => {
 });
 
 phase2.post("/curriculum/bulk-update", async (c) => {
-  if (c.get("user").role === "PARENT") {
-    return c.json({ error: "Staff access required" }, 403);
+  if (c.get("user").role !== "ADMIN") {
+    return c.json({ error: "Admin access required" }, 403);
   }
 
   const body = await c.req.json<{

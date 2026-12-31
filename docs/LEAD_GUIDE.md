@@ -176,9 +176,8 @@ Open **Curriculum & TEKS** to manage the school's 3-layer curriculum:
   - *Edit Lesson* — refine title, album, guide description, or parent-friendly summary.
   - *Texas TEKS Links* — view or attach aligned TEA TEKS standards.
 - **Bulk Scope & Sequence Importer:** Tap **Import CSV** to paste or upload a CSV (up to **2,000 lessons** per upload, defaulting to **AMI Album**). If your CSV includes a `Level` / `Program` / `Age` column, the importer automatically assigns each row to the right developmental level (Toddler, Primary, Lower El, or Upper El). Use the **searchable preview checklist** to uncheck any rows you don't need—duplicates already in the library are flagged and unchecked automatically. *Reminder: only import standard titles, sequence, original summaries, or your own notes—not verbatim copyrighted AMI/NAMC paid album scripts.*
-- **Curriculum Organizer (`Organize` Mode):** Tap **`Organize`** in **Curriculum & Albums** to rearrange everything fast:
-  - **Bulk & Sequence:** Check whole albums or individual lessons to change **Source (`AMI` / `NAMC` / `Forbes Shared`)**, **Subject Area**, **Album Name**, **Age Level**, or **Delete** in one click—plus rename albums inline and reorder lessons with `↑ / ↓` arrows or drag-and-drop.
-  - **Kanban Board:** Switch to **Kanban Board** to drag lesson cards between Subject Area columns visually.
+- **Permissions & My Lessons:** Administrators manage the school's master **AMI / NAMC / Forbes Shared** albums (including CSV imports and **`Organize`**). Lead Guides can freely browse and assign every master lesson to students, and can create, edit, and delete their own supplemental lessons—tap the **`My Lessons`** tab anytime to see just the lessons you created.
+- **Curriculum Organizer (`Organize` Mode · Admin Only):** Tap **`Organize`** in **Curriculum & Albums**, then follow the 2 steps: **Step 1:** check whole albums or individual lessons → **Step 2:** pick one action (*Switch Source*, *Move to Subject*, *Move / Rename Album*, *Change Age Level*, or *Delete Selected*), plus plain-English **`Rename Album`** buttons, `↑ / ↓` sequence arrows, and a **Kanban Board** view.
 
 ---
 

@@ -2252,6 +2252,7 @@ app.get("/api/curriculum", async (c) => {
     description: item.description,
     parentFriendlySummary: item.parentFriendlySummary,
     ownerStudentId: item.ownerStudentId,
+    createdBy: item.createdBy ?? null,
     teks: teksByItem.get(item.id) ?? [],
   }));
 
@@ -2301,6 +2302,7 @@ app.post("/api/curriculum", async (c) => {
   const id = createId("cur");
   const now = new Date().toISOString();
   const layer = payload.shareToForbesLibrary ? "FORBES_SHARED" : "CUSTOM_STUDENT";
+  const authorId = c.get("user").id;
 
   await db.insert(curriculumItems).values({
     id,
@@ -2312,6 +2314,7 @@ app.post("/api/curriculum", async (c) => {
     description: payload.description?.trim() || null,
     parentFriendlySummary: payload.parentFriendlySummary?.trim() || null,
     ownerStudentId: payload.shareToForbesLibrary ? null : payload.ownerStudentId || null,
+    createdBy: authorId,
     sortOrder: 100,
     createdAt: now,
   });
@@ -2328,6 +2331,7 @@ app.post("/api/curriculum", async (c) => {
         description: payload.description?.trim() || null,
         parentFriendlySummary: payload.parentFriendlySummary?.trim() || null,
         ownerStudentId: payload.shareToForbesLibrary ? null : payload.ownerStudentId || null,
+        createdBy: authorId,
         teks: [],
       },
     },
@@ -2381,6 +2385,7 @@ app.get("/api/curriculum/:id", async (c) => {
     description: item.description,
     parentFriendlySummary: item.parentFriendlySummary,
     ownerStudentId: item.ownerStudentId,
+    createdBy: item.createdBy ?? null,
     teks: linkedTeks,
   };
 
@@ -2430,7 +2435,8 @@ app.get("/api/curriculum/:id", async (c) => {
 });
 
 app.patch("/api/curriculum/:id", async (c) => {
-  if (c.get("user").role === "PARENT") {
+  const currentUser = c.get("user");
+  if (currentUser.role === "PARENT") {
     return c.json({ error: "Staff access required" }, 403);
   }
 
@@ -2445,6 +2451,16 @@ app.patch("/api/curriculum/:id", async (c) => {
 
   if (!existing) {
     return c.json({ error: "Curriculum lesson not found" }, 404);
+  }
+
+  if (currentUser.role !== "ADMIN" && existing.createdBy !== currentUser.id) {
+    return c.json(
+      {
+        error:
+          "Only administrators can edit master school albums. You can edit supplemental lessons you created.",
+      },
+      403
+    );
   }
 
   const body = await c.req.json<{
@@ -2552,6 +2568,38 @@ app.patch("/api/curriculum/:id", async (c) => {
     },
     teks,
   });
+});
+
+app.delete("/api/curriculum/:id", async (c) => {
+  const currentUser = c.get("user");
+  if (currentUser.role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  const db = drizzle(c.env.DB);
+  const itemId = c.req.param("id");
+  const [existing] = await db
+    .select({ id: curriculumItems.id, createdBy: curriculumItems.createdBy })
+    .from(curriculumItems)
+    .where(eq(curriculumItems.id, itemId))
+    .limit(1);
+
+  if (!existing) {
+    return c.json({ error: "Curriculum lesson not found" }, 404);
+  }
+
+  if (currentUser.role !== "ADMIN" && existing.createdBy !== currentUser.id) {
+    return c.json(
+      {
+        error:
+          "Only administrators can delete master school lessons. You can delete supplemental lessons you created.",
+      },
+      403
+    );
+  }
+
+  await db.delete(curriculumItems).where(eq(curriculumItems.id, itemId));
+  return c.json({ ok: true, deletedId: itemId });
 });
 
 app.post("/api/curriculum/:id/batch-progress", async (c) => {

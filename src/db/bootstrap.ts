@@ -74,6 +74,7 @@ const SCHEMA_STATEMENTS = [
     description TEXT,
     parent_friendly_summary TEXT,
     owner_student_id TEXT REFERENCES students(id) ON DELETE cascade,
+    created_by TEXT,
     sort_order INTEGER NOT NULL DEFAULT 0,
     external_source_id TEXT,
     created_at TEXT NOT NULL
@@ -349,6 +350,13 @@ export async function ensureDatabaseReady(db: D1Database): Promise<void> {
   );
   if (!hasAvatarMediaId) {
     await db.prepare("ALTER TABLE students ADD COLUMN avatar_media_id TEXT").run();
+  }
+
+  // Safe idempotent migration for curriculum ownership column on existing production D1
+  const curCols = await db.prepare("PRAGMA table_info(curriculum_items)").all<{ name: string }>();
+  const hasCurCreatedBy = (curCols.results ?? []).some((col) => col.name === "created_by");
+  if (!hasCurCreatedBy) {
+    await db.prepare("ALTER TABLE curriculum_items ADD COLUMN created_by TEXT").run();
   }
 
   const countRow = await db

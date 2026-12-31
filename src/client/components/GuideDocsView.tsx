@@ -438,8 +438,23 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Safe Admin Classroom Deletion",
+    title: "Admin-Only Master Curriculum & Clear 2-Step Organize Flow",
     commit: "latest",
+    items: [
+      {
+        type: "Security",
+        text: "Master school albums, CSV Import, and Organize tools are now ADMIN-only. Lead Guides browse/assign everything and can create, edit, and delete their own supplemental lessons (My Lessons filter).",
+      },
+      {
+        type: "Changed",
+        text: "Redesigned Organize mode into a clear 2-step flow (Step 1: check albums/lessons → Step 2: click one action button) with plain-English Rename Album labels.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Safe Admin Classroom Deletion",
+    commit: "a953e58",
     items: [
       {
         type: "Added",

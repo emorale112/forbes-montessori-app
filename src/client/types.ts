@@ -199,6 +199,7 @@ export interface CurriculumItem {
   description: string | null;
   parentFriendlySummary: string | null;
   ownerStudentId: string | null;
+  createdBy?: string | null;
   teks: TeksBadge[];
 }
 

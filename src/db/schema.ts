@@ -156,6 +156,8 @@ export const curriculumItems = sqliteTable("curriculum_items", {
   ownerStudentId: text("owner_student_id").references(() => students.id, {
     onDelete: "cascade",
   }),
+  /** Staff user ID who created this supplemental lesson (null = master school album) */
+  createdBy: text("created_by"),
   sortOrder: integer("sort_order").notNull().default(0),
   externalSourceId: text("external_source_id"),
   createdAt: text("created_at").notNull(),

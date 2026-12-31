@@ -4,7 +4,16 @@
 
 ---
 
-## 2026-12-31 — Safe Admin Classroom Deletion *(latest)*
+## 2026-12-31 — Admin-Only Master Curriculum Governance & Clear 2-Step Organize Flow *(latest)*
+- **Security (Master Curriculum Governance):**
+  - Master school albums (**AMI**, **NAMC**, **Forbes Shared**) and **CSV Import / `Organize`** tools are now **`ADMIN`-only** (`403` for `GUIDE`/`PARENT`).
+  - Lead Guides can **browse & assign** all master lessons and **create, edit, and delete their own supplemental lessons** (`curriculum_items.created_by` with idempotent migration), with a new **`My Lessons`** quick filter tab.
+  - Inside the **Lesson Detail Drawer**, read-only master lessons show a subtle *Master school album · Managed by Admin* note while keeping **Roster & Group Assign** open to all staff.
+- **Changed (Clear 2-Step `Organize` Mode):** Replaced the 4 cramped dropdowns with an obvious guided flow (**Step 1: Check an album or lessons → Step 2: Click one action button** — *Switch Source*, *Move to Subject*, *Move / Rename Album*, *Change Age Level*, or *Delete Selected*), plus a plain-English **`Rename Album`** button on each album header.
+
+---
+
+## 2026-12-31 — Safe Admin Classroom Deletion (`a953e58`)
 - **Added:** Admin-only **Delete** button (2-step confirm) on every classroom card in **Settings & Classrooms** (`DELETE /api/classrooms/:id`, `403` for `GUIDE`/`PARENT`). Safely unassigns linked students, observations, newsletters, signups, enrollments, and staff home-classroom defaults so zero data is ever lost.
 
 ---

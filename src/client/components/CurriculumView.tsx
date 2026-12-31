@@ -36,6 +36,8 @@ interface CurriculumViewProps {
   programs: Program[];
   classrooms: Classroom[];
   selectedClassroomId: string;
+  isAdmin?: boolean;
+  currentUserId?: string;
   onOpenStudent: (studentId: string) => void;
   onCreated: () => void;
 }
@@ -83,6 +85,8 @@ export function CurriculumView({
   programs,
   classrooms,
   selectedClassroomId,
+  isAdmin = true,
+  currentUserId,
   onOpenStudent,
   onCreated,
 }: CurriculumViewProps) {
@@ -118,6 +122,11 @@ export function CurriculumView({
   const [bulkProgramId, setBulkProgramId] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [activeBulkAction, setActiveBulkAction] = useState<
+    null | "layer" | "area" | "album" | "level" | "delete"
+  >(null);
+  const [onlyMine, setOnlyMine] = useState(false);
+  const [confirmDeleteSingle, setConfirmDeleteSingle] = useState(false);
   const [renamingAlbum, setRenamingAlbum] = useState<string | null>(null);
   const [renameAlbumDraft, setRenameAlbumDraft] = useState("");
   const [draggingLessonId, setDraggingLessonId] = useState<string | null>(null);
@@ -217,9 +226,15 @@ export function CurriculumView({
     return copy;
   }
 
+  const myLessonsCount = useMemo(
+    () => (currentUserId ? items.filter((i) => i.createdBy === currentUserId).length : 0),
+    [items, currentUserId]
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const matched = items.filter((item) => {
+      if (onlyMine && currentUserId && item.createdBy !== currentUserId) return false;
       if (programFilter && item.programId && item.programId !== programFilter) return false;
       if (layerFilter && item.layer !== layerFilter) return false;
       if (areaFilter && item.area !== areaFilter) return false;
@@ -235,7 +250,7 @@ export function CurriculumView({
     });
     return sortLessons(matched);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, programFilter, layerFilter, areaFilter, teksFilter, sortBy, query]);
+  }, [items, onlyMine, currentUserId, programFilter, layerFilter, areaFilter, teksFilter, sortBy, query]);
 
   const groupedAlbums = useMemo(() => {
     const map = new Map<string, CurriculumItem[]>();
@@ -425,6 +440,7 @@ export function CurriculumView({
     setDrawerTab("roster");
     setSelectedRosterIds([]);
     setDetailMessage(null);
+    setConfirmDeleteSingle(false);
   }
 
   function closeDrawer() {
@@ -432,6 +448,7 @@ export function CurriculumView({
     setDetail(null);
     setSelectedRosterIds([]);
     setDetailMessage(null);
+    setConfirmDeleteSingle(false);
   }
 
   function toggleRosterStudent(id: string) {
@@ -924,40 +941,45 @@ export function CurriculumView({
           </p>
         </div>
         <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-          <button
-            type="button"
-            onClick={() => {
-              setOrganizeMode((v) => !v);
-              setConfirmBulkDelete(false);
-              if (organizeMode) setBulkSelectedIds(new Set());
-            }}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
-              organizeMode
-                ? "bg-[#5D1694] text-white border-[#5D1694]"
-                : "bg-white text-[#481278] border-[#5D1694]/30 hover:bg-[#F8F4FC]"
-            }`}
-          >
-            <ListChecks className="h-3.5 w-3.5" />
-            {organizeMode ? "Done Organizing" : "Organize"}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setShowImportModal(true);
-              setImportError(null);
-            }}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-sage-700 hover:text-[#5D1694] cursor-pointer"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            Import CSV
-          </button>
+          {isAdmin && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setOrganizeMode((v) => !v);
+                  setConfirmBulkDelete(false);
+                  setActiveBulkAction(null);
+                  if (organizeMode) setBulkSelectedIds(new Set());
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
+                  organizeMode
+                    ? "bg-[#5D1694] text-white border-[#5D1694]"
+                    : "bg-white text-[#481278] border-[#5D1694]/30 hover:bg-[#F8F4FC]"
+                }`}
+              >
+                <ListChecks className="h-3.5 w-3.5" />
+                {organizeMode ? "Done Organizing" : "Organize"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowImportModal(true);
+                  setImportError(null);
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-sage-700 hover:text-[#5D1694] cursor-pointer"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Import CSV
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => setShowAddForm((prev) => !prev)}
             className="inline-flex items-center gap-2 rounded-xl bg-sage-800 px-4 py-2 text-sm font-medium text-stone-50 hover:bg-sage-700 cursor-pointer"
           >
             {showAddForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-            {showAddForm ? "Close" : "Add Lesson"}
+            {showAddForm ? "Close" : isAdmin ? "Add Lesson" : "Add My Lesson"}
           </button>
         </div>
       </div>
@@ -1105,19 +1127,35 @@ export function CurriculumView({
           </button>
         </div>
 
-        {/* Calm Subject Tabs */}
+        {/* Calm Subject Tabs + My Lessons */}
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setAreaFilter("")}
+            onClick={() => {
+              setAreaFilter("");
+              setOnlyMine(false);
+            }}
             className={`rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
-              areaFilter === ""
+              areaFilter === "" && !onlyMine
                 ? "bg-sage-800 text-stone-50"
                 : "text-sage-700 hover:bg-stone-200/60"
             }`}
           >
             All
           </button>
+          {myLessonsCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setOnlyMine((v) => !v)}
+              className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+                onlyMine
+                  ? "bg-[#EDD015] text-[#26133B]"
+                  : "bg-[#FEF9E7] text-[#7A5900] border border-[#FDE68A] hover:bg-[#FDF3CC]"
+              }`}
+            >
+              My Lessons ({myLessonsCount})
+            </button>
+          )}
           {areas.map((a) => {
             const count = areaCounts.map.get(a) ?? 0;
             if (count === 0 && areaFilter !== a) return null;
@@ -1251,8 +1289,8 @@ export function CurriculumView({
         )}
       </div>
 
-      {/* Organize Mode Toolbar + Sticky Bulk Action Bar */}
-      {organizeMode && (
+      {/* Clear 2-Step Organize Mode Toolbar (ADMIN ONLY) */}
+      {isAdmin && organizeMode && (
         <section className="rounded-2xl bg-[#F8F4FC] border border-[#5D1694]/25 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex rounded-xl bg-white border border-stone-200 p-0.5 text-xs">
@@ -1264,7 +1302,7 @@ export function CurriculumView({
                 }`}
               >
                 <ListChecks className="h-3.5 w-3.5" />
-                Bulk &amp; Sequence
+                Albums &amp; Checklists
               </button>
               <button
                 type="button"
@@ -1274,7 +1312,7 @@ export function CurriculumView({
                 }`}
               >
                 <Columns3 className="h-3.5 w-3.5" />
-                Kanban Board
+                Drag Board (by Subject)
               </button>
             </div>
             <div className="flex items-center gap-2 text-xs">
@@ -1283,46 +1321,91 @@ export function CurriculumView({
                 onClick={() => setBulkSelectedIds(new Set(filtered.map((i) => i.id)))}
                 className="font-semibold text-[#5D1694] hover:underline cursor-pointer"
               >
-                Select All Visible ({filtered.length})
+                Select All ({filtered.length})
               </button>
               {bulkSelectedIds.size > 0 && (
                 <>
                   <span className="text-stone-300">|</span>
                   <button
                     type="button"
-                    onClick={() => setBulkSelectedIds(new Set())}
+                    onClick={() => {
+                      setBulkSelectedIds(new Set());
+                      setActiveBulkAction(null);
+                      setConfirmBulkDelete(false);
+                    }}
                     className="font-medium text-sage-700 hover:underline cursor-pointer"
                   >
-                    Clear ({bulkSelectedIds.size})
+                    Clear Selection
                   </button>
                 </>
               )}
             </div>
           </div>
 
-          <p className="text-xs text-[#481278]/90">
-            {organizeTab === "kanban"
-              ? "Drag lesson cards between Subject Area columns to recategorize them instantly. Checkboxes work here too for bulk updates."
-              : "Check whole albums or individual lessons to change Source (AMI / NAMC / Forbes), Area, Album, or Age Level in one click. Use ↑ / ↓ arrows or drag rows to set presentation order."}
-          </p>
-
-          {bulkSelectedIds.size > 0 && (
-            <div className="rounded-xl bg-white border border-[#5D1694]/25 p-3 space-y-2.5 shadow-xs">
+          {organizeTab === "kanban" ? (
+            <p className="text-xs font-medium text-[#481278]">
+              Drag any lesson card into another Subject column to move it there immediately.
+            </p>
+          ) : bulkSelectedIds.size === 0 ? (
+            <div className="rounded-xl bg-white border border-dashed border-[#5D1694]/35 px-4 py-3 text-xs text-[#26133B]">
+              <strong>Step 1:</strong> Check an <strong>album box</strong> (selects the whole album) or individual lessons below, or tap <strong>Select All</strong> above. Then choose what you want to change.
+            </div>
+          ) : (
+            <div className="rounded-xl bg-white border border-[#5D1694]/30 p-3.5 space-y-3 shadow-xs">
               <p className="text-xs font-semibold text-[#26133B]">
-                {bulkSelectedIds.size} lesson{bulkSelectedIds.size === 1 ? "" : "s"} selected — apply change to all:
+                <strong>Step 2:</strong> {bulkSelectedIds.size} lesson{bulkSelectedIds.size === 1 ? "" : "s"} selected — what would you like to do?
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                <div className="flex gap-1">
+
+              {/* Simple 1-Action Buttons */}
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { key: "layer" as const, label: "Switch Source (AMI / NAMC / Forbes)" },
+                  { key: "area" as const, label: "Move to Subject" },
+                  { key: "album" as const, label: "Move / Rename Album" },
+                  { key: "level" as const, label: "Change Age Level" },
+                ].map((btn) => (
+                  <button
+                    key={btn.key}
+                    type="button"
+                    onClick={() => {
+                      setActiveBulkAction(activeBulkAction === btn.key ? null : btn.key);
+                      setConfirmBulkDelete(false);
+                    }}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-semibold border transition-colors cursor-pointer ${
+                      activeBulkAction === btn.key
+                        ? "bg-[#5D1694] text-white border-[#5D1694]"
+                        : "bg-[#F8F4FC] text-[#481278] border-[#5D1694]/25 hover:bg-[#EDE9FE]"
+                    }`}
+                  >
+                    {btn.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveBulkAction("delete");
+                    setConfirmBulkDelete(true);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 cursor-pointer"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete
+                </button>
+              </div>
+
+              {/* Single Focused Action Picker */}
+              {activeBulkAction === "layer" && (
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-100">
+                  <span className="text-xs text-sage-700">Move selected lessons to:</span>
                   <select
                     value={bulkLayer}
                     onChange={(e) => setBulkLayer(e.target.value)}
-                    aria-label="Bulk set layer"
-                    className="flex-1 min-w-0 rounded-lg bg-stone-50 border border-stone-200 px-2 py-1.5 text-xs"
+                    className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-1.5 text-xs font-medium"
                   >
                     <option value="STANDARD_AMI">AMI Album</option>
                     <option value="STANDARD_NAMC">NAMC Album</option>
-                    <option value="FORBES_SHARED">Forbes Shared</option>
-                    <option value="CUSTOM_STUDENT">Custom</option>
+                    <option value="FORBES_SHARED">Forbes Shared Library</option>
+                    <option value="CUSTOM_STUDENT">Custom Supplemental</option>
                   </select>
                   <button
                     type="button"
@@ -1334,18 +1417,20 @@ export function CurriculumView({
                         true
                       )
                     }
-                    className="rounded-lg bg-[#5D1694] px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer disabled:opacity-50"
+                    className="rounded-xl bg-[#5D1694] px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
                   >
-                    Apply
+                    Apply to {bulkSelectedIds.size} Lesson{bulkSelectedIds.size === 1 ? "" : "s"}
                   </button>
                 </div>
+              )}
 
-                <div className="flex gap-1">
+              {activeBulkAction === "area" && (
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-100">
+                  <span className="text-xs text-sage-700">Move selected lessons to Subject:</span>
                   <select
                     value={bulkArea}
                     onChange={(e) => setBulkArea(e.target.value)}
-                    aria-label="Bulk set area"
-                    className="flex-1 min-w-0 rounded-lg bg-stone-50 border border-stone-200 px-2 py-1.5 text-xs"
+                    className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-1.5 text-xs font-medium"
                   >
                     {kanbanAreas.map((a) => (
                       <option key={a} value={a}>
@@ -1363,19 +1448,22 @@ export function CurriculumView({
                         true
                       )
                     }
-                    className="rounded-lg bg-[#5D1694] px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer disabled:opacity-50"
+                    className="rounded-xl bg-[#5D1694] px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
                   >
-                    Apply
+                    Apply to {bulkSelectedIds.size} Lesson{bulkSelectedIds.size === 1 ? "" : "s"}
                   </button>
                 </div>
+              )}
 
-                <div className="flex gap-1">
+              {activeBulkAction === "album" && (
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-100">
+                  <span className="text-xs text-sage-700">Put selected lessons in album:</span>
                   <input
                     type="text"
                     value={bulkAlbum}
                     onChange={(e) => setBulkAlbum(e.target.value)}
-                    placeholder="New album name"
-                    className="flex-1 min-w-0 rounded-lg bg-stone-50 border border-stone-200 px-2 py-1.5 text-xs"
+                    placeholder="e.g., Primary Care of Self"
+                    className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-1.5 text-xs w-56"
                   />
                   <button
                     type="button"
@@ -1387,18 +1475,20 @@ export function CurriculumView({
                         true
                       )
                     }
-                    className="rounded-lg bg-[#5D1694] px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer disabled:opacity-50"
+                    className="rounded-xl bg-[#5D1694] px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
                   >
-                    Apply
+                    Apply to {bulkSelectedIds.size} Lesson{bulkSelectedIds.size === 1 ? "" : "s"}
                   </button>
                 </div>
+              )}
 
-                <div className="flex gap-1">
+              {activeBulkAction === "level" && (
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-100">
+                  <span className="text-xs text-sage-700">Assign selected lessons to level:</span>
                   <select
                     value={bulkProgramId}
                     onChange={(e) => setBulkProgramId(e.target.value)}
-                    aria-label="Bulk set level"
-                    className="flex-1 min-w-0 rounded-lg bg-stone-50 border border-stone-200 px-2 py-1.5 text-xs"
+                    className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-1.5 text-xs font-medium"
                   >
                     <option value="">All Levels</option>
                     {programs.map((p) => (
@@ -1421,52 +1511,44 @@ export function CurriculumView({
                         true
                       )
                     }
-                    className="rounded-lg bg-[#5D1694] px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer disabled:opacity-50"
+                    className="rounded-xl bg-[#5D1694] px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
                   >
-                    Apply
+                    Apply to {bulkSelectedIds.size} Lesson{bulkSelectedIds.size === 1 ? "" : "s"}
                   </button>
                 </div>
-              </div>
+              )}
 
-              <div className="flex justify-end pt-1 border-t border-stone-100">
-                {confirmBulkDelete ? (
-                  <div className="inline-flex items-center gap-2">
-                    <span className="text-xs text-red-700 font-medium">
-                      Delete {bulkSelectedIds.size} lesson(s) permanently?
-                    </span>
-                    <button
-                      type="button"
-                      disabled={bulkBusy}
-                      onClick={() =>
-                        void runBulkUpdate(
-                          { action: "DELETE", ids: Array.from(bulkSelectedIds) },
-                          `Deleted ${bulkSelectedIds.size} lesson(s).`,
-                          true
-                        )
-                      }
-                      className="rounded-lg bg-red-600 px-3 py-1 text-xs font-semibold text-white cursor-pointer"
-                    >
-                      Yes, Delete
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmBulkDelete(false)}
-                      className="rounded-lg border border-stone-200 px-2.5 py-1 text-xs cursor-pointer"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                ) : (
+              {activeBulkAction === "delete" && confirmBulkDelete && (
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-red-100">
+                  <span className="text-xs text-red-700 font-medium">
+                    Permanently delete {bulkSelectedIds.size} selected lesson{bulkSelectedIds.size === 1 ? "" : "s"}?
+                  </span>
                   <button
                     type="button"
-                    onClick={() => setConfirmBulkDelete(true)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 cursor-pointer"
+                    disabled={bulkBusy}
+                    onClick={() =>
+                      void runBulkUpdate(
+                        { action: "DELETE", ids: Array.from(bulkSelectedIds) },
+                        `Deleted ${bulkSelectedIds.size} lesson(s).`,
+                        true
+                      )
+                    }
+                    className="rounded-xl bg-red-600 px-3.5 py-1.5 text-xs font-semibold text-white cursor-pointer"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Delete Selected
+                    Yes, Delete Permanently
                   </button>
-                )}
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmBulkDelete(false);
+                      setActiveBulkAction(null);
+                    }}
+                    className="rounded-xl border border-stone-200 px-3 py-1.5 text-xs cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -1699,10 +1781,10 @@ export function CurriculumView({
                           setRenamingAlbum(albumName);
                           setRenameAlbumDraft(albumName);
                         }}
-                        title="Rename entire album"
-                        className="rounded-md border border-stone-200 bg-white p-1 text-sage-700 hover:text-[#5D1694] cursor-pointer"
+                        className="inline-flex items-center gap-1 rounded-md border border-stone-200 bg-white px-2 py-1 text-[11px] font-medium text-sage-800 hover:text-[#5D1694] cursor-pointer"
                       >
                         <Pencil className="h-3 w-3" />
+                        Rename Album
                       </button>
                     )}
                     {firstArea && <span className="hidden md:inline">{firstArea}</span>}
@@ -2097,7 +2179,7 @@ export function CurriculumView({
             </div>
 
             {/* Tabs */}
-            <div className="bg-white border-b border-stone-200 px-4 flex gap-1 shrink-0">
+            <div className="bg-white border-b border-stone-200 px-4 flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 onClick={() => setDrawerTab("roster")}
@@ -2110,30 +2192,38 @@ export function CurriculumView({
                 <Users className="h-3.5 w-3.5" />
                 Roster &amp; Group Assign
               </button>
-              <button
-                type="button"
-                onClick={() => setDrawerTab("edit")}
-                className={`inline-flex items-center gap-1.5 px-3 py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
-                  drawerTab === "edit"
-                    ? "border-sage-800 text-sage-800"
-                    : "border-transparent text-sage-700/70 hover:text-sage-900"
-                }`}
-              >
-                <BookOpen className="h-3.5 w-3.5" />
-                Edit Lesson
-              </button>
-              <button
-                type="button"
-                onClick={() => setDrawerTab("teks")}
-                className={`inline-flex items-center gap-1.5 px-3 py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
-                  drawerTab === "teks"
-                    ? "border-sage-800 text-sage-800"
-                    : "border-transparent text-sage-700/70 hover:text-sage-900"
-                }`}
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                TEKS Links ({selectedTeksIds.length})
-              </button>
+              {detail && (isAdmin || (Boolean(currentUserId) && detail.item.createdBy === currentUserId)) ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerTab("edit")}
+                    className={`inline-flex items-center gap-1.5 px-3 py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+                      drawerTab === "edit"
+                        ? "border-sage-800 text-sage-800"
+                        : "border-transparent text-sage-700/70 hover:text-sage-900"
+                    }`}
+                  >
+                    <BookOpen className="h-3.5 w-3.5" />
+                    Edit Lesson
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerTab("teks")}
+                    className={`inline-flex items-center gap-1.5 px-3 py-3 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+                      drawerTab === "teks"
+                        ? "border-sage-800 text-sage-800"
+                        : "border-transparent text-sage-700/70 hover:text-sage-900"
+                    }`}
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    TEKS Links ({selectedTeksIds.length})
+                  </button>
+                </>
+              ) : detail ? (
+                <span className="ml-auto text-[11px] text-sage-700/75 font-medium">
+                  Master album · Admin-managed
+                </span>
+              ) : null}
             </div>
 
             {/* Drawer Body */}
@@ -2344,7 +2434,52 @@ export function CurriculumView({
                       className="w-full rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
                     />
                   </div>
-                  <div className="flex justify-end pt-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                    {confirmDeleteSingle ? (
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!detail) return;
+                            const res = await fetch(
+                              `/api/curriculum/${encodeURIComponent(detail.item.id)}`,
+                              { method: "DELETE" }
+                            );
+                            if (res.ok) {
+                              setConfirmDeleteSingle(false);
+                              closeDrawer();
+                              setMessage(`Deleted "${detail.item.title}".`);
+                              onCreated();
+                            } else {
+                              const err = (await res.json().catch(() => ({}))) as { error?: string };
+                              setDetailMessage({
+                                type: "error",
+                                text: err.error ?? "Could not delete lesson.",
+                              });
+                            }
+                          }}
+                          className="rounded-xl bg-red-600 px-3 py-2 text-xs font-semibold text-white cursor-pointer"
+                        >
+                          Confirm Delete
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteSingle(false)}
+                          className="rounded-xl border border-stone-200 px-2.5 py-2 text-xs cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteSingle(true)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete Lesson
+                      </button>
+                    )}
                     <button
                       type="submit"
                       disabled={editSaving}

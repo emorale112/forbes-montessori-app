@@ -772,6 +772,8 @@ export default function App() {
               programs={bootstrap?.programs ?? []}
               classrooms={bootstrap?.classrooms ?? []}
               selectedClassroomId={selectedClassroomId}
+              isAdmin={authUser.role === "ADMIN"}
+              currentUserId={authUser.id}
               onOpenStudent={openStudent}
               onCreated={() => void loadAll(selectedClassroomId, { silent: true })}
             />
