@@ -29,6 +29,10 @@ This is a living, plain-English handbook for Forbes Academy Montessori Lead Guid
 - Once assigned by an Administrator under **Settings → Team & Parent Accounts**, your portal automatically opens straight to your **Home Classroom** every time you sign in. You can still switch rooms from the **Active Classroom** dropdown if covering another room.
 - Use the **Guide View / Parent View** toggle in the top bar anytime to preview exactly what families see—only **Published** observations, parent-friendly lesson summaries, newsletters, and signups appear to families.
 
+### iPad Keyboard Tips (Floating Keyboard & Dictation)
+- **Floating Keyboard:** If your iPad keyboard opens small and floating (common when tapping with an Apple Pencil or after pinching the keyboard), drag the **gray bar at the bottom** of the keyboard down to the bottom edge of the screen—or spread two fingers outward on it—to dock it full-width. Tapping a text field with your **finger** instead of the Pencil also opens the full keyboard.
+- **Dictation on iPad/iPhone:** Use the **built-in microphone key on your Apple keyboard** for fast, reliable on-device dictation everywhere in the portal (Apple limits browser-based speech APIs inside Safari and Home Screen apps).
+
 ---
 
 ## 2. Quick Camera Companion (Phone Mode)
@@ -135,7 +139,7 @@ Document classroom moments effortlessly:
 
 - **Lesson Is Always Optional:** Record general/standalone observations for Social-Emotional, Work Habits, Independence, Peer Interactions, Behavior, Concentration, Grace & Courtesy, Motor Skills, or Overall Development without tying them to a lesson.
 - **Multi-Child Tagging:** Tap multiple student chips to attach one observation (and its photos/videos) to every child involved.
-- **Voice-to-Text Dictation:** Tap **Dictate** to speak notes hands-free during or right after a work cycle.
+- **Voice-to-Text Dictation:** Tap **Dictate / Voice-to-Text** on desktop Chrome or Android for hands-free notes. On **iPad/iPhone**, tapping it focuses the box and reminds you to tap the **microphone key on your Apple keyboard** for reliable native dictation.
 - **Stylus Handwriting-to-Text Pad:**
   - Open the handwriting pad to write directly with an **Apple Pencil** or stylus.
   - Toggle **Apple Pencil Only (Palm Rejection)** so resting your hand on the iPad screen does not create stray marks.

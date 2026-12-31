@@ -33,10 +33,16 @@ interface SpeechRecognitionInstance {
   interimResults: boolean;
   lang: string;
   onresult: ((event: { results: ArrayLike<{ 0: { transcript: string } }> }) => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
   onend: (() => void) | null;
   start: () => void;
   stop: () => void;
+}
+
+function isAppleMobileDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  return /iPad|iPhone|iPod/.test(ua) || (ua.includes("Macintosh") && navigator.maxTouchPoints > 1);
 }
 
 interface StagedMedia {
@@ -151,13 +157,25 @@ export function NewObservationModal({
       setIsListening(false);
       return;
     }
+    if (isAppleMobileDevice()) {
+      bodyRef.current?.focus();
+      setFeedback({
+        type: "ok",
+        text: "iPad / iPhone tip: Tap the microphone key on your Apple keyboard for reliable built-in dictation.",
+      });
+      return;
+    }
     const win = window as unknown as {
       SpeechRecognition?: new () => SpeechRecognitionInstance;
       webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
     };
     const SpeechCtor = win.SpeechRecognition || win.webkitSpeechRecognition;
     if (!SpeechCtor) {
-      setFeedback({ type: "error", text: "Voice dictation is not supported in this browser." });
+      bodyRef.current?.focus();
+      setFeedback({
+        type: "error",
+        text: "Browser voice dictation is not supported here — use your device keyboard's microphone key instead.",
+      });
       return;
     }
     const recognition = new SpeechCtor();
@@ -174,7 +192,16 @@ export function NewObservationModal({
         setBody((prev) => (prev ? `${prev} ${transcript}` : transcript));
       }
     };
-    recognition.onerror = () => setIsListening(false);
+    recognition.onerror = (event) => {
+      setIsListening(false);
+      setFeedback({
+        type: "error",
+        text:
+          event?.error === "not-allowed" || event?.error === "service-not-allowed"
+            ? "Microphone permission was blocked. Allow microphone access in your browser, or use your device keyboard's microphone key."
+            : "Voice dictation stopped — try again or use your device keyboard's microphone key.",
+      });
+    };
     recognition.onend = () => setIsListening(false);
     recognitionRef.current = recognition;
     setIsListening(true);

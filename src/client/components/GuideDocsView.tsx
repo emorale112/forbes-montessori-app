@@ -138,6 +138,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
           "Use the top-right toggle anytime to preview exactly what families see—only Published moments, parent-friendly summaries, newsletters, and signup events appear to families.",
       },
     ],
+    tip: "iPad keyboard floating? Drag the bottom gray bar straight down to the bottom edge (or spread two fingers outward) to dock it full-width. For dictation on iPad/iPhone, use the Apple keyboard's microphone key.",
   },
   {
     id: "daily-dashboard",
@@ -330,7 +331,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         heading: "Voice-to-Text & Apple Pencil Pad",
         detail:
-          "Tap Dictate to speak notes hands-free, or open the Stylus Handwriting Pad to write with an Apple Pencil. Enable Apple Pencil Only (Palm Rejection) so resting your hand won't draw stray marks, then tap Convert to Text.",
+          "On desktop Chrome/Android, tap Voice-to-Text to dictate. On iPad/iPhone, use the built-in microphone key on your Apple keyboard. Or open the Stylus Handwriting Pad with Apple Pencil Only (Palm Rejection) and tap Convert to Text.",
       },
       {
         heading: "Visibility Controls",
@@ -437,8 +438,27 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Lead Home Classroom Defaults, Daily Guide Sign-In & Staff Activity Log",
+    title: "iPad/iPhone Dictation Guidance & Clearer Voice Feedback",
     commit: "latest",
+    items: [
+      {
+        type: "Fixed",
+        text: "Voice-to-Text / Dictate buttons on iPad and iPhone now focus the note box and point to the Apple keyboard's built-in microphone key instead of failing silently.",
+      },
+      {
+        type: "Fixed",
+        text: "Desktop/Android dictation now displays clear error messages if microphone permission is blocked or speech stops.",
+      },
+      {
+        type: "Added",
+        text: "Added iPad floating-keyboard docking and native dictation tips to the Lead Guide.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Lead Home Classroom Defaults, Daily Guide Sign-In & Staff Activity Log",
+    commit: "08cf0a1",
     items: [
       {
         type: "Added",

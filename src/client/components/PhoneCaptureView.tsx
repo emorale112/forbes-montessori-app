@@ -34,10 +34,16 @@ interface SpeechRecognitionInstance {
   interimResults: boolean;
   lang: string;
   onresult: ((event: { results: ArrayLike<{ 0: { transcript: string } }> }) => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((event: { error?: string }) => void) | null;
   onend: (() => void) | null;
   start: () => void;
   stop: () => void;
+}
+
+function isAppleMobileDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  return /iPad|iPhone|iPod/.test(ua) || (ua.includes("Macintosh") && navigator.maxTouchPoints > 1);
 }
 
 function piiSafeName(stu: StudentSummary): string {
@@ -63,6 +69,7 @@ export function PhoneCaptureView({
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const filesInputRef = useRef<HTMLInputElement | null>(null);
+  const captionRef = useRef<HTMLTextAreaElement | null>(null);
 
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
@@ -115,13 +122,25 @@ export function PhoneCaptureView({
       setIsListening(false);
       return;
     }
+    if (isAppleMobileDevice()) {
+      captionRef.current?.focus();
+      setFeedback({
+        type: "ok",
+        text: "iPad / iPhone tip: Tap the microphone key on your Apple keyboard for reliable built-in dictation.",
+      });
+      return;
+    }
     const win = window as unknown as {
       SpeechRecognition?: new () => SpeechRecognitionInstance;
       webkitSpeechRecognition?: new () => SpeechRecognitionInstance;
     };
     const SpeechCtor = win.SpeechRecognition || win.webkitSpeechRecognition;
     if (!SpeechCtor) {
-      setFeedback({ type: "error", text: "Voice dictation is not supported in this browser." });
+      captionRef.current?.focus();
+      setFeedback({
+        type: "error",
+        text: "Browser voice dictation is not supported here — use your device keyboard's microphone key instead.",
+      });
       return;
     }
     const rec = new SpeechCtor();
@@ -136,7 +155,16 @@ export function PhoneCaptureView({
       const text = parts.join(" ").trim();
       if (text) setCaption((prev) => (prev ? `${prev} ${text}` : text));
     };
-    rec.onerror = () => setIsListening(false);
+    rec.onerror = (event) => {
+      setIsListening(false);
+      setFeedback({
+        type: "error",
+        text:
+          event?.error === "not-allowed" || event?.error === "service-not-allowed"
+            ? "Microphone permission was blocked. Allow microphone access in your browser, or use your device keyboard's microphone key."
+            : "Voice dictation stopped — try again or use your device keyboard's microphone key.",
+      });
+    };
     rec.onend = () => setIsListening(false);
     recognitionRef.current = rec;
     setIsListening(true);
@@ -381,6 +409,7 @@ export function PhoneCaptureView({
               </button>
             </div>
             <textarea
+              ref={captionRef}
               id="phone-cap"
               rows={2}
               value={caption}
