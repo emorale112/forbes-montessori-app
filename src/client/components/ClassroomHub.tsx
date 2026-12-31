@@ -144,10 +144,10 @@ export function ClassroomHub({
           )}
         </section>
 
-        <section className="rounded-2xl bg-terracotta-100 border border-terracotta-500/25 p-5 flex flex-col justify-between gap-4">
+        <section className="rounded-2xl bg-[#FDF7CC] border border-[#E0C304]/45 p-5 flex flex-col justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-terracotta-500 font-semibold text-sm">
-              <FileSpreadsheet className="h-4 w-4" />
+            <div className="flex items-center gap-2 text-[#481278] font-semibold text-sm">
+              <FileSpreadsheet className="h-4 w-4 text-[#5D1694]" />
               One-Click Exports
             </div>
             <p className="mt-1.5 text-xs text-sage-900/75 leading-relaxed">

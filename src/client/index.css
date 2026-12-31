@@ -1,15 +1,25 @@
 @import "tailwindcss";
 
 @theme {
-  --color-sage-900: #223027;
-  --color-sage-800: #2F4F3E;
-  --color-sage-700: #3D6550;
-  --color-sage-100: #E8EFEA;
-  --color-stone-50: #FAF8F4;
-  --color-stone-100: #F2EEE6;
-  --color-stone-200: #E4DDD0;
-  --color-terracotta-500: #C47B5B;
-  --color-terracotta-100: #F8ECE6;
+  /* Official Forbes Academy Brand Guide Palette */
+  --color-forbes-purple: #5D1694;
+  --color-forbes-deep: #481278;
+  --color-forbes-violet: #7E34B3;
+  --color-forbes-orchid: #903DB3;
+  --color-forbes-gold: #EDD015;
+  --color-forbes-gold-rich: #E0C304;
+  --color-forbes-gold-soft: #EBD859;
+
+  /* Mapped Semantic Design Tokens (Purple + Gold + Soft Lavender Canvas) */
+  --color-sage-900: #26133B;
+  --color-sage-800: #5D1694;
+  --color-sage-700: #481278;
+  --color-sage-100: #F1E8FA;
+  --color-stone-50: #F8F4FC;
+  --color-stone-100: #F1EBF8;
+  --color-stone-200: #E3D7F0;
+  --color-terracotta-500: #7E34B3;
+  --color-terracotta-100: #FDF7CC;
 }
 
 @layer base {
@@ -17,8 +27,8 @@
   body,
   #root {
     min-height: 100%;
-    background-color: var(--color-stone-50);
-    color: var(--color-sage-900);
+    background-color: #F8F4FC;
+    color: #26133B;
     font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
 }

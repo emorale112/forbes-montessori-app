@@ -73,7 +73,10 @@ export function AuthGate({ needsSetup, initialAdminEmail, onAuthenticated }: Aut
           <h1 className="text-2xl font-semibold text-sage-900 tracking-tight">
             Forbes Academy Montessori
           </h1>
-          <p className="mt-1 text-sm text-sage-700/80 flex items-center gap-1.5">
+          <p className="mt-1 text-xs italic text-sage-700/85">
+            &ldquo;Put heart, soul, and passion into everything you do&rdquo;
+          </p>
+          <p className="mt-2 text-xs font-medium text-sage-800 flex items-center gap-1.5">
             <Lock className="h-3.5 w-3.5" />
             Private Staff &amp; Family Portal
           </p>
@@ -81,7 +84,7 @@ export function AuthGate({ needsSetup, initialAdminEmail, onAuthenticated }: Aut
 
         <form
           onSubmit={(e) => void handleSubmit(e)}
-          className="rounded-2xl bg-white border border-stone-200 p-6 sm:p-7 shadow-xs space-y-4"
+          className="rounded-2xl bg-white border border-stone-200 border-t-4 border-t-[#EDD015] p-6 sm:p-7 shadow-xs space-y-4"
         >
           <div>
             <h2 className="text-base font-semibold text-sage-900">

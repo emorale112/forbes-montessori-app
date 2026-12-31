@@ -41,14 +41,14 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
 
   return (
     <div className="space-y-5">
-      <div className="rounded-2xl bg-sage-800 text-stone-50 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="rounded-2xl bg-[#5D1694] text-white p-5 sm:p-6 border-b-4 border-b-[#EDD015] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-xs">
         <div>
-          <p className="inline-flex items-center gap-1.5 text-xs font-medium text-sage-100/90">
-            <Lock className="h-3.5 w-3.5" />
+          <p className="inline-flex items-center gap-1.5 rounded-full bg-[#EDD015]/20 border border-[#EDD015]/50 px-2.5 py-0.5 text-[11px] font-semibold text-[#FDF7CC]">
+            <Lock className="h-3 w-3 text-[#EDD015]" />
             Parent View Preview · Strictly Scoped to One Family
           </p>
-          <h1 className="mt-1 text-2xl font-semibold">Individual Child Progress Portal</h1>
-          <p className="mt-1 text-sm text-sage-100/85">
+          <h1 className="mt-2 text-2xl font-semibold">Individual Child Progress Portal</h1>
+          <p className="mt-1 text-sm text-white/85">
             Internal guide notes and drafts are automatically hidden. Parents see only published moments and warm explanations of Montessori materials.
           </p>
         </div>
