@@ -172,7 +172,7 @@ Open **Curriculum & TEKS** to manage the school's 3-layer curriculum:
   - *Roster & Group Batch Assign* — update multiple students' progress for that lesson at once.
   - *Edit Lesson* — refine title, album, guide description, or parent-friendly summary.
   - *Texas TEKS Links* — view or attach aligned TEA TEKS standards.
-- **Bulk Scope & Sequence Importer:** Tap **Import Scope & Sequence** to paste or upload a CSV of lesson titles/areas/albums (automatically skips duplicates). *Reminder: only import standard titles, sequence, original summaries, or your own notes—not verbatim copyrighted AMI/NAMC paid album scripts.*
+- **Bulk Scope & Sequence Importer:** Tap **Import Scope & Sequence** to paste or upload a CSV (up to **2,000 lessons** per upload). If your CSV includes a `Level` / `Program` / `Age` column, the importer automatically assigns each row to the right developmental level (Toddler, Primary, Lower El, or Upper El). Use the **searchable preview checklist** to uncheck any rows you don't need—duplicates already in the library are flagged and unchecked automatically. *Reminder: only import standard titles, sequence, original summaries, or your own notes—not verbatim copyrighted AMI/NAMC paid album scripts.*
 
 ---
 

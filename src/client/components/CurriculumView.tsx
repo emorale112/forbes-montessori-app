@@ -94,6 +94,8 @@ export function CurriculumView({
   const [importDefaultAlbum, setImportDefaultAlbum] = useState("");
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
+  const [excludedImportIndices, setExcludedImportIndices] = useState<Set<number>>(new Set());
+  const [importPreviewSearch, setImportPreviewSearch] = useState("");
 
   // Add supplemental lesson state
   const [title, setTitle] = useState("");
@@ -396,6 +398,49 @@ export function CurriculumView({
     return out;
   }
 
+  function matchProgramIdFromCell(rawValue: string): string | null {
+    const val = rawValue.trim().toLowerCase();
+    if (!val) return null;
+
+    // Direct match against existing program name or age range
+    for (const p of programs) {
+      const pName = p.name.toLowerCase();
+      const pAge = p.ageRange.toLowerCase();
+      if (val === pName || val.includes(pName) || pName.includes(val) || (pAge && val.includes(pAge))) {
+        return p.id;
+      }
+    }
+
+    // Common Montessori developmental level aliases
+    const findBy = (terms: string[]) =>
+      programs.find((p) => {
+        const hay = `${p.name} ${p.ageRange}`.toLowerCase();
+        return terms.some((t) => hay.includes(t));
+      })?.id ?? null;
+
+    if (/toddler|infant|nido|0\s*[-–]\s*3|18\s*m|young child/.test(val)) {
+      return findBy(["toddler", "infant", "0-3"]);
+    }
+    if (/primary|children'?s house|casa|preschool|pre-?k|early childhood|3\s*[-–]\s*6/.test(val)) {
+      return findBy(["primary", "children", "3-6"]);
+    }
+    if (/lower\s*el|e1\b|6\s*[-–]\s*9|grade[s]?\s*1\s*[-–]\s*3/.test(val)) {
+      return findBy(["lower", "6-9"]);
+    }
+    if (/upper\s*el|e2\b|9\s*[-–]\s*12|grade[s]?\s*4\s*[-–]\s*6/.test(val)) {
+      return findBy(["upper", "9-12"]);
+    }
+    return null;
+  }
+
+  const existingLibraryKeys = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of items) {
+      set.add(`${item.title.trim().toLowerCase()}|${item.area.trim().toLowerCase()}|${item.programId ?? ""}`);
+    }
+    return set;
+  }, [items]);
+
   const parsedImportItems = useMemo(() => {
     const raw = importText.trim();
     if (!raw) return [];
@@ -407,18 +452,51 @@ export function CurriculumView({
     const hasCommas = sample.includes(",");
     const delimiter = hasTabs ? "\t" : hasCommas ? "," : "";
 
+    const programNameMap = new Map(programs.map((p) => [p.id, p.name]));
+    const buildRow = (row: {
+      title: string;
+      area: string;
+      album?: string;
+      description?: string;
+      parentFriendlySummary?: string;
+      rawLevel?: string;
+    }) => {
+      const detectedProgramId = row.rawLevel ? matchProgramIdFromCell(row.rawLevel) : null;
+      const resolvedProgramId = detectedProgramId ?? (importProgramId || null);
+      const programLabel = resolvedProgramId
+        ? programNameMap.get(resolvedProgramId) ?? "Unassigned"
+        : "All Programs";
+      const key = `${row.title.trim().toLowerCase()}|${row.area.trim().toLowerCase()}|${resolvedProgramId ?? ""}`;
+      return {
+        title: row.title,
+        area: row.area,
+        album: row.album,
+        description: row.description,
+        parentFriendlySummary: row.parentFriendlySummary,
+        programId: resolvedProgramId,
+        programLabel,
+        levelAutoDetected: Boolean(detectedProgramId),
+        isDuplicate: existingLibraryKeys.has(key),
+      };
+    };
+
     if (!delimiter) {
       // Plain list: 1 lesson title per line
-      return lines.map((line) => ({
-        title: line.replace(/^[-*•\d.)\s]+/, "").trim(),
-        area: importDefaultArea,
-        album: importDefaultAlbum.trim() || undefined,
-      })).filter((i) => Boolean(i.title));
+      return lines
+        .map((line) => line.replace(/^[-*•\d.)\s]+/, "").trim())
+        .filter(Boolean)
+        .map((t) =>
+          buildRow({
+            title: t,
+            area: importDefaultArea,
+            album: importDefaultAlbum.trim() || undefined,
+          })
+        );
     }
 
     const firstRow = parseCsvRow(lines[0], delimiter).map((h) => h.toLowerCase());
     const looksLikeHeader = firstRow.some((h) =>
-      ["title", "lesson", "work", "material", "name", "area", "subject", "album", "sequence"].some((kw) =>
+      ["title", "lesson", "work", "material", "name", "area", "subject", "album", "sequence", "level", "program"].some((kw) =>
         h.includes(kw)
       )
     );
@@ -428,6 +506,7 @@ export function CurriculumView({
     let albumIdx = -1;
     let descIdx = -1;
     let parentIdx = -1;
+    let levelIdx = -1;
     let startRow = 0;
 
     if (looksLikeHeader) {
@@ -438,8 +517,8 @@ export function CurriculumView({
       albumIdx = firstRow.findIndex((h) => ["album", "sequence", "unit", "binder"].some((kw) => h.includes(kw)));
       descIdx = firstRow.findIndex((h) => ["description", "notes", "summary", "presentation"].some((kw) => h.includes(kw)));
       parentIdx = firstRow.findIndex((h) => h.includes("parent"));
+      levelIdx = firstRow.findIndex((h) => ["program", "level", "age", "cycle", "grade"].some((kw) => h.includes(kw)));
     } else if (firstRow.length >= 2) {
-      // Assume Area, Lesson or Lesson, Area fallback: default Col 0 = Area if Col 1 exists? Keep Col 0 = Title, Col 1 = Area, Col 2 = Album
       titleIdx = 0;
       areaIdx = 1;
       albumIdx = firstRow.length >= 3 ? 2 : -1;
@@ -451,22 +530,75 @@ export function CurriculumView({
       album?: string;
       description?: string;
       parentFriendlySummary?: string;
+      programId: string | null;
+      programLabel: string;
+      levelAutoDetected: boolean;
+      isDuplicate: boolean;
     }> = [];
 
     for (let i = startRow; i < lines.length; i += 1) {
       const cols = parseCsvRow(lines[i], delimiter);
       const t = (cols[titleIdx] ?? "").trim();
       if (!t) continue;
-      results.push({
-        title: t,
-        area: (areaIdx >= 0 ? cols[areaIdx] : "")?.trim() || importDefaultArea,
-        album: (albumIdx >= 0 ? cols[albumIdx] : "")?.trim() || importDefaultAlbum.trim() || undefined,
-        description: (descIdx >= 0 ? cols[descIdx] : "")?.trim() || undefined,
-        parentFriendlySummary: (parentIdx >= 0 ? cols[parentIdx] : "")?.trim() || undefined,
-      });
+      results.push(
+        buildRow({
+          title: t,
+          area: (areaIdx >= 0 ? cols[areaIdx] : "")?.trim() || importDefaultArea,
+          album: (albumIdx >= 0 ? cols[albumIdx] : "")?.trim() || importDefaultAlbum.trim() || undefined,
+          description: (descIdx >= 0 ? cols[descIdx] : "")?.trim() || undefined,
+          parentFriendlySummary: (parentIdx >= 0 ? cols[parentIdx] : "")?.trim() || undefined,
+          rawLevel: levelIdx >= 0 ? (cols[levelIdx] ?? "").trim() : undefined,
+        })
+      );
     }
     return results;
-  }, [importText, importDefaultArea, importDefaultAlbum]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [importText, importDefaultArea, importDefaultAlbum, importProgramId, programs, existingLibraryKeys]);
+
+  // Whenever pasted/uploaded CSV text changes, auto-uncheck rows already in the library
+  useEffect(() => {
+    setImportPreviewSearch("");
+    const nextExcluded = new Set<number>();
+    parsedImportItems.forEach((row, idx) => {
+      if (row.isDuplicate) nextExcluded.add(idx);
+    });
+    setExcludedImportIndices(nextExcluded);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [importText]);
+
+  const selectedImportItems = useMemo(
+    () => parsedImportItems.filter((_, idx) => !excludedImportIndices.has(idx)),
+    [parsedImportItems, excludedImportIndices]
+  );
+
+  const duplicateImportCount = useMemo(
+    () => parsedImportItems.filter((r) => r.isDuplicate).length,
+    [parsedImportItems]
+  );
+
+  const autoDetectedLevelCount = useMemo(
+    () => parsedImportItems.filter((r) => r.levelAutoDetected).length,
+    [parsedImportItems]
+  );
+
+  const filteredPreviewRows = useMemo(() => {
+    const q = importPreviewSearch.trim().toLowerCase();
+    return parsedImportItems
+      .map((row, idx) => ({ row, idx }))
+      .filter(({ row }) => {
+        if (!q) return true;
+        return `${row.title} ${row.area} ${row.album ?? ""} ${row.programLabel}`.toLowerCase().includes(q);
+      });
+  }, [parsedImportItems, importPreviewSearch]);
+
+  function toggleImportRow(idx: number) {
+    setExcludedImportIndices((prev) => {
+      const next = new Set(prev);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
+      return next;
+    });
+  }
 
   async function handleCsvFilePicked(file: File | null) {
     if (!file) return;
@@ -476,7 +608,7 @@ export function CurriculumView({
   }
 
   async function handleConfirmImport() {
-    if (parsedImportItems.length === 0) return;
+    if (selectedImportItems.length === 0) return;
     setImporting(true);
     setImportError(null);
     try {
@@ -484,7 +616,14 @@ export function CurriculumView({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          items: parsedImportItems,
+          items: selectedImportItems.map((row) => ({
+            title: row.title,
+            area: row.area,
+            album: row.album,
+            description: row.description,
+            parentFriendlySummary: row.parentFriendlySummary,
+            programId: row.programId,
+          })),
           defaults: {
             programId: importProgramId || null,
             layer: importLayer,
@@ -501,6 +640,8 @@ export function CurriculumView({
       if (!res.ok) throw new Error(data.error ?? "Import failed");
       setShowImportModal(false);
       setImportText("");
+      setImportPreviewSearch("");
+      setExcludedImportIndices(new Set());
       setMessage(
         `Imported ${data.importedCount ?? 0} new lesson(s)` +
           ((data.skippedDuplicates ?? 0) > 0
@@ -1027,23 +1168,118 @@ export function CurriculumView({
             </div>
 
             {parsedImportItems.length > 0 && (
-              <div className="rounded-xl bg-stone-50 border border-stone-200 p-3 space-y-2">
-                <p className="text-xs font-semibold text-sage-900">
-                  Preview ({parsedImportItems.length} lesson{parsedImportItems.length === 1 ? "" : "s"} detected)
-                </p>
-                <div className="max-h-40 overflow-y-auto divide-y divide-stone-200/70 text-xs">
-                  {parsedImportItems.slice(0, 8).map((row, idx) => (
-                    <div key={idx} className="py-1.5 flex items-center justify-between gap-2">
-                      <span className="font-medium text-sage-900 truncate">{row.title}</span>
-                      <span className="text-sage-700 shrink-0">
-                        {row.area}
-                        {row.album ? ` · ${row.album}` : ""}
-                      </span>
-                    </div>
-                  ))}
-                  {parsedImportItems.length > 8 && (
-                    <p className="pt-1.5 text-[11px] text-sage-700/80">
-                      …and {parsedImportItems.length - 8} more
+              <div className="rounded-xl bg-stone-50 border border-stone-200 p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-sage-900">
+                      Preview Checklist: {selectedImportItems.length} of {parsedImportItems.length} selected
+                    </p>
+                    <p className="text-[11px] text-sage-700/80">
+                      {autoDetectedLevelCount > 0 && (
+                        <span>{autoDetectedLevelCount} level(s) auto-detected · </span>
+                      )}
+                      {duplicateImportCount > 0 && (
+                        <span>{duplicateImportCount} already in library (unchecked)</span>
+                      )}
+                      {autoDetectedLevelCount === 0 && duplicateImportCount === 0 && (
+                        <span>Uncheck any rows you want to skip before importing.</span>
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setExcludedImportIndices(new Set())}
+                      className="rounded-lg border border-stone-200 bg-white px-2 py-1 text-[10px] font-semibold text-sage-800 hover:bg-stone-100 cursor-pointer"
+                    >
+                      Select All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExcludedImportIndices(new Set(parsedImportItems.map((_, i) => i)))
+                      }
+                      className="rounded-lg border border-stone-200 bg-white px-2 py-1 text-[10px] font-semibold text-sage-800 hover:bg-stone-100 cursor-pointer"
+                    >
+                      Select None
+                    </button>
+                    {duplicateImportCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = new Set<number>();
+                          parsedImportItems.forEach((r, i) => {
+                            if (r.isDuplicate) next.add(i);
+                          });
+                          setExcludedImportIndices(next);
+                        }}
+                        className="rounded-lg border border-[#5D1694]/25 bg-[#F8F4FC] px-2 py-1 text-[10px] font-semibold text-[#481278] hover:bg-[#5D1694] hover:text-white cursor-pointer"
+                      >
+                        Skip Duplicates
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="relative">
+                  <Search className="h-3.5 w-3.5 text-sage-700/60 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="search"
+                    value={importPreviewSearch}
+                    onChange={(e) => setImportPreviewSearch(e.target.value)}
+                    placeholder="Filter preview rows by lesson, area, album, or level..."
+                    className="w-full rounded-lg bg-white border border-stone-200 pl-8 pr-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#5D1694]/20"
+                  />
+                </div>
+
+                <div className="max-h-56 overflow-y-auto divide-y divide-stone-200/70 rounded-lg border border-stone-200 bg-white text-xs">
+                  {filteredPreviewRows.slice(0, 200).map(({ row, idx }) => {
+                    const checked = !excludedImportIndices.has(idx);
+                    return (
+                      <label
+                        key={idx}
+                        className={`px-2.5 py-2 flex items-start gap-2.5 cursor-pointer hover:bg-[#F8F4FC]/60 ${
+                          !checked ? "opacity-60" : ""
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleImportRow(idx)}
+                          className="mt-0.5 rounded border-stone-300 text-[#5D1694]"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-medium text-sage-900 truncate">{row.title}</span>
+                            {row.isDuplicate && (
+                              <span className="rounded-full bg-amber-50 border border-amber-200 text-amber-800 px-1.5 py-0.2 text-[9px] font-semibold">
+                                Already in library
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-sage-700/85">
+                            <span>
+                              {row.area}
+                              {row.album ? ` · ${row.album}` : ""}
+                            </span>
+                            <span
+                              className={`rounded-full px-1.5 py-0.2 text-[9px] font-semibold ${
+                                row.levelAutoDetected
+                                  ? "bg-[#F8F4FC] text-[#481278] border border-[#5D1694]/20"
+                                  : "bg-stone-100 text-sage-700"
+                              }`}
+                            >
+                              {row.programLabel}
+                              {row.levelAutoDetected ? " (auto)" : ""}
+                            </span>
+                          </div>
+                        </div>
+                      </label>
+                    );
+                  })}
+                  {filteredPreviewRows.length > 200 && (
+                    <p className="px-3 py-2 text-[11px] text-sage-700/80 bg-stone-50">
+                      Showing first 200 of {filteredPreviewRows.length} matching rows. Use the filter above to inspect more.
                     </p>
                   )}
                 </div>
@@ -1066,14 +1302,14 @@ export function CurriculumView({
               </button>
               <button
                 type="button"
-                disabled={parsedImportItems.length === 0 || importing}
+                disabled={selectedImportItems.length === 0 || importing}
                 onClick={() => void handleConfirmImport()}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-sage-800 px-4 py-2 text-xs font-semibold text-white hover:bg-sage-700 disabled:opacity-40 cursor-pointer"
               >
                 <Upload className="h-3.5 w-3.5" />
                 {importing
                   ? "Importing..."
-                  : `Import ${parsedImportItems.length} Lesson${parsedImportItems.length === 1 ? "" : "s"}`}
+                  : `Import ${selectedImportItems.length} Lesson${selectedImportItems.length === 1 ? "" : "s"}`}
               </button>
             </div>
           </div>

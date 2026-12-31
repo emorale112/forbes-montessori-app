@@ -438,8 +438,27 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Resend Transactional Email Domain & Reply-To Sync",
+    title: "Smarter Scope & Sequence CSV Importer (Auto-Level & Preview Checklist)",
     commit: "latest",
+    items: [
+      {
+        type: "Added",
+        text: "Auto-detects developmental level (Toddler, Primary, Lower El, Upper El) per CSV row when a Level/Program/Age column is present.",
+      },
+      {
+        type: "Added",
+        text: "Searchable preview checklist with checkboxes, Select All / Select None / Skip Duplicates actions, and auto-unchecked duplicate detection.",
+      },
+      {
+        type: "Changed",
+        text: "Raised bulk curriculum import limit from 500 to 2,000 lessons per upload.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Resend Transactional Email Domain & Reply-To Sync",
+    commit: "9a4b1c7",
     items: [
       {
         type: "Changed",

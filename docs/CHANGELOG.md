@@ -4,7 +4,14 @@
 
 ---
 
-## 2026-12-31 — Resend Transactional Email Domain & Reply-To Sync *(latest)*
+## 2026-12-31 — Smarter Scope & Sequence CSV Importer (Auto-Level & Preview Checklist) *(latest)*
+- **Added:** **Auto-level detection** per CSV row (recognizes `Program`, `Level`, `Age`, `Cycle`, or `Grade` columns with Montessori aliases like *Toddler/0–3*, *Primary/3–6*, *Lower El/6–9*, and *Upper El/9–12*).
+- **Added:** **Searchable Preview Checklist** with checkboxes, **`Select All` / `Select None` / `Skip Duplicates`** quick actions, and live **`Already in library`** badges (duplicates auto-unchecked by default).
+- **Changed:** Increased `POST /api/curriculum/import` batch capacity from **500 to 2,000 lessons** per upload.
+
+---
+
+## 2026-12-31 — Resend Transactional Email Domain & Reply-To Sync (`9a4b1c7`)
 - **Changed:** Updated `EMAIL_FROM` in `wrangler.jsonc` and the fallback sender in `src/worker/email.ts` to **`Forbes Academy Montessori <portal@mail.forbes.academy>`** to match the verified Resend subdomain (keeping Google Workspace on `forbes.academy` untouched).
 - **Added:** Set `reply_to: "erik@forbes.academy"` on invite emails so replies from staff or families route straight to Google Workspace.
 - **Security:** `RESEND_API_KEY` remains strictly stored as an encrypted Cloudflare Worker Secret (never in git or `wrangler.jsonc`).

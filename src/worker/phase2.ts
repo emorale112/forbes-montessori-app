@@ -1262,8 +1262,8 @@ phase2.post("/curriculum/import", async (c) => {
   if (!Array.isArray(rawItems) || rawItems.length === 0) {
     return c.json({ error: "Provide at least one lesson item to import." }, 400);
   }
-  if (rawItems.length > 500) {
-    return c.json({ error: "Please import up to 500 lessons at a time." }, 400);
+  if (rawItems.length > 2000) {
+    return c.json({ error: "Please import up to 2,000 lessons at a time." }, 400);
   }
 
   const defaultArea = body.defaults?.area?.trim() || "Practical Life";
