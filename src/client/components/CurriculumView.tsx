@@ -1,16 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Columns3,
   FolderOpen,
+  GripVertical,
   LayoutGrid,
+  ListChecks,
+  Pencil,
   Plus,
   Save,
   Search,
   SlidersHorizontal,
   Sparkles,
+  Trash2,
   Upload,
   Users,
   X,
@@ -93,13 +100,28 @@ export function CurriculumView({
   const [showImportModal, setShowImportModal] = useState(false);
   const [importText, setImportText] = useState("");
   const [importProgramId, setImportProgramId] = useState(programs[1]?.id ?? "");
-  const [importLayer, setImportLayer] = useState("FORBES_SHARED");
+  const [importLayer, setImportLayer] = useState("STANDARD_AMI");
   const [importDefaultArea, setImportDefaultArea] = useState("Practical Life");
   const [importDefaultAlbum, setImportDefaultAlbum] = useState("");
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [excludedImportIndices, setExcludedImportIndices] = useState<Set<number>>(new Set());
   const [importPreviewSearch, setImportPreviewSearch] = useState("");
+
+  // Curriculum Organizer (Bulk Edit + Kanban + Sequence Reorder)
+  const [organizeMode, setOrganizeMode] = useState(false);
+  const [organizeTab, setOrganizeTab] = useState<"bulk" | "kanban">("bulk");
+  const [bulkSelectedIds, setBulkSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkLayer, setBulkLayer] = useState("STANDARD_AMI");
+  const [bulkArea, setBulkArea] = useState("Practical Life");
+  const [bulkAlbum, setBulkAlbum] = useState("");
+  const [bulkProgramId, setBulkProgramId] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [renamingAlbum, setRenamingAlbum] = useState<string | null>(null);
+  const [renameAlbumDraft, setRenameAlbumDraft] = useState("");
+  const [draggingLessonId, setDraggingLessonId] = useState<string | null>(null);
+  const [dropTargetKey, setDropTargetKey] = useState<string | null>(null);
 
   // Add supplemental lesson state
   const [title, setTitle] = useState("");
@@ -264,6 +286,90 @@ export function CurriculumView({
     for (const [albumName] of groupedAlbums) next[albumName] = open;
     setExpandedAlbums(next);
   }
+
+  function toggleBulkLesson(id: string) {
+    setBulkSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleBulkAlbum(albumItems: CurriculumItem[]) {
+    const allChecked = albumItems.every((i) => bulkSelectedIds.has(i.id));
+    setBulkSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const i of albumItems) {
+        if (allChecked) next.delete(i.id);
+        else next.add(i.id);
+      }
+      return next;
+    });
+  }
+
+  async function runBulkUpdate(
+    payload: {
+      action?: "UPDATE" | "DELETE" | "REORDER";
+      ids?: string[];
+      orderedIds?: string[];
+      layer?: string;
+      area?: string;
+      album?: string | null;
+      programId?: string | null;
+    },
+    successText: string,
+    clearSelection = false
+  ) {
+    setBulkBusy(true);
+    try {
+      const res = await fetch("/api/curriculum/bulk-update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as { error?: string; affectedCount?: number };
+      if (!res.ok) throw new Error(data.error ?? "Bulk update failed");
+      if (clearSelection) {
+        setBulkSelectedIds(new Set());
+        setConfirmBulkDelete(false);
+      }
+      setMessage(successText);
+      onCreated();
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Bulk update failed");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  async function moveLessonInAlbum(albumItems: CurriculumItem[], fromIdx: number, toIdx: number) {
+    if (toIdx < 0 || toIdx >= albumItems.length || fromIdx === toIdx) return;
+    const nextOrder = [...albumItems];
+    const [moved] = nextOrder.splice(fromIdx, 1);
+    nextOrder.splice(toIdx, 0, moved);
+    await runBulkUpdate(
+      { action: "REORDER", orderedIds: nextOrder.map((i) => i.id) },
+      `Updated lesson order in "${moved.album ?? moved.area}".`
+    );
+  }
+
+  async function handleRenameAlbumSubmit(albumItems: CurriculumItem[]) {
+    const clean = renameAlbumDraft.trim();
+    if (!clean) return;
+    await runBulkUpdate(
+      { action: "UPDATE", ids: albumItems.map((i) => i.id), album: clean },
+      `Renamed album to "${clean}" (${albumItems.length} lessons).`
+    );
+    setRenamingAlbum(null);
+    setRenameAlbumDraft("");
+  }
+
+  const kanbanAreas = useMemo(() => {
+    const defaults = ["Practical Life", "Sensorial", "Mathematics", "Language", "Culture"];
+    const merged = new Set([...defaults, ...areas]);
+    return Array.from(merged);
+  }, [areas]);
 
   async function loadLessonDetail(lessonId: string) {
     setDetailLoading(true);
@@ -807,7 +913,23 @@ export function CurriculumView({
             Browse your Montessori albums or tap any lesson to assign it to students.
           </p>
         </div>
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+          <button
+            type="button"
+            onClick={() => {
+              setOrganizeMode((v) => !v);
+              setConfirmBulkDelete(false);
+              if (organizeMode) setBulkSelectedIds(new Set());
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
+              organizeMode
+                ? "bg-[#5D1694] text-white border-[#5D1694]"
+                : "bg-white text-[#481278] border-[#5D1694]/30 hover:bg-[#F8F4FC]"
+            }`}
+          >
+            <ListChecks className="h-3.5 w-3.5" />
+            {organizeMode ? "Done Organizing" : "Organize"}
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -1101,12 +1223,329 @@ export function CurriculumView({
         )}
       </div>
 
-      {/* Collapsible Albums OR Flat Grid */}
-      {filtered.length === 0 ? (
+      {/* Organize Mode Toolbar + Sticky Bulk Action Bar */}
+      {organizeMode && (
+        <section className="rounded-2xl bg-[#F8F4FC] border border-[#5D1694]/25 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="inline-flex rounded-xl bg-white border border-stone-200 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setOrganizeTab("bulk")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold cursor-pointer ${
+                  organizeTab === "bulk" ? "bg-[#5D1694] text-white" : "text-sage-700"
+                }`}
+              >
+                <ListChecks className="h-3.5 w-3.5" />
+                Bulk &amp; Sequence
+              </button>
+              <button
+                type="button"
+                onClick={() => setOrganizeTab("kanban")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-semibold cursor-pointer ${
+                  organizeTab === "kanban" ? "bg-[#5D1694] text-white" : "text-sage-700"
+                }`}
+              >
+                <Columns3 className="h-3.5 w-3.5" />
+                Kanban Board
+              </button>
+            </div>
+            <div className="flex items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setBulkSelectedIds(new Set(filtered.map((i) => i.id)))}
+                className="font-semibold text-[#5D1694] hover:underline cursor-pointer"
+              >
+                Select All Visible ({filtered.length})
+              </button>
+              {bulkSelectedIds.size > 0 && (
+                <>
+                  <span className="text-stone-300">|</span>
+                  <button
+                    type="button"
+                    onClick={() => setBulkSelectedIds(new Set())}
+                    className="font-medium text-sage-700 hover:underline cursor-pointer"
+                  >
+                    Clear ({bulkSelectedIds.size})
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          <p className="text-xs text-[#481278]/90">
+            {organizeTab === "kanban"
+              ? "Drag lesson cards between Subject Area columns to recategorize them instantly. Checkboxes work here too for bulk updates."
+              : "Check whole albums or individual lessons to change Source (AMI / NAMC / Forbes), Area, Album, or Age Level in one click. Use ↑ / ↓ arrows or drag rows to set presentation order."}
+          </p>
+
+          {bulkSelectedIds.size > 0 && (
+            <div className="rounded-xl bg-white border border-[#5D1694]/25 p-3 space-y-2.5 shadow-xs">
+              <p className="text-xs font-semibold text-[#26133B]">
+                {bulkSelectedIds.size} lesson{bulkSelectedIds.size === 1 ? "" : "s"} selected — apply change to all:
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                <div className="flex gap-1">
+                  <select
+                    value={bulkLayer}
+                    onChange={(e) => setBulkLayer(e.target.value)}
+                    aria-label="Bulk set layer"
+                    className="flex-1 min-w-0 rounded-lg bg-stone-50 border border-stone-200 px-2 py-1.5 text-xs"
+                  >
+                    <option value="STANDARD_AMI">AMI Album</option>
+                    <option value="STANDARD_NAMC">NAMC Album</option>
+                    <option value="FORBES_SHARED">Forbes Shared</option>
+                    <option value="CUSTOM_STUDENT">Custom</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={bulkBusy}
+                    onClick={() =>
+                      void runBulkUpdate(
+                        { action: "UPDATE", ids: Array.from(bulkSelectedIds), layer: bulkLayer },
+                        `Moved ${bulkSelectedIds.size} lesson(s) to ${layerBadge(bulkLayer).label}.`,
+                        true
+                      )
+                    }
+                    className="rounded-lg bg-[#5D1694] px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer disabled:opacity-50"
+                  >
+                    Apply
+                  </button>
+                </div>
+
+                <div className="flex gap-1">
+                  <select
+                    value={bulkArea}
+                    onChange={(e) => setBulkArea(e.target.value)}
+                    aria-label="Bulk set area"
+                    className="flex-1 min-w-0 rounded-lg bg-stone-50 border border-stone-200 px-2 py-1.5 text-xs"
+                  >
+                    {kanbanAreas.map((a) => (
+                      <option key={a} value={a}>
+                        {a}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={bulkBusy}
+                    onClick={() =>
+                      void runBulkUpdate(
+                        { action: "UPDATE", ids: Array.from(bulkSelectedIds), area: bulkArea },
+                        `Moved ${bulkSelectedIds.size} lesson(s) to ${bulkArea}.`,
+                        true
+                      )
+                    }
+                    className="rounded-lg bg-[#5D1694] px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer disabled:opacity-50"
+                  >
+                    Apply
+                  </button>
+                </div>
+
+                <div className="flex gap-1">
+                  <input
+                    type="text"
+                    value={bulkAlbum}
+                    onChange={(e) => setBulkAlbum(e.target.value)}
+                    placeholder="New album name"
+                    className="flex-1 min-w-0 rounded-lg bg-stone-50 border border-stone-200 px-2 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={bulkBusy || !bulkAlbum.trim()}
+                    onClick={() =>
+                      void runBulkUpdate(
+                        { action: "UPDATE", ids: Array.from(bulkSelectedIds), album: bulkAlbum.trim() },
+                        `Moved ${bulkSelectedIds.size} lesson(s) into "${bulkAlbum.trim()}".`,
+                        true
+                      )
+                    }
+                    className="rounded-lg bg-[#5D1694] px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer disabled:opacity-50"
+                  >
+                    Apply
+                  </button>
+                </div>
+
+                <div className="flex gap-1">
+                  <select
+                    value={bulkProgramId}
+                    onChange={(e) => setBulkProgramId(e.target.value)}
+                    aria-label="Bulk set level"
+                    className="flex-1 min-w-0 rounded-lg bg-stone-50 border border-stone-200 px-2 py-1.5 text-xs"
+                  >
+                    <option value="">All Levels</option>
+                    {programs.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={bulkBusy}
+                    onClick={() =>
+                      void runBulkUpdate(
+                        {
+                          action: "UPDATE",
+                          ids: Array.from(bulkSelectedIds),
+                          programId: bulkProgramId || null,
+                        },
+                        `Updated age level for ${bulkSelectedIds.size} lesson(s).`,
+                        true
+                      )
+                    }
+                    className="rounded-lg bg-[#5D1694] px-2.5 py-1.5 text-[11px] font-semibold text-white cursor-pointer disabled:opacity-50"
+                  >
+                    Apply
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-1 border-t border-stone-100">
+                {confirmBulkDelete ? (
+                  <div className="inline-flex items-center gap-2">
+                    <span className="text-xs text-red-700 font-medium">
+                      Delete {bulkSelectedIds.size} lesson(s) permanently?
+                    </span>
+                    <button
+                      type="button"
+                      disabled={bulkBusy}
+                      onClick={() =>
+                        void runBulkUpdate(
+                          { action: "DELETE", ids: Array.from(bulkSelectedIds) },
+                          `Deleted ${bulkSelectedIds.size} lesson(s).`,
+                          true
+                        )
+                      }
+                      className="rounded-lg bg-red-600 px-3 py-1 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      Yes, Delete
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmBulkDelete(false)}
+                      className="rounded-lg border border-stone-200 px-2.5 py-1 text-xs cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmBulkDelete(true)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete Selected
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Kanban Board View (when Organize Mode -> Kanban Board is active) */}
+      {organizeMode && organizeTab === "kanban" ? (
+        <div className="flex gap-3 overflow-x-auto pb-4">
+          {kanbanAreas.map((colArea) => {
+            const colItems = filtered.filter((i) => i.area === colArea);
+            const isOver = dropTargetKey === `col:${colArea}`;
+            return (
+              <div
+                key={colArea}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDropTargetKey(`col:${colArea}`);
+                }}
+                onDragLeave={() => setDropTargetKey(null)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDropTargetKey(null);
+                  const id = e.dataTransfer.getData("text/plain") || draggingLessonId;
+                  setDraggingLessonId(null);
+                  if (!id) return;
+                  const existing = items.find((i) => i.id === id);
+                  if (!existing || existing.area === colArea) return;
+                  void runBulkUpdate(
+                    { action: "UPDATE", ids: [id], area: colArea },
+                    `Moved "${existing.title}" → ${colArea}.`
+                  );
+                }}
+                className={`w-72 shrink-0 rounded-2xl border p-3 space-y-2.5 transition-colors ${
+                  isOver
+                    ? "bg-[#F8F4FC] border-[#5D1694]"
+                    : "bg-stone-100/70 border-stone-200"
+                }`}
+              >
+                <div className="flex items-center justify-between px-1">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-sage-900">
+                    {colArea}
+                  </h3>
+                  <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-sage-800 border border-stone-200">
+                    {colItems.length}
+                  </span>
+                </div>
+                <div className="space-y-2 max-h-[60vh] overflow-y-auto pr-0.5">
+                  {colItems.map((item) => {
+                    const checked = bulkSelectedIds.has(item.id);
+                    const badge = layerBadge(item.layer);
+                    return (
+                      <div
+                        key={item.id}
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData("text/plain", item.id);
+                          setDraggingLessonId(item.id);
+                        }}
+                        onDragEnd={() => {
+                          setDraggingLessonId(null);
+                          setDropTargetKey(null);
+                        }}
+                        className={`rounded-xl bg-white border p-2.5 space-y-1 cursor-grab active:cursor-grabbing transition-shadow ${
+                          checked ? "border-[#5D1694] ring-1 ring-[#5D1694]/30" : "border-stone-200 hover:shadow-xs"
+                        }`}
+                      >
+                        <div className="flex items-start gap-2">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleBulkLesson(item.id)}
+                            className="mt-0.5 rounded border-stone-300 text-[#5D1694]"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-semibold text-sage-900 leading-snug">
+                              {item.title}
+                            </p>
+                            {item.album && (
+                              <p className="text-[10px] text-sage-700/75 truncate mt-0.5">
+                                {item.album}
+                              </p>
+                            )}
+                          </div>
+                          <GripVertical className="h-3.5 w-3.5 text-stone-300 shrink-0 mt-0.5" />
+                        </div>
+                        <span className={`inline-block rounded-full px-2 py-0.2 text-[9px] font-semibold ${badge.style}`}>
+                          {badge.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                  {colItems.length === 0 && (
+                    <div className="rounded-xl border border-dashed border-stone-300 p-4 text-center text-[11px] text-sage-700/70">
+                      Drop lessons here
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : /* Collapsible Albums OR Flat Grid */
+      filtered.length === 0 ? (
         <div className="rounded-2xl bg-white border border-stone-200 p-8 text-center text-sm text-sage-700/80">
           No lessons match your current filters. Try switching to <strong>All Levels</strong> or clearing your search.
         </div>
-      ) : groupByAlbum ? (
+      ) : groupByAlbum || organizeMode ? (
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-sage-700 px-1">
             <span>
@@ -1136,70 +1575,200 @@ export function CurriculumView({
             const open = isAlbumOpen(albumName);
             const firstArea = albumItems[0]?.area ?? "";
             const firstBadge = layerBadge(albumItems[0]?.layer ?? "STANDARD_AMI");
+            const allAlbumChecked = albumItems.every((i) => bulkSelectedIds.has(i.id));
+            const isDropAlbum = dropTargetKey === `album:${albumName}`;
             return (
               <section
                 key={albumName}
-                className="rounded-2xl bg-white border border-stone-200 overflow-hidden"
+                onDragOver={(e) => {
+                  if (!organizeMode) return;
+                  e.preventDefault();
+                  setDropTargetKey(`album:${albumName}`);
+                }}
+                onDragLeave={() => setDropTargetKey(null)}
+                onDrop={(e) => {
+                  if (!organizeMode) return;
+                  e.preventDefault();
+                  setDropTargetKey(null);
+                  const id = e.dataTransfer.getData("text/plain") || draggingLessonId;
+                  setDraggingLessonId(null);
+                  if (!id) return;
+                  const existing = items.find((i) => i.id === id);
+                  if (!existing || existing.album === albumName) return;
+                  void runBulkUpdate(
+                    { action: "UPDATE", ids: [id], album: albumName, area: firstArea || existing.area },
+                    `Moved "${existing.title}" → "${albumName}".`
+                  );
+                }}
+                className={`rounded-2xl bg-white border overflow-hidden transition-colors ${
+                  isDropAlbum ? "border-[#5D1694] ring-1 ring-[#5D1694]/30" : "border-stone-200"
+                }`}
               >
-                <button
-                  type="button"
-                  onClick={() => toggleAlbum(albumName)}
-                  aria-expanded={open}
-                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-[#F8F4FC]/60 transition-colors cursor-pointer text-left"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    {open ? (
-                      <ChevronDown className="h-4 w-4 text-[#5D1694] shrink-0" />
-                    ) : (
-                      <ChevronRight className="h-4 w-4 text-sage-700 shrink-0" />
+                <div className="px-4 py-3.5 flex items-center justify-between gap-2 hover:bg-[#F8F4FC]/60 transition-colors">
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    {organizeMode && (
+                      <input
+                        type="checkbox"
+                        checked={allAlbumChecked}
+                        onChange={() => toggleBulkAlbum(albumItems)}
+                        title="Select all lessons in this album"
+                        className="rounded border-stone-300 text-[#5D1694] shrink-0"
+                      />
                     )}
-                    <FolderOpen className="h-4 w-4 text-sage-800 shrink-0" />
-                    <span className="text-sm font-semibold text-sage-900 truncate">
-                      {albumName}
-                    </span>
-                    <span className={`hidden sm:inline rounded-full px-2 py-0.5 text-[10px] font-semibold ${firstBadge.style}`}>
-                      {firstBadge.label}
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => toggleAlbum(albumName)}
+                      aria-expanded={open}
+                      className="flex items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                    >
+                      {open ? (
+                        <ChevronDown className="h-4 w-4 text-[#5D1694] shrink-0" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4 text-sage-700 shrink-0" />
+                      )}
+                      <FolderOpen className="h-4 w-4 text-sage-800 shrink-0" />
+                      {renamingAlbum === albumName ? (
+                        <span
+                          className="flex items-center gap-1.5"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            type="text"
+                            value={renameAlbumDraft}
+                            onChange={(e) => setRenameAlbumDraft(e.target.value)}
+                            className="rounded-lg border border-[#5D1694] bg-white px-2 py-0.5 text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void handleRenameAlbumSubmit(albumItems)}
+                            className="rounded-md bg-[#5D1694] px-2 py-0.5 text-[10px] font-semibold text-white cursor-pointer"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setRenamingAlbum(null)}
+                            className="text-[10px] text-sage-700 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </span>
+                      ) : (
+                        <span className="text-sm font-semibold text-sage-900 truncate">
+                          {albumName}
+                        </span>
+                      )}
+                      <span className={`hidden sm:inline rounded-full px-2 py-0.5 text-[10px] font-semibold ${firstBadge.style}`}>
+                        {firstBadge.label}
+                      </span>
+                    </button>
                   </div>
                   <div className="flex items-center gap-2 shrink-0 text-xs text-sage-700">
+                    {organizeMode && renamingAlbum !== albumName && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRenamingAlbum(albumName);
+                          setRenameAlbumDraft(albumName);
+                        }}
+                        title="Rename entire album"
+                        className="rounded-md border border-stone-200 bg-white p-1 text-sage-700 hover:text-[#5D1694] cursor-pointer"
+                      >
+                        <Pencil className="h-3 w-3" />
+                      </button>
+                    )}
                     {firstArea && <span className="hidden md:inline">{firstArea}</span>}
                     <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-semibold text-sage-900">
                       {albumItems.length}
                     </span>
                   </div>
-                </button>
+                </div>
 
                 {open && (
                   <div className="border-t border-stone-100 divide-y divide-stone-100">
-                    {albumItems.map((item) => (
-                      <button
+                    {albumItems.map((item, idx) => (
+                      <div
                         key={item.id}
-                        type="button"
-                        onClick={() => openLesson(item.id)}
-                        className="w-full px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-left hover:bg-[#F8F4FC]/40 transition-colors cursor-pointer"
+                        draggable={organizeMode}
+                        onDragStart={(e) => {
+                          if (!organizeMode) return;
+                          e.dataTransfer.setData("text/plain", item.id);
+                          setDraggingLessonId(item.id);
+                        }}
+                        onDragEnd={() => {
+                          setDraggingLessonId(null);
+                          setDropTargetKey(null);
+                        }}
+                        className={`px-4 py-3 flex items-center justify-between gap-2 transition-colors ${
+                          organizeMode && bulkSelectedIds.has(item.id)
+                            ? "bg-[#F8F4FC]/80"
+                            : "hover:bg-[#F8F4FC]/40"
+                        }`}
                       >
-                        <div className="min-w-0 space-y-0.5">
-                          <p className="text-sm font-medium text-sage-900">{item.title}</p>
-                          {item.description && (
-                            <p className="text-xs text-sage-700/80 line-clamp-1">
-                              {item.description}
-                            </p>
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          {organizeMode && (
+                            <>
+                              <GripVertical className="h-3.5 w-3.5 text-stone-300 shrink-0 cursor-grab" />
+                              <input
+                                type="checkbox"
+                                checked={bulkSelectedIds.has(item.id)}
+                                onChange={() => toggleBulkLesson(item.id)}
+                                className="rounded border-stone-300 text-[#5D1694] shrink-0"
+                              />
+                            </>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => (organizeMode ? toggleBulkLesson(item.id) : openLesson(item.id))}
+                            className="text-left min-w-0 flex-1 space-y-0.5 cursor-pointer"
+                          >
+                            <p className="text-sm font-medium text-sage-900 truncate">{item.title}</p>
+                            {item.description && (
+                              <p className="text-xs text-sage-700/80 line-clamp-1">
+                                {item.description}
+                              </p>
+                            )}
+                          </button>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                          {item.teks.map((std) => (
-                            <span
-                              key={std.id}
-                              className="rounded-md bg-stone-100 text-sage-800 px-2 py-0.5 text-[10px] font-mono font-semibold"
-                            >
-                              {std.code}
-                            </span>
-                          ))}
-                          <span className="text-xs font-semibold text-[#5D1694] ml-1">
-                            Open →
-                          </span>
+                          {organizeMode ? (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={idx === 0 || bulkBusy}
+                                onClick={() => void moveLessonInAlbum(albumItems, idx, idx - 1)}
+                                title="Move up in sequence"
+                                className="rounded-md border border-stone-200 bg-white p-1 text-sage-700 hover:bg-stone-100 disabled:opacity-30 cursor-pointer"
+                              >
+                                <ArrowUp className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === albumItems.length - 1 || bulkBusy}
+                                onClick={() => void moveLessonInAlbum(albumItems, idx, idx + 1)}
+                                title="Move down in sequence"
+                                className="rounded-md border border-stone-200 bg-white p-1 text-sage-700 hover:bg-stone-100 disabled:opacity-30 cursor-pointer"
+                              >
+                                <ArrowDown className="h-3 w-3" />
+                              </button>
+                            </div>
+                          ) : (
+                            <>
+                              {item.teks.map((std) => (
+                                <span
+                                  key={std.id}
+                                  className="rounded-md bg-stone-100 text-sage-800 px-2 py-0.5 text-[10px] font-mono font-semibold"
+                                >
+                                  {std.code}
+                                </span>
+                              ))}
+                              <span className="text-xs font-semibold text-[#5D1694] ml-1">
+                                Open →
+                              </span>
+                            </>
+                          )}
                         </div>
-                      </button>
+                      </div>
                     ))}
                   </div>
                 )}

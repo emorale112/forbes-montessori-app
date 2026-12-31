@@ -438,8 +438,23 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Toggleable Editorial Studio Design Mode",
+    title: "Curriculum Organizer (Bulk Edit, Kanban Board & Sequence Reorder)",
     commit: "latest",
+    items: [
+      {
+        type: "Added",
+        text: "Organize mode in Curriculum & Albums: 1-tap album checkboxes, bulk Layer/Area/Album/Level/Delete actions, inline album rename, ↑/↓ & drag sequence reorder, and a drag-and-drop Kanban Board by Subject Area.",
+      },
+      {
+        type: "Changed",
+        text: "CSV importer now defaults to AMI Album instead of Forbes Shared Library.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Toggleable Editorial Studio Design Mode",
+    commit: "927027d",
     items: [
       {
         type: "Added",

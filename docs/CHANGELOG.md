@@ -4,7 +4,15 @@
 
 ---
 
-## 2026-12-31 — Toggleable Editorial Studio Design Mode *(latest)*
+## 2026-12-31 — Curriculum Organizer (Bulk Edit, Kanban Board & Sequence Reorder) *(latest)*
+- **Added (`Organize` Mode):** One-tap **`Organize`** button in **Curriculum & Albums** with two modes:
+  - **Bulk & Sequence:** Check whole albums or individual lessons to **bulk-update Source (`AMI Album` / `NAMC Album` / `Forbes Shared`), Subject Area, Album Name, Age Level, or Delete** in one click. Rename an entire album inline, drag lessons between albums, or use `↑ / ↓` arrows to save exact Montessori presentation sequence.
+  - **Kanban Board:** Drag lesson cards across Subject Area columns (*Practical Life*, *Sensorial*, *Mathematics*, *Language*, *Culture*) to recategorize visually.
+- **Changed:** Switched the CSV importer's default **Library Layer** from `Forbes Shared Library` to **`AMI Album`**.
+
+---
+
+## 2026-12-31 — Toggleable Editorial Studio Design Mode (`927027d`)
 - **Added:** **Editorial Studio** design mode inspired by modern editorial daily-overview layouts—crisp white canvas (`#FCFCFD`), **`Newsreader`** serif display greetings/titles, and a **3-column Daily Overview** on **Classroom Hub** (vertical schedule timeline, tinted left-accent grouped checklist cards, vibrant purple 7-day observation bar-chart hero card, and horizontal classroom progress breakdown bars).
 - **Added:** Persistent **ON / OFF toggle** inside **Settings & Classrooms → Appearance: Editorial Studio Design** so you can switch instantly between **Editorial Studio** and **Forbes Classic** (soft lavender canvas + classic 3-tab Classroom Hub).
 

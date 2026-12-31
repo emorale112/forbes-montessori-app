@@ -175,7 +175,10 @@ Open **Curriculum & TEKS** to manage the school's 3-layer curriculum:
   - *Roster & Group Batch Assign* — update multiple students' progress for that lesson at once.
   - *Edit Lesson* — refine title, album, guide description, or parent-friendly summary.
   - *Texas TEKS Links* — view or attach aligned TEA TEKS standards.
-- **Bulk Scope & Sequence Importer:** Tap **Import Scope & Sequence** to paste or upload a CSV (up to **2,000 lessons** per upload). If your CSV includes a `Level` / `Program` / `Age` column, the importer automatically assigns each row to the right developmental level (Toddler, Primary, Lower El, or Upper El). Use the **searchable preview checklist** to uncheck any rows you don't need—duplicates already in the library are flagged and unchecked automatically. *Reminder: only import standard titles, sequence, original summaries, or your own notes—not verbatim copyrighted AMI/NAMC paid album scripts.*
+- **Bulk Scope & Sequence Importer:** Tap **Import CSV** to paste or upload a CSV (up to **2,000 lessons** per upload, defaulting to **AMI Album**). If your CSV includes a `Level` / `Program` / `Age` column, the importer automatically assigns each row to the right developmental level (Toddler, Primary, Lower El, or Upper El). Use the **searchable preview checklist** to uncheck any rows you don't need—duplicates already in the library are flagged and unchecked automatically. *Reminder: only import standard titles, sequence, original summaries, or your own notes—not verbatim copyrighted AMI/NAMC paid album scripts.*
+- **Curriculum Organizer (`Organize` Mode):** Tap **`Organize`** in **Curriculum & Albums** to rearrange everything fast:
+  - **Bulk & Sequence:** Check whole albums or individual lessons to change **Source (`AMI` / `NAMC` / `Forbes Shared`)**, **Subject Area**, **Album Name**, **Age Level**, or **Delete** in one click—plus rename albums inline and reorder lessons with `↑ / ↓` arrows or drag-and-drop.
+  - **Kanban Board:** Switch to **Kanban Board** to drag lesson cards between Subject Area columns visually.
 
 ---
 

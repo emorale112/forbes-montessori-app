@@ -1542,6 +1542,95 @@ phase2.post("/curriculum/import", async (c) => {
   );
 });
 
+phase2.post("/curriculum/bulk-update", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  const body = await c.req.json<{
+    action?: "UPDATE" | "DELETE" | "REORDER";
+    ids?: string[];
+    orderedIds?: string[];
+    layer?: string;
+    area?: string;
+    album?: string | null;
+    programId?: string | null;
+  }>();
+
+  const action = (body.action ?? "UPDATE").toUpperCase();
+
+  if (action === "REORDER") {
+    const orderedIds = (body.orderedIds ?? []).map((id) => id.trim()).filter(Boolean);
+    if (orderedIds.length === 0) {
+      return c.json({ error: "orderedIds required" }, 400);
+    }
+    if (orderedIds.length > 500) {
+      return c.json({ error: "Reorder up to 500 lessons at a time." }, 400);
+    }
+    const stmts = orderedIds.map((id, idx) =>
+      c.env.DB.prepare("UPDATE curriculum_items SET sort_order = ? WHERE id = ?").bind(idx + 1, id)
+    );
+    for (let i = 0; i < stmts.length; i += 50) {
+      await c.env.DB.batch(stmts.slice(i, i + 50));
+    }
+    return c.json({ ok: true, affectedCount: orderedIds.length });
+  }
+
+  const ids = (body.ids ?? []).map((id) => id.trim()).filter(Boolean);
+  if (ids.length === 0) {
+    return c.json({ error: "Select at least one lesson." }, 400);
+  }
+  if (ids.length > 500) {
+    return c.json({ error: "Update up to 500 lessons at a time." }, 400);
+  }
+
+  if (action === "DELETE") {
+    const stmts = ids.map((id) =>
+      c.env.DB.prepare("DELETE FROM curriculum_items WHERE id = ?").bind(id)
+    );
+    for (let i = 0; i < stmts.length; i += 50) {
+      await c.env.DB.batch(stmts.slice(i, i + 50));
+    }
+    return c.json({ ok: true, affectedCount: ids.length });
+  }
+
+  const sets: string[] = [];
+  const params: Array<string | null> = [];
+
+  if (body.layer !== undefined) {
+    const layerUpper = body.layer.trim().toUpperCase();
+    if (!ALLOWED_IMPORT_LAYERS.includes(layerUpper as (typeof ALLOWED_IMPORT_LAYERS)[number])) {
+      return c.json({ error: "Invalid curriculum layer." }, 400);
+    }
+    sets.push("layer = ?");
+    params.push(layerUpper);
+  }
+  if (body.area !== undefined && body.area.trim()) {
+    sets.push("area = ?");
+    params.push(body.area.trim());
+  }
+  if (body.album !== undefined) {
+    sets.push("album = ?");
+    params.push(body.album?.trim() || null);
+  }
+  if (body.programId !== undefined) {
+    sets.push("program_id = ?");
+    params.push(body.programId?.trim() || null);
+  }
+
+  if (sets.length === 0) {
+    return c.json({ error: "Provide at least one field to update." }, 400);
+  }
+
+  const sql = `UPDATE curriculum_items SET ${sets.join(", ")} WHERE id = ?`;
+  const stmts = ids.map((id) => c.env.DB.prepare(sql).bind(...params, id));
+  for (let i = 0; i < stmts.length; i += 50) {
+    await c.env.DB.batch(stmts.slice(i, i + 50));
+  }
+
+  return c.json({ ok: true, affectedCount: ids.length });
+});
+
 // ---------------------------------------------------------------------------
 // Stylus Handwriting-to-Text OCR (Cloudflare Workers AI — Private Edge)
 // ---------------------------------------------------------------------------
