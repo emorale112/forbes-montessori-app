@@ -1,7 +1,8 @@
 import { Hono } from "hono";
-import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import {
+  authTokens,
   classrooms,
   curriculumItems,
   households,
@@ -35,6 +36,46 @@ import {
   SESSION_TTL_SECONDS,
   verifyPassword,
 } from "./auth.ts";
+import { sendInviteEmail } from "./email.ts";
+
+const INVITE_TTL_SECONDS = 60 * 60 * 48; // 48 hours
+
+async function createInviteForUser(
+  db: D1Database,
+  requestUrl: string,
+  userId: string
+): Promise<{ inviteUrl: string; expiresAt: string }> {
+  const drizzleDb = drizzle(db);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + INVITE_TTL_SECONDS * 1000).toISOString();
+
+  // Invalidate any prior unused invite tokens for this user
+  await drizzleDb
+    .update(authTokens)
+    .set({ usedAt: now.toISOString() })
+    .where(
+      and(
+        eq(authTokens.userId, userId),
+        eq(authTokens.purpose, "INVITE"),
+        isNull(authTokens.usedAt)
+      )
+    );
+
+  const rawToken = generateSessionToken();
+  const tokenHash = await hashSessionToken(rawToken);
+
+  await drizzleDb.insert(authTokens).values({
+    id: tokenHash,
+    userId,
+    purpose: "INVITE",
+    expiresAt,
+    usedAt: null,
+    createdAt: now.toISOString(),
+  });
+
+  const inviteUrl = new URL(`/?invite=${encodeURIComponent(rawToken)}`, requestUrl).toString();
+  return { inviteUrl, expiresAt };
+}
 
 interface AuthUser {
   id: string;
@@ -277,6 +318,126 @@ app.post("/api/auth/logout", async (c) => {
   return c.json({ ok: true });
 });
 
+app.get("/api/auth/invite", async (c) => {
+  await ensureDatabaseReady(c.env.DB);
+  const rawToken = c.req.query("token")?.trim();
+  if (!rawToken) {
+    return c.json({ valid: false, error: "Invite token is missing." }, 400);
+  }
+
+  const tokenHash = await hashSessionToken(rawToken);
+  const nowIso = new Date().toISOString();
+  const db = drizzle(c.env.DB);
+
+  const [inviteRow] = await db
+    .select()
+    .from(authTokens)
+    .where(
+      and(
+        eq(authTokens.id, tokenHash),
+        eq(authTokens.purpose, "INVITE"),
+        isNull(authTokens.usedAt),
+        gt(authTokens.expiresAt, nowIso)
+      )
+    )
+    .limit(1);
+
+  if (!inviteRow) {
+    return c.json({ valid: false, error: "This invite link is invalid or has expired." }, 400);
+  }
+
+  const [user] = await db
+    .select({
+      email: users.email,
+      fullName: users.fullName,
+      role: users.role,
+      active: users.active,
+    })
+    .from(users)
+    .where(eq(users.id, inviteRow.userId))
+    .limit(1);
+
+  if (!user || !user.active) {
+    return c.json({ valid: false, error: "This account is no longer active." }, 400);
+  }
+
+  return c.json({
+    valid: true,
+    email: user.email,
+    fullName: user.fullName,
+    role: user.role as UserRole,
+  });
+});
+
+app.post("/api/auth/accept-invite", async (c) => {
+  await ensureDatabaseReady(c.env.DB);
+  const body = await c.req.json<{ token?: string; password?: string }>();
+  const rawToken = body.token?.trim();
+  const password = body.password ?? "";
+
+  if (!rawToken) {
+    return c.json({ error: "Invite token is missing." }, 400);
+  }
+  if (password.length < 8) {
+    return c.json({ error: "Password must be at least 8 characters long." }, 400);
+  }
+
+  const tokenHash = await hashSessionToken(rawToken);
+  const nowIso = new Date().toISOString();
+  const db = drizzle(c.env.DB);
+
+  const [inviteRow] = await db
+    .select()
+    .from(authTokens)
+    .where(
+      and(
+        eq(authTokens.id, tokenHash),
+        eq(authTokens.purpose, "INVITE"),
+        isNull(authTokens.usedAt),
+        gt(authTokens.expiresAt, nowIso)
+      )
+    )
+    .limit(1);
+
+  if (!inviteRow) {
+    return c.json({ error: "This invite link is invalid or has expired." }, 400);
+  }
+
+  const [user] = await db
+    .select()
+    .from(users)
+    .where(and(eq(users.id, inviteRow.userId), eq(users.active, true)))
+    .limit(1);
+
+  if (!user) {
+    return c.json({ error: "This account is no longer active." }, 400);
+  }
+
+  const passwordHash = await hashPassword(password);
+  await db
+    .update(users)
+    .set({ passwordHash, updatedAt: nowIso })
+    .where(eq(users.id, user.id));
+
+  await db
+    .update(authTokens)
+    .set({ usedAt: nowIso })
+    .where(eq(authTokens.id, tokenHash));
+
+  const sessionToken = await createSessionForUser(c.env.DB, user.id);
+  c.header("Set-Cookie", buildSessionCookie(sessionToken, c.req.url));
+
+  return c.json({
+    user: {
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      role: user.role as UserRole,
+      householdId: user.householdId,
+    },
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Global Auth Middleware (protects ALL other /api/* routes)
 // ---------------------------------------------------------------------------
@@ -391,12 +552,13 @@ app.post("/api/users", async (c) => {
     role?: string;
     householdId?: string | null;
     password?: string;
+    sendInvite?: boolean;
   }>();
 
   const email = (body.email ?? "").trim().toLowerCase();
   const fullName = (body.fullName ?? "").trim();
   const roleRaw = (body.role ?? "GUIDE").toUpperCase();
-  const password = body.password ?? "";
+  const providedPassword = body.password?.trim() ? body.password : "";
   const householdId = body.householdId?.trim() || null;
 
   if (!email || !email.includes("@")) {
@@ -408,7 +570,7 @@ app.post("/api/users", async (c) => {
   if (!USER_ROLES.includes(roleRaw as UserRole)) {
     return c.json({ error: `Invalid role. Allowed: ${USER_ROLES.join(", ")}` }, 400);
   }
-  if (password.length < 8) {
+  if (providedPassword && providedPassword.length < 8) {
     return c.json({ error: "Temporary password must be at least 8 characters long." }, 400);
   }
   if (roleRaw === "PARENT" && !householdId) {
@@ -434,7 +596,8 @@ app.post("/api/users", async (c) => {
 
   const id = createId("usr");
   const now = new Date().toISOString();
-  const passwordHash = await hashPassword(password);
+  // When no password is supplied, store an unguessable random hash until the invite link is accepted
+  const passwordHash = await hashPassword(providedPassword || generateSessionToken());
 
   await db.insert(users).values({
     id,
@@ -448,6 +611,23 @@ app.post("/api/users", async (c) => {
     updatedAt: now,
   });
 
+  let inviteUrl: string | null = null;
+  let emailSent = false;
+  let emailReason: string | undefined;
+
+  if (body.sendInvite !== false) {
+    const invite = await createInviteForUser(c.env.DB, c.req.url, id);
+    inviteUrl = invite.inviteUrl;
+    const mailResult = await sendInviteEmail(c.env, {
+      to: email,
+      fullName,
+      role: roleRaw,
+      inviteUrl,
+    });
+    emailSent = mailResult.sent;
+    emailReason = mailResult.reason;
+  }
+
   return c.json(
     {
       user: {
@@ -460,9 +640,43 @@ app.post("/api/users", async (c) => {
         createdAt: now,
         updatedAt: now,
       },
+      inviteUrl,
+      emailSent,
+      emailReason,
     },
     201
   );
+});
+
+app.post("/api/users/:id/resend-invite", async (c) => {
+  const currentUser = c.get("user");
+  if (currentUser.role !== "ADMIN") {
+    return c.json({ error: "Admin access required" }, 403);
+  }
+
+  const targetId = c.req.param("id");
+  const db = drizzle(c.env.DB);
+  const [target] = await db.select().from(users).where(eq(users.id, targetId)).limit(1);
+  if (!target) {
+    return c.json({ error: "User not found" }, 404);
+  }
+  if (!target.active) {
+    return c.json({ error: "Cannot send an invite to a disabled account." }, 400);
+  }
+
+  const invite = await createInviteForUser(c.env.DB, c.req.url, target.id);
+  const mailResult = await sendInviteEmail(c.env, {
+    to: target.email,
+    fullName: target.fullName,
+    role: target.role,
+    inviteUrl: invite.inviteUrl,
+  });
+
+  return c.json({
+    inviteUrl: invite.inviteUrl,
+    emailSent: mailResult.sent,
+    emailReason: mailResult.reason,
+  });
 });
 
 app.patch("/api/users/:id", async (c) => {

@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import {
   CheckCircle2,
+  Copy,
+  Mail,
   Pencil,
   Plus,
   Save,
@@ -61,11 +63,18 @@ export function SettingsView({
   const [userEmail, setUserEmail] = useState("");
   const [userRole, setUserRole] = useState<UserRole>("GUIDE");
   const [userHouseholdId, setUserHouseholdId] = useState("");
-  const [userPassword, setUserPassword] = useState("");
   const [userFeedback, setUserFeedback] = useState<{ type: "ok" | "error"; text: string } | null>(
     null
   );
   const [userSaving, setUserSaving] = useState(false);
+  const [latestInvite, setLatestInvite] = useState<{
+    email: string;
+    inviteUrl: string;
+    emailSent: boolean;
+    emailReason?: string;
+  } | null>(null);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [resendingId, setResendingId] = useState<string | null>(null);
 
   const programMap = new Map(programs.map((p) => [p.id, p]));
   const householdMap = new Map(households.map((h) => [h.id, h]));
@@ -179,6 +188,8 @@ export function SettingsView({
   async function handleAddUser(e: React.FormEvent) {
     e.preventDefault();
     setUserFeedback(null);
+    setLatestInvite(null);
+    setCopiedInvite(false);
     setUserSaving(true);
     try {
       const res = await fetch("/api/users", {
@@ -189,17 +200,34 @@ export function SettingsView({
           email: userEmail.trim(),
           role: userRole,
           householdId: userRole === "PARENT" ? userHouseholdId : null,
-          password: userPassword,
+          sendInvite: true,
         }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as {
+        inviteUrl?: string | null;
+        emailSent?: boolean;
+        emailReason?: string;
+        error?: string;
+      };
       if (!res.ok) {
         throw new Error(data.error ?? "Could not create user.");
       }
-      setUserFeedback({ type: "ok", text: `Created ${userRole} account for ${userEmail.trim()}.` });
+      if (data.inviteUrl) {
+        setLatestInvite({
+          email: userEmail.trim(),
+          inviteUrl: data.inviteUrl,
+          emailSent: Boolean(data.emailSent),
+          emailReason: data.emailReason,
+        });
+      }
+      setUserFeedback({
+        type: "ok",
+        text: data.emailSent
+          ? `Account created and branded invite email sent to ${userEmail.trim()}!`
+          : `Account created for ${userEmail.trim()}. Copy the one-time invite link below to share.`,
+      });
       setUserFullName("");
       setUserEmail("");
-      setUserPassword("");
       setShowAddUser(false);
       await loadUsers();
     } catch (err) {
@@ -209,6 +237,55 @@ export function SettingsView({
       });
     } finally {
       setUserSaving(false);
+    }
+  }
+
+  async function handleResendInvite(target: ManagedUser) {
+    setUserFeedback(null);
+    setLatestInvite(null);
+    setCopiedInvite(false);
+    setResendingId(target.id);
+    try {
+      const res = await fetch(`/api/users/${encodeURIComponent(target.id)}/resend-invite`, {
+        method: "POST",
+      });
+      const data = (await res.json()) as {
+        inviteUrl?: string;
+        emailSent?: boolean;
+        emailReason?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.inviteUrl) {
+        throw new Error(data.error ?? "Could not generate a new invite link.");
+      }
+      setLatestInvite({
+        email: target.email,
+        inviteUrl: data.inviteUrl,
+        emailSent: Boolean(data.emailSent),
+        emailReason: data.emailReason,
+      });
+      setUserFeedback({
+        type: "ok",
+        text: data.emailSent
+          ? `Fresh invite email sent to ${target.email}!`
+          : `Fresh 48-hour invite link generated for ${target.email}.`,
+      });
+    } catch (err) {
+      setUserFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Resend failed",
+      });
+    } finally {
+      setResendingId(null);
+    }
+  }
+
+  async function copyInviteLink(url: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedInvite(true);
+    } catch {
+      setCopiedInvite(false);
     }
   }
 
@@ -543,13 +620,59 @@ export function SettingsView({
             </div>
           )}
 
+          {latestInvite && (
+            <div className="rounded-2xl bg-[#FDF7CC] border border-[#E0C304]/50 p-4 space-y-2.5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-xs font-semibold text-[#481278]">
+                    {latestInvite.emailSent
+                      ? `Invite emailed to ${latestInvite.email} (expires in 48 hrs)`
+                      : `One-Time Invite Link for ${latestInvite.email} (expires in 48 hrs)`}
+                  </p>
+                  {!latestInvite.emailSent && latestInvite.emailReason && (
+                    <p className="text-[11px] text-[#481278]/85 mt-0.5">{latestInvite.emailReason}</p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setLatestInvite(null)}
+                  className="text-[#481278]/70 hover:text-[#481278] cursor-pointer"
+                  aria-label="Dismiss invite link"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  readOnly
+                  value={latestInvite.inviteUrl}
+                  className="flex-1 rounded-xl bg-white border border-[#E0C304]/60 px-3 py-2 text-xs font-mono text-sage-900"
+                />
+                <button
+                  type="button"
+                  onClick={() => void copyInviteLink(latestInvite.inviteUrl)}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-sage-800 px-3.5 py-2 text-xs font-semibold text-white hover:bg-sage-700 shrink-0 cursor-pointer"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  {copiedInvite ? "Copied!" : "Copy Invite Link"}
+                </button>
+              </div>
+            </div>
+          )}
+
           {showAddUser && (
             <form
               onSubmit={(e) => void handleAddUser(e)}
               className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3 shadow-xs"
             >
-              <h3 className="text-sm font-semibold text-sage-900">Create Invite-Only Account</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-sage-900">Invite Team Member or Parent</h3>
+                <p className="text-xs text-sage-700/80 mt-0.5">
+                  No password needed—they receive a secure 48-hour link to set their own password.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <input
                   type="text"
                   required
@@ -575,15 +698,6 @@ export function SettingsView({
                   <option value="PARENT">Parent / Guardian (Family-Scoped)</option>
                   <option value="ADMIN">Administrator</option>
                 </select>
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  value={userPassword}
-                  onChange={(e) => setUserPassword(e.target.value)}
-                  placeholder="Temporary password (min 8 chars)"
-                  className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
-                />
               </div>
               {userRole === "PARENT" && (
                 <div>
@@ -607,9 +721,10 @@ export function SettingsView({
                 <button
                   type="submit"
                   disabled={userSaving}
-                  className="rounded-xl bg-sage-800 px-4 py-2 text-sm font-medium text-stone-50 hover:bg-sage-700 disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-xl bg-sage-800 px-4 py-2 text-sm font-medium text-stone-50 hover:bg-sage-700 disabled:opacity-50 cursor-pointer"
                 >
-                  {userSaving ? "Creating..." : "Create Account"}
+                  <Mail className="h-4 w-4" />
+                  {userSaving ? "Creating & Inviting..." : "Create & Send Invite"}
                 </button>
               </div>
             </form>
@@ -649,13 +764,26 @@ export function SettingsView({
                     </p>
                   </div>
                   {u.id !== currentUser.id && (
-                    <button
-                      type="button"
-                      onClick={() => void toggleUserActive(u)}
-                      className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-medium text-sage-900 hover:bg-stone-100 shrink-0 cursor-pointer"
-                    >
-                      {u.active ? "Disable" : "Re-enable"}
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {u.active && (
+                        <button
+                          type="button"
+                          disabled={resendingId === u.id}
+                          onClick={() => void handleResendInvite(u)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-sage-100 px-3 py-1.5 text-xs font-medium text-sage-800 hover:bg-sage-800 hover:text-white disabled:opacity-50 transition-colors cursor-pointer"
+                        >
+                          <Mail className="h-3 w-3" />
+                          {resendingId === u.id ? "Sending..." : "Resend Invite"}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void toggleUserActive(u)}
+                        className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-medium text-sage-900 hover:bg-stone-100 cursor-pointer"
+                      >
+                        {u.active ? "Disable" : "Re-enable"}
+                      </button>
+                    </div>
                   )}
                 </div>
               );

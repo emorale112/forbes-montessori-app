@@ -77,6 +77,10 @@ export default function App() {
   const [needsSetup, setNeedsSetup] = useState(false);
   const [initialAdminEmail, setInitialAdminEmail] = useState("erik@forbes.academy");
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [inviteToken, setInviteToken] = useState<string | null>(() => {
+    if (typeof window === "undefined") return null;
+    return new URLSearchParams(window.location.search).get("invite");
+  });
 
   const [activeNav, setActiveNav] = useState<NavKey>("hub");
   const [selectedClassroomId, setSelectedClassroomId] = useState<string>("");
@@ -187,13 +191,22 @@ export default function App() {
     );
   }
 
-  if (!authUser) {
+  if (!authUser || inviteToken) {
     return (
       <AuthGate
         needsSetup={needsSetup}
         initialAdminEmail={initialAdminEmail}
+        inviteToken={inviteToken}
+        onClearInvite={() => {
+          setInviteToken(null);
+          window.history.replaceState({}, "", "/");
+        }}
         onAuthenticated={(user) => {
           setNeedsSetup(false);
+          setInviteToken(null);
+          if (window.location.search.includes("invite=")) {
+            window.history.replaceState({}, "", "/");
+          }
           setAuthUser(user);
           if (user.role === "PARENT") {
             setViewMode("parent");

@@ -277,3 +277,16 @@ export const sessions = sqliteTable("sessions", {
   expiresAt: text("expires_at").notNull(),
   createdAt: text("created_at").notNull(),
 });
+
+export const authTokens = sqliteTable("auth_tokens", {
+  /** SHA-256 hex hash of the single-use opaque invite or reset token */
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** INVITE | PASSWORD_RESET */
+  purpose: text("purpose").notNull().default("INVITE"),
+  expiresAt: text("expires_at").notNull(),
+  usedAt: text("used_at"),
+  createdAt: text("created_at").notNull(),
+});
