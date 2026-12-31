@@ -243,8 +243,9 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
 
   return (
     <div className="space-y-5">
-      <div className="rounded-2xl bg-[#5D1694] text-white p-5 sm:p-6 border-b-4 border-b-[#EDD015] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-xs">
-        <div className="flex items-center gap-3.5">
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#5D1694] via-[#6D28D9] to-[#7E34B3] text-white p-5 sm:p-6 border-b-4 border-b-[#EDD015] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-md">
+        <div className="pointer-events-none absolute -top-10 -right-10 h-36 w-36 rounded-full bg-white/10" />
+        <div className="relative flex items-center gap-3.5">
           {activeStudent?.avatarUrl ? (
             <img
               src={activeStudent.avatarUrl}

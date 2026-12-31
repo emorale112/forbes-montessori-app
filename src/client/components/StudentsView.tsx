@@ -1339,8 +1339,8 @@ export function StudentsView({
             </section>
 
             {/* Student-First Quick-Assign Lesson */}
-            <section className="rounded-2xl bg-sage-100/70 border border-sage-800/15 p-5 space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <section className="rounded-2xl bg-white border border-stone-200 overflow-hidden">
+              <div className="editorial-band-blue bg-sage-100/70 px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-semibold text-sage-900 flex items-center gap-2">
                     <Plus className="h-4 w-4 text-sage-800" />
@@ -1361,6 +1361,7 @@ export function StudentsView({
                   />
                 </div>
               </div>
+              <div className="p-4 pt-3">
 
               {availableFiltered.length === 0 ? (
                 <p className="text-xs text-sage-700/75">
@@ -1394,6 +1395,7 @@ export function StudentsView({
                   ))}
                 </div>
               )}
+              </div>
             </section>
 
             {/* Assigned Lessons */}
@@ -1521,8 +1523,8 @@ export function StudentsView({
             </section>
 
             {/* School-Year Enrollment History & Lifecycle Archiving */}
-            <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-4 no-print">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <section className="rounded-2xl bg-white border border-stone-200 overflow-hidden no-print">
+              <div className="editorial-band-gold px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <GraduationCap className="h-4 w-4 text-[#5D1694]" />
                   <div>
@@ -1547,6 +1549,7 @@ export function StudentsView({
                   Promote / Add School Year
                 </button>
               </div>
+              <div className="p-5 space-y-4">
 
               {showPromoteForm && (
                 <form
@@ -1724,11 +1727,12 @@ export function StudentsView({
                   )}
                 </div>
               </div>
+              </div>
             </section>
 
             {/* Student Multi-Space Observation Timeline */}
-            <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            <section className="rounded-2xl bg-white border border-stone-200 overflow-hidden">
+              <div className="editorial-band-purple px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-sage-900">
                   Observations Timeline ({detail.observations.length})
                 </h2>
@@ -1741,6 +1745,7 @@ export function StudentsView({
                   New Observation
                 </button>
               </div>
+              <div className="p-5 space-y-3">
               {detail.observations.length === 0 ? (
                 <div className="rounded-xl bg-stone-50 border border-stone-200 p-4 flex flex-wrap items-center justify-between gap-3">
                   <p className="text-sm text-sage-700/80">No observations logged for this child yet.</p>
@@ -1850,6 +1855,7 @@ export function StudentsView({
                   ))}
                 </div>
               )}
+              </div>
             </section>
 
             {/* Printable Conference & TEKS Report Builder Modal */}

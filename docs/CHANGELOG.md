@@ -4,7 +4,16 @@
 
 ---
 
-## 2026-12-31 — Curriculum Organizer (Bulk Edit, Kanban Board & Sequence Reorder) *(latest)*
+## 2026-12-31 — App-Wide Editorial Studio Visual Cohesion *(latest)*
+- **Changed:** Extended the toggleable **Editorial Studio** aesthetic cohesively across the entire portal (still 100% reversible to **Forbes Classic** in **Settings & Classrooms**):
+  - **Sidebar & Navigation:** Crisp white shell, **`Newsreader`** serif brand title, and soft-lavender active nav pills (`#F5F3FF`).
+  - **Curriculum & Albums:** Color-coded tinted left-accent headers on every Album accordion (*Practical Life* purple, *Sensorial* blue, *Mathematics* gold, *Language* berry, *Culture* sage).
+  - **Observations Archive:** Clean left-accent status bars (*Shared* green, *Draft* blue, *Internal* purple) on every observation card.
+  - **Students & Parent Portal:** Matching tinted header bands on Student Breakdown cards (*Quick-Assign* blue, *Enrollment History* gold, *Observations Timeline* purple) and upgraded royal-purple radial gradient hero header on the Parent Portal.
+
+---
+
+## 2026-12-31 — Curriculum Organizer (Bulk Edit, Kanban Board & Sequence Reorder) (`ff4c477`)
 - **Added (`Organize` Mode):** One-tap **`Organize`** button in **Curriculum & Albums** with two modes:
   - **Bulk & Sequence:** Check whole albums or individual lessons to **bulk-update Source (`AMI Album` / `NAMC Album` / `Forbes Shared`), Subject Area, Album Name, Age Level, or Delete** in one click. Rename an entire album inline, drag lessons between albums, or use `↑ / ↓` arrows to save exact Montessori presentation sequence.
   - **Kanban Board:** Drag lesson cards across Subject Area columns (*Practical Life*, *Sensorial*, *Mathematics*, *Language*, *Culture*) to recategorize visually.

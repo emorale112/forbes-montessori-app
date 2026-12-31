@@ -399,7 +399,9 @@ export default function App() {
             className="h-10 w-10 rounded-xl shrink-0"
           />
           <div className="min-w-0">
-            <p className="font-semibold text-sage-800 leading-tight truncate">Forbes Academy</p>
+            <p className={`font-semibold leading-tight truncate ${uiTheme === "editorial" ? "font-editorial text-lg text-[#111827]" : "text-sage-800"}`}>
+              Forbes Academy
+            </p>
             <p className="text-xs text-sage-700/80 truncate">Montessori Platform</p>
           </div>
         </div>
@@ -445,7 +447,9 @@ export default function App() {
                 }}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
                   isActive
-                    ? "bg-sage-800 text-stone-50 shadow-xs"
+                    ? uiTheme === "editorial"
+                      ? "bg-[#F5F3FF] text-[#5D1694] font-semibold"
+                      : "bg-sage-800 text-stone-50 shadow-xs"
                     : "text-sage-900/80 hover:bg-stone-100 hover:text-sage-900"
                 }`}
               >
@@ -479,7 +483,9 @@ export default function App() {
                     }}
                     className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
                       isActive
-                        ? "bg-sage-800 text-stone-50 shadow-xs"
+                        ? uiTheme === "editorial"
+                          ? "bg-[#F5F3FF] text-[#5D1694] font-semibold"
+                          : "bg-sage-800 text-stone-50 shadow-xs"
                         : "text-sage-900/80 hover:bg-stone-100 hover:text-sage-900"
                     }`}
                   >

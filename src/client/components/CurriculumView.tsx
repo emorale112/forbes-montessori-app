@@ -371,6 +371,16 @@ export function CurriculumView({
     return Array.from(merged);
   }, [areas]);
 
+  function areaBandClass(areaName: string): string {
+    const lower = areaName.toLowerCase();
+    if (lower.includes("practical")) return "editorial-band-purple";
+    if (lower.includes("sensorial")) return "editorial-band-blue";
+    if (lower.includes("math")) return "editorial-band-gold";
+    if (lower.includes("lang")) return "editorial-band-berry";
+    if (lower.includes("cult") || lower.includes("science") || lower.includes("geo")) return "editorial-band-sage";
+    return "editorial-band-purple";
+  }
+
   async function loadLessonDetail(lessonId: string) {
     setDetailLoading(true);
     setDetailMessage(null);
@@ -1604,7 +1614,7 @@ export function CurriculumView({
                   isDropAlbum ? "border-[#5D1694] ring-1 ring-[#5D1694]/30" : "border-stone-200"
                 }`}
               >
-                <div className="px-4 py-3.5 flex items-center justify-between gap-2 hover:bg-[#F8F4FC]/60 transition-colors">
+                <div className={`px-4 py-3.5 flex items-center justify-between gap-2 transition-colors ${areaBandClass(firstArea)}`}>
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     {organizeMode && (
                       <input

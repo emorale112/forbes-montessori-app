@@ -438,8 +438,19 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Curriculum Organizer (Bulk Edit, Kanban Board & Sequence Reorder)",
+    title: "App-Wide Editorial Studio Visual Cohesion",
     commit: "latest",
+    items: [
+      {
+        type: "Changed",
+        text: "Extended Editorial Studio styling across the entire app: crisp white sidebar with soft lavender active pills, color-coded left-accent Album headers in Curriculum, status accent bars in Observations, tinted Student Breakdown card headers, and matching Parent Portal hero gradient.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Curriculum Organizer (Bulk Edit, Kanban Board & Sequence Reorder)",
+    commit: "ff4c477",
     items: [
       {
         type: "Added",

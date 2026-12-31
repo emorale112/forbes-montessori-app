@@ -340,7 +340,13 @@ export function ObservationsView({
           {visibleObservations.map((obs) => (
             <article
               key={obs.id}
-              className="rounded-2xl bg-white border border-stone-200 p-4 space-y-2.5"
+              className={`rounded-2xl bg-white border border-stone-200 p-4 space-y-2.5 ${
+                obs.visibility === "PUBLISHED"
+                  ? "editorial-obs-published"
+                  : obs.visibility === "DRAFT_PARENTS"
+                  ? "editorial-obs-draft"
+                  : "editorial-obs-internal"
+              }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex flex-wrap items-center gap-1.5">
