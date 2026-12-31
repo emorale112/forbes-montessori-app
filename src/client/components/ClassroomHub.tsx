@@ -10,14 +10,18 @@ import {
   Download,
   FileSpreadsheet,
   ListTodo,
+  Pill,
   Plus,
   Sparkles,
   Trash2,
   Users,
 } from "lucide-react";
+import { formatTime12h, getMedUrgency, localIsoDate } from "./MedicationAlarmBanner.tsx";
 import type {
   BootstrapResponse,
   DailyDashboardResponse,
+  MedicationLogStatus,
+  MedicationScheduleItem,
   ObservationItem,
   StudentSummary,
 } from "../types.ts";
@@ -28,9 +32,11 @@ interface ClassroomHubProps {
   observations: ObservationItem[];
   selectedClassroomId: string;
   selectedClassroomName: string;
+  medRefreshTrigger: number;
   onQuickCapture: () => void;
   onOpenStudent: (studentId: string) => void;
   onDataChanged: () => void;
+  onMedicationChanged: () => void;
 }
 
 const CARE_CATEGORIES = ["MEAL", "NAP", "DIAPER", "SUPPLIES_NEEDED", "MOOD"] as const;
@@ -41,11 +47,15 @@ export function ClassroomHub({
   observations,
   selectedClassroomId,
   selectedClassroomName,
+  medRefreshTrigger,
   onQuickCapture,
   onOpenStudent,
   onDataChanged,
+  onMedicationChanged,
 }: ClassroomHubProps) {
   const [daily, setDaily] = useState<DailyDashboardResponse | null>(null);
+  const [todayMeds, setTodayMeds] = useState<MedicationScheduleItem[]>([]);
+  const [loggingMedId, setLoggingMedId] = useState<string | null>(null);
   const [newNnTitle, setNewNnTitle] = useState("");
   const [newNnCategory, setNewNnCategory] = useState("Operations");
   const [showAddNn, setShowAddNn] = useState(false);
@@ -63,15 +73,44 @@ export function ClassroomHub({
     const qs = selectedClassroomId
       ? `?classroomId=${encodeURIComponent(selectedClassroomId)}`
       : "";
-    const res = await fetch(`/api/dashboard/daily${qs}`);
-    if (!res.ok) return;
-    const data = (await res.json()) as DailyDashboardResponse;
-    setDaily(data);
+    const medParams = new URLSearchParams({ date: localIsoDate() });
+    if (selectedClassroomId) medParams.set("classroomId", selectedClassroomId);
+
+    const [dailyRes, medRes] = await Promise.all([
+      fetch(`/api/dashboard/daily${qs}`),
+      fetch(`/api/medications/today?${medParams.toString()}`),
+    ]);
+    if (dailyRes.ok) {
+      const data = (await dailyRes.json()) as DailyDashboardResponse;
+      setDaily(data);
+    }
+    if (medRes.ok) {
+      const medData = (await medRes.json()) as { medications: MedicationScheduleItem[] };
+      setTodayMeds(medData.medications);
+    }
   }, [selectedClassroomId]);
 
   useEffect(() => {
     void loadDaily();
-  }, [loadDaily, students.length, observations.length]);
+  }, [loadDaily, students.length, observations.length, medRefreshTrigger]);
+
+  async function logMedication(medId: string, status: MedicationLogStatus) {
+    setLoggingMedId(medId);
+    try {
+      const res = await fetch(`/api/medications/${encodeURIComponent(medId)}/log`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ date: localIsoDate(), status }),
+      });
+      if (res.ok) {
+        await loadDaily();
+        onMedicationChanged();
+        flash(status === "GIVEN" ? "Medication marked as given." : `Medication marked ${status.toLowerCase()}.`);
+      }
+    } finally {
+      setLoggingMedId(null);
+    }
+  }
 
   useEffect(() => {
     if (!careStudentId && students[0]) {
@@ -268,6 +307,109 @@ export function ClassroomHub({
           {toast}
         </div>
       )}
+
+      {/* Today's Scheduled Medications */}
+      <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-sage-900 flex items-center gap-2">
+            <Pill className="h-4 w-4 text-[#5D1694]" />
+            Today&apos;s Scheduled Medications ({todayMeds.length})
+          </h2>
+          <span className="text-[11px] text-sage-700/80">
+            Staff-only · Alarms chime when sound is enabled
+          </span>
+        </div>
+        {todayMeds.length === 0 ? (
+          <p className="text-xs text-sage-700/75">
+            No scheduled medications for today. Add one anytime from a student&apos;s profile under <strong>Students</strong>.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {todayMeds.map((med) => {
+              const { urgency } = getMedUrgency(med, new Date());
+              const isBusy = loggingMedId === med.id;
+              return (
+                <div
+                  key={med.id}
+                  className={`rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
+                    med.log
+                      ? "bg-emerald-50/50 border-emerald-200"
+                      : urgency === "OVERDUE"
+                      ? "bg-red-50 border-red-300"
+                      : urgency === "DUE_NOW"
+                      ? "bg-amber-50 border-amber-300"
+                      : urgency === "UPCOMING"
+                      ? "bg-[#FDF7CC]/70 border-[#EDD015]"
+                      : "bg-stone-50/70 border-stone-200"
+                  }`}
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-md bg-white border border-stone-200 px-2 py-0.5 text-xs font-bold text-[#481278]">
+                        {formatTime12h(med.scheduledTime)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => onOpenStudent(med.studentId)}
+                        className="text-sm font-semibold text-sage-900 hover:underline cursor-pointer"
+                      >
+                        {med.studentName}
+                      </button>
+                      <span className="text-xs text-sage-700/80">
+                        {med.medicationName} · {med.dosage}
+                      </span>
+                    </div>
+                    {med.instructions && (
+                      <p className="text-[11px] text-sage-700">{med.instructions}</p>
+                    )}
+                    {med.log && (
+                      <p className="text-[11px] font-medium text-emerald-800">
+                        {med.log.status} by {med.log.administeredByName} at{" "}
+                        {new Date(med.log.administeredAt).toLocaleTimeString("en-US", {
+                          hour: "numeric",
+                          minute: "2-digit",
+                        })}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {med.log ? (
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                          med.log.status === "GIVEN"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-stone-200 text-sage-800"
+                        }`}
+                      >
+                        {med.log.status}
+                      </span>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void logMedication(med.id, "GIVEN")}
+                          className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+                        >
+                          {isBusy ? "Saving..." : "Mark Given"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void logMedication(med.id, "ABSENT")}
+                          className="rounded-xl border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-medium text-sage-700 hover:bg-stone-100 cursor-pointer"
+                        >
+                          Absent
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {/* Non-Negotiables + Guide To-Dos */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

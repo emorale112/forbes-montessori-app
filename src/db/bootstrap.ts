@@ -235,6 +235,28 @@ const SCHEMA_STATEMENTS = [
     notes TEXT,
     created_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS student_medications (
+    id TEXT PRIMARY KEY NOT NULL,
+    student_id TEXT NOT NULL REFERENCES students(id) ON DELETE cascade,
+    medication_name TEXT NOT NULL,
+    dosage TEXT NOT NULL,
+    scheduled_time TEXT NOT NULL,
+    days_of_week TEXT NOT NULL DEFAULT 'MON,TUE,WED,THU,FRI',
+    instructions TEXT,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS medication_logs (
+    medication_id TEXT NOT NULL REFERENCES student_medications(id) ON DELETE cascade,
+    date TEXT NOT NULL,
+    status TEXT NOT NULL,
+    administered_by TEXT NOT NULL,
+    administered_by_name TEXT NOT NULL,
+    administered_at TEXT NOT NULL,
+    notes TEXT,
+    PRIMARY KEY (medication_id, date)
+  )`,
 ];
 
 let bootstrapped = false;

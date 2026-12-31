@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   FileText,
   Pencil,
+  Pill,
   Plus,
   Printer,
   Search,
@@ -15,10 +16,12 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { formatTime12h, localIsoDate } from "./MedicationAlarmBanner.tsx";
 import type {
   Classroom,
   HouseholdSummary,
   LessonStatus,
+  MedicationScheduleItem,
   StudentDetailResponse,
   StudentSummary,
 } from "../types.ts";
@@ -30,6 +33,7 @@ interface StudentsViewProps {
   selectedStudentId: string | null;
   onSelectStudent: (id: string | null) => void;
   onDataChanged: () => void;
+  onMedicationChanged: () => void;
 }
 
 const STATUS_OPTIONS: Array<{ value: LessonStatus; label: string; style: string }> = [
@@ -59,6 +63,7 @@ export function StudentsView({
   selectedStudentId,
   onSelectStudent,
   onDataChanged,
+  onMedicationChanged,
 }: StudentsViewProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [detail, setDetail] = useState<StudentDetailResponse | null>(null);
@@ -107,6 +112,16 @@ export function StudentsView({
   const [showReportModal, setShowReportModal] = useState(false);
   const [reportDraft, setReportDraft] = useState("");
   const [generatingReport, setGeneratingReport] = useState(false);
+
+  // Student Medication Schedules & Alarms State
+  const [medications, setMedications] = useState<MedicationScheduleItem[]>([]);
+  const [showAddMedForm, setShowAddMedForm] = useState(false);
+  const [medName, setMedName] = useState("");
+  const [medDosage, setMedDosage] = useState("");
+  const [medTime, setMedTime] = useState("12:00");
+  const [medInstructions, setMedInstructions] = useState("");
+  const [savingMed, setSavingMed] = useState(false);
+  const [medError, setMedError] = useState<string | null>(null);
 
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -186,11 +201,28 @@ export function StudentsView({
     }
   }
 
+  async function fetchMedications(id: string) {
+    try {
+      const res = await fetch(
+        `/api/students/${encodeURIComponent(id)}/medications?date=${encodeURIComponent(localIsoDate())}`
+      );
+      if (res.ok) {
+        const data = (await res.json()) as { medications: MedicationScheduleItem[] };
+        setMedications(data.medications);
+      }
+    } catch {
+      // ignore transient error
+    }
+  }
+
   async function fetchDetail(id: string) {
     setLoadingDetail(true);
     setDetailError(null);
     try {
-      const res = await fetch(`/api/students/${encodeURIComponent(id)}`);
+      const [res] = await Promise.all([
+        fetch(`/api/students/${encodeURIComponent(id)}`),
+        fetchMedications(id),
+      ]);
       if (!res.ok) throw new Error(`Unable to load student (${res.status})`);
       const data = (await res.json()) as StudentDetailResponse;
       setDetail(data);
@@ -201,11 +233,60 @@ export function StudentsView({
     }
   }
 
+  async function handleAddMedication(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedStudentId) return;
+    setMedError(null);
+    setSavingMed(true);
+    try {
+      const res = await fetch(`/api/students/${encodeURIComponent(selectedStudentId)}/medications`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          medicationName: medName.trim(),
+          dosage: medDosage.trim(),
+          scheduledTime: medTime,
+          instructions: medInstructions.trim() || null,
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Failed to save medication schedule.");
+      setMedName("");
+      setMedDosage("");
+      setMedTime("12:00");
+      setMedInstructions("");
+      setShowAddMedForm(false);
+      await fetchMedications(selectedStudentId);
+      onMedicationChanged();
+      setStatusMessage("Medication alarm scheduled.");
+    } catch (err) {
+      setMedError(err instanceof Error ? err.message : "Could not add medication.");
+    } finally {
+      setSavingMed(false);
+    }
+  }
+
+  async function handleToggleMedActive(med: MedicationScheduleItem) {
+    if (!selectedStudentId) return;
+    const res = await fetch(`/api/medications/${encodeURIComponent(med.id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ active: !med.active }),
+    });
+    if (res.ok) {
+      await fetchMedications(selectedStudentId);
+      onMedicationChanged();
+    }
+  }
+
   useEffect(() => {
     setEditingStudent(false);
     setConfirmDelete(false);
+    setShowAddMedForm(false);
+    setMedError(null);
     if (!selectedStudentId) {
       setDetail(null);
+      setMedications([]);
       return;
     }
     void fetchDetail(selectedStudentId);
@@ -602,6 +683,136 @@ export function StudentsView({
                 {statusMessage}
               </div>
             )}
+
+            {/* Scheduled Medications & Alarms (Staff Only) */}
+            <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3 no-print">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold text-sage-900 flex items-center gap-2">
+                    <Pill className="h-4 w-4 text-[#5D1694]" />
+                    Scheduled Medications &amp; Alarms
+                  </h2>
+                  <p className="text-xs text-sage-700/80">
+                    Triggers live classroom iPad banner &amp; optional audible chime. Staff-only (never shown to families).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAddMedForm((prev) => !prev)}
+                  className="inline-flex items-center gap-1 rounded-xl bg-sage-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sage-700 cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {showAddMedForm ? "Cancel" : "Add Medication"}
+                </button>
+              </div>
+
+              {showAddMedForm && (
+                <form
+                  onSubmit={(e) => void handleAddMedication(e)}
+                  className="rounded-xl bg-[#F8F4FC] border border-[#5D1694]/15 p-4 space-y-3"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <input
+                      type="text"
+                      required
+                      value={medName}
+                      onChange={(e) => setMedName(e.target.value)}
+                      placeholder="Medication name *"
+                      className="rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={medDosage}
+                      onChange={(e) => setMedDosage(e.target.value)}
+                      placeholder="Dosage (e.g. 5 mL) *"
+                      className="rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
+                    />
+                    <input
+                      type="time"
+                      required
+                      value={medTime}
+                      onChange={(e) => setMedTime(e.target.value)}
+                      className="rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    value={medInstructions}
+                    onChange={(e) => setMedInstructions(e.target.value)}
+                    placeholder="Instructions (e.g. Give with lunch water, stored in locked cabinet)"
+                    className="w-full rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
+                  />
+                  {medError && (
+                    <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-1.5">
+                      {medError}
+                    </p>
+                  )}
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={savingMed}
+                      className="rounded-xl bg-[#5D1694] px-4 py-2 text-xs font-semibold text-white hover:bg-[#481278] disabled:opacity-50 cursor-pointer"
+                    >
+                      {savingMed ? "Saving..." : "Save Alarm Schedule"}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {medications.length === 0 ? (
+                <p className="text-xs text-sage-700/75">
+                  No scheduled medications for {detail.student.preferredName}.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {medications.map((med) => (
+                    <div
+                      key={med.id}
+                      className={`rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 ${
+                        med.active ? "bg-stone-50 border-stone-200" : "bg-stone-100/60 border-stone-200 opacity-70"
+                      }`}
+                    >
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-md bg-white border border-stone-200 px-2 py-0.5 text-xs font-bold text-[#481278]">
+                            {formatTime12h(med.scheduledTime)}
+                          </span>
+                          <span className="text-sm font-semibold text-sage-900">
+                            {med.medicationName}
+                          </span>
+                          <span className="text-xs text-sage-700">{med.dosage}</span>
+                          {!med.active && (
+                            <span className="rounded-full bg-stone-200 px-2 py-0.5 text-[10px] font-semibold text-sage-700">
+                              Paused
+                            </span>
+                          )}
+                        </div>
+                        {med.instructions && (
+                          <p className="text-xs text-sage-700/85">{med.instructions}</p>
+                        )}
+                        {med.log && (
+                          <p className="text-[11px] font-medium text-emerald-700">
+                            Today: {med.log.status} by {med.log.administeredByName} at{" "}
+                            {new Date(med.log.administeredAt).toLocaleTimeString("en-US", {
+                              hour: "numeric",
+                              minute: "2-digit",
+                            })}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleMedActive(med)}
+                        className="rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-medium text-sage-800 hover:bg-stone-100 shrink-0 cursor-pointer"
+                      >
+                        {med.active ? "Pause / Archive" : "Reactivate"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
 
             {/* Area Progress Bars */}
             <section className="rounded-2xl bg-white border border-stone-200 p-5">

@@ -342,3 +342,34 @@ export interface SignupEventItem {
   eventDate: string | null;
   slots: SignupSlotItem[];
 }
+
+// Medication Schedules & Alarms (Staff Only)
+
+export type MedicationLogStatus = "GIVEN" | "SKIPPED" | "REFUSED" | "ABSENT";
+
+export interface MedicationLogEntry {
+  medicationId: string;
+  date: string;
+  status: MedicationLogStatus;
+  administeredBy: string;
+  administeredByName: string;
+  administeredAt: string;
+  notes: string | null;
+}
+
+export interface MedicationScheduleItem {
+  id: string;
+  studentId: string;
+  studentName: string;
+  classroomId: string | null;
+  classroomName?: string;
+  medicationName: string;
+  dosage: string;
+  scheduledTime: string;
+  daysOfWeek: string;
+  instructions: string | null;
+  active: boolean;
+  createdBy: string;
+  createdAt: string;
+  log: MedicationLogEntry | null;
+}

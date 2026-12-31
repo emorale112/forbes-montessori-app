@@ -18,6 +18,7 @@ import { StudentsView } from "./components/StudentsView.tsx";
 import { ObservationsView } from "./components/ObservationsView.tsx";
 import { CurriculumView } from "./components/CurriculumView.tsx";
 import { CommsView } from "./components/CommsView.tsx";
+import { MedicationAlarmBanner } from "./components/MedicationAlarmBanner.tsx";
 import { ParentPortalView } from "./components/ParentPortalView.tsx";
 import { SettingsView } from "./components/SettingsView.tsx";
 import { PhoneCaptureView } from "./components/PhoneCaptureView.tsx";
@@ -101,6 +102,7 @@ export default function App() {
   const [selectedClassroomId, setSelectedClassroomId] = useState<string>("");
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"guide" | "parent">("guide");
+  const [medRefreshTrigger, setMedRefreshTrigger] = useState(0);
 
   const [bootstrap, setBootstrap] = useState<BootstrapResponse | null>(null);
   const [students, setStudents] = useState<StudentSummary[]>([]);
@@ -503,6 +505,11 @@ export default function App() {
         </header>
 
         <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+          <MedicationAlarmBanner
+            selectedClassroomId={selectedClassroomId}
+            refreshTrigger={medRefreshTrigger}
+            onLogged={() => setMedRefreshTrigger((n) => n + 1)}
+          />
           {error && (
             <div className="mb-5 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
               {error}
@@ -520,9 +527,11 @@ export default function App() {
               observations={observations}
               selectedClassroomId={selectedClassroomId}
               selectedClassroomName={selectedClassroomName}
+              medRefreshTrigger={medRefreshTrigger}
               onQuickCapture={() => setActiveNav("observations")}
               onOpenStudent={openStudent}
               onDataChanged={() => void loadAll(selectedClassroomId)}
+              onMedicationChanged={() => setMedRefreshTrigger((n) => n + 1)}
             />
           ) : activeNav === "students" ? (
             <StudentsView
@@ -532,6 +541,7 @@ export default function App() {
               selectedStudentId={selectedStudentId}
               onSelectStudent={setSelectedStudentId}
               onDataChanged={() => void loadAll(selectedClassroomId)}
+              onMedicationChanged={() => setMedRefreshTrigger((n) => n + 1)}
             />
           ) : activeNav === "observations" ? (
             <ObservationsView

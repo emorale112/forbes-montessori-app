@@ -439,3 +439,51 @@ export const signupClaims = sqliteTable("signup_claims", {
   notes: text("notes"),
   createdAt: text("created_at").notNull(),
 });
+
+// ---------------------------------------------------------------------------
+// Medication Schedules & Daily Administration Audit Log (Staff Only)
+// ---------------------------------------------------------------------------
+
+export const MEDICATION_LOG_STATUSES = [
+  "GIVEN",
+  "SKIPPED",
+  "REFUSED",
+  "ABSENT",
+] as const;
+
+export type MedicationLogStatus = (typeof MEDICATION_LOG_STATUSES)[number];
+
+export const studentMedications = sqliteTable("student_medications", {
+  id: text("id").primaryKey(),
+  studentId: text("student_id")
+    .notNull()
+    .references(() => students.id, { onDelete: "cascade" }),
+  medicationName: text("medication_name").notNull(),
+  dosage: text("dosage").notNull(),
+  /** 24-hour local classroom time "HH:MM", e.g. "13:30" */
+  scheduledTime: text("scheduled_time").notNull(),
+  /** Comma-separated weekday codes, e.g. "MON,TUE,WED,THU,FRI" */
+  daysOfWeek: text("days_of_week").notNull().default("MON,TUE,WED,THU,FRI"),
+  instructions: text("instructions"),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  createdBy: text("created_by").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const medicationLogs = sqliteTable(
+  "medication_logs",
+  {
+    medicationId: text("medication_id")
+      .notNull()
+      .references(() => studentMedications.id, { onDelete: "cascade" }),
+    /** YYYY-MM-DD */
+    date: text("date").notNull(),
+    /** GIVEN | SKIPPED | REFUSED | ABSENT */
+    status: text("status").notNull(),
+    administeredBy: text("administered_by").notNull(),
+    administeredByName: text("administered_by_name").notNull(),
+    administeredAt: text("administered_at").notNull(),
+    notes: text("notes"),
+  },
+  (table) => [primaryKey({ columns: [table.medicationId, table.date] })]
+);

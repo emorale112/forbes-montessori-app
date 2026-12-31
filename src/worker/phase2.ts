@@ -11,6 +11,7 @@ import {
   guideTodos,
   households,
   lessonTeksLinks,
+  medicationLogs,
   messages,
   newsletters,
   observations,
@@ -19,8 +20,10 @@ import {
   signupEvents,
   signupSlots,
   studentLessonProgress,
+  studentMedications,
   students,
   teksStandards,
+  type MedicationLogStatus,
   type UserRole,
 } from "../db/schema.ts";
 
@@ -1183,6 +1186,341 @@ phase2.post("/ocr/handwriting", async (c) => {
       502
     );
   }
+});
+
+// ---------------------------------------------------------------------------
+// Medication Schedules & Daily Administration Audit Log (Staff Only)
+// ---------------------------------------------------------------------------
+
+const TIME_HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
+const WEEKDAY_CODES = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
+const ALLOWED_MED_STATUSES: readonly MedicationLogStatus[] = [
+  "GIVEN",
+  "SKIPPED",
+  "REFUSED",
+  "ABSENT",
+];
+
+function isScheduledForDate(daysOfWeek: string, isoDate: string): boolean {
+  const normalized = daysOfWeek.trim().toUpperCase();
+  if (!normalized || normalized === "ALL") return true;
+  const dt = new Date(`${isoDate}T12:00:00Z`);
+  if (Number.isNaN(dt.getTime())) return true;
+  const code = WEEKDAY_CODES[dt.getUTCDay()];
+  const parts = normalized.split(",").map((s) => s.trim());
+  return parts.includes(code);
+}
+
+phase2.get("/medications/today", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  const db = drizzle(c.env.DB);
+  const classroomId = c.req.query("classroomId")?.trim() || null;
+  const date = c.req.query("date")?.trim() || todayIsoDate();
+
+  const [medRows, logRows, studentRows, clsRows] = await Promise.all([
+    db
+      .select()
+      .from(studentMedications)
+      .where(eq(studentMedications.active, true))
+      .orderBy(asc(studentMedications.scheduledTime), asc(studentMedications.createdAt)),
+    db.select().from(medicationLogs).where(eq(medicationLogs.date, date)),
+    db.select().from(students),
+    db.select().from(classrooms),
+  ]);
+
+  const studentMap = new Map(studentRows.map((s) => [s.id, s]));
+  const clsMap = new Map(clsRows.map((cls) => [cls.id, cls]));
+  const logMap = new Map(logRows.map((l) => [l.medicationId, l]));
+
+  const items = medRows
+    .filter((med) => {
+      const stu = studentMap.get(med.studentId);
+      if (!stu) return false;
+      if (classroomId && stu.classroomId !== classroomId) return false;
+      return isScheduledForDate(med.daysOfWeek, date);
+    })
+    .map((med) => {
+      const stu = studentMap.get(med.studentId)!;
+      const cls = stu.classroomId ? clsMap.get(stu.classroomId) : null;
+      const log = logMap.get(med.id);
+      return {
+        id: med.id,
+        studentId: med.studentId,
+        studentName: `${stu.preferredName ?? stu.firstName} ${stu.lastName}`,
+        classroomId: stu.classroomId,
+        classroomName: cls?.name ?? "Unassigned",
+        medicationName: med.medicationName,
+        dosage: med.dosage,
+        scheduledTime: med.scheduledTime,
+        daysOfWeek: med.daysOfWeek,
+        instructions: med.instructions,
+        active: med.active,
+        createdBy: med.createdBy,
+        createdAt: med.createdAt,
+        log: log
+          ? {
+              medicationId: log.medicationId,
+              date: log.date,
+              status: log.status as MedicationLogStatus,
+              administeredBy: log.administeredBy,
+              administeredByName: log.administeredByName,
+              administeredAt: log.administeredAt,
+              notes: log.notes,
+            }
+          : null,
+      };
+    });
+
+  return c.json({ date, medications: items });
+});
+
+phase2.get("/students/:id/medications", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  const db = drizzle(c.env.DB);
+  const studentId = c.req.param("id");
+  const date = c.req.query("date")?.trim() || todayIsoDate();
+
+  const [stu] = await db.select().from(students).where(eq(students.id, studentId)).limit(1);
+  if (!stu) return c.json({ error: "Student not found" }, 404);
+
+  const [medRows, logRows, clsRows] = await Promise.all([
+    db
+      .select()
+      .from(studentMedications)
+      .where(eq(studentMedications.studentId, studentId))
+      .orderBy(desc(studentMedications.active), asc(studentMedications.scheduledTime)),
+    db.select().from(medicationLogs).where(eq(medicationLogs.date, date)),
+    db.select().from(classrooms),
+  ]);
+
+  const clsMap = new Map(clsRows.map((cls) => [cls.id, cls]));
+  const logMap = new Map(logRows.map((l) => [l.medicationId, l]));
+
+  const medications = medRows.map((med) => {
+    const log = logMap.get(med.id);
+    return {
+      id: med.id,
+      studentId: med.studentId,
+      studentName: `${stu.preferredName ?? stu.firstName} ${stu.lastName}`,
+      classroomId: stu.classroomId,
+      classroomName: stu.classroomId ? clsMap.get(stu.classroomId)?.name ?? "Unassigned" : "Unassigned",
+      medicationName: med.medicationName,
+      dosage: med.dosage,
+      scheduledTime: med.scheduledTime,
+      daysOfWeek: med.daysOfWeek,
+      instructions: med.instructions,
+      active: med.active,
+      createdBy: med.createdBy,
+      createdAt: med.createdAt,
+      log: log
+        ? {
+            medicationId: log.medicationId,
+            date: log.date,
+            status: log.status as MedicationLogStatus,
+            administeredBy: log.administeredBy,
+            administeredByName: log.administeredByName,
+            administeredAt: log.administeredAt,
+            notes: log.notes,
+          }
+        : null,
+    };
+  });
+
+  return c.json({ date, medications });
+});
+
+phase2.post("/students/:id/medications", async (c) => {
+  const user = c.get("user");
+  if (user.role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  const db = drizzle(c.env.DB);
+  const studentId = c.req.param("id");
+  const [stu] = await db.select().from(students).where(eq(students.id, studentId)).limit(1);
+  if (!stu) return c.json({ error: "Student not found" }, 404);
+
+  const body = await c.req.json<{
+    medicationName?: string;
+    dosage?: string;
+    scheduledTime?: string;
+    daysOfWeek?: string;
+    instructions?: string | null;
+  }>();
+
+  const medicationName = body.medicationName?.trim();
+  const dosage = body.dosage?.trim();
+  const scheduledTime = body.scheduledTime?.trim();
+  if (!medicationName || !dosage || !scheduledTime) {
+    return c.json(
+      { error: "medicationName, dosage, and scheduledTime are required." },
+      400
+    );
+  }
+  if (!TIME_HHMM_REGEX.test(scheduledTime)) {
+    return c.json({ error: "scheduledTime must be in 24-hour HH:MM format." }, 400);
+  }
+
+  const daysOfWeek = body.daysOfWeek?.trim().toUpperCase() || "MON,TUE,WED,THU,FRI";
+  const instructions = body.instructions?.trim() || null;
+  const id = createId("med");
+  const now = new Date().toISOString();
+
+  await db.insert(studentMedications).values({
+    id,
+    studentId,
+    medicationName,
+    dosage,
+    scheduledTime,
+    daysOfWeek,
+    instructions,
+    active: true,
+    createdBy: user.fullName,
+    createdAt: now,
+  });
+
+  return c.json(
+    {
+      medication: {
+        id,
+        studentId,
+        studentName: `${stu.preferredName ?? stu.firstName} ${stu.lastName}`,
+        classroomId: stu.classroomId,
+        medicationName,
+        dosage,
+        scheduledTime,
+        daysOfWeek,
+        instructions,
+        active: true,
+        createdBy: user.fullName,
+        createdAt: now,
+        log: null,
+      },
+    },
+    201
+  );
+});
+
+phase2.patch("/medications/:id", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  const db = drizzle(c.env.DB);
+  const id = c.req.param("id");
+  const [existing] = await db
+    .select()
+    .from(studentMedications)
+    .where(eq(studentMedications.id, id))
+    .limit(1);
+  if (!existing) return c.json({ error: "Medication schedule not found" }, 404);
+
+  const body = await c.req.json<{
+    medicationName?: string;
+    dosage?: string;
+    scheduledTime?: string;
+    daysOfWeek?: string;
+    instructions?: string | null;
+    active?: boolean;
+  }>();
+
+  const nextTime = body.scheduledTime !== undefined ? body.scheduledTime.trim() : existing.scheduledTime;
+  if (!TIME_HHMM_REGEX.test(nextTime)) {
+    return c.json({ error: "scheduledTime must be in 24-hour HH:MM format." }, 400);
+  }
+
+  const updated = {
+    medicationName: body.medicationName?.trim() || existing.medicationName,
+    dosage: body.dosage?.trim() || existing.dosage,
+    scheduledTime: nextTime,
+    daysOfWeek: body.daysOfWeek?.trim().toUpperCase() || existing.daysOfWeek,
+    instructions:
+      body.instructions !== undefined
+        ? body.instructions?.trim() || null
+        : existing.instructions,
+    active: typeof body.active === "boolean" ? body.active : existing.active,
+  };
+
+  await db
+    .update(studentMedications)
+    .set(updated)
+    .where(eq(studentMedications.id, id));
+
+  return c.json({ medication: { ...existing, ...updated } });
+});
+
+phase2.post("/medications/:id/log", async (c) => {
+  const user = c.get("user");
+  if (user.role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  const db = drizzle(c.env.DB);
+  const medicationId = c.req.param("id");
+  const [med] = await db
+    .select()
+    .from(studentMedications)
+    .where(eq(studentMedications.id, medicationId))
+    .limit(1);
+  if (!med) return c.json({ error: "Medication schedule not found" }, 404);
+
+  const body = await c.req.json<{
+    date?: string;
+    status?: string;
+    notes?: string | null;
+  }>();
+
+  const status = (body.status ?? "GIVEN").toUpperCase() as MedicationLogStatus;
+  if (!ALLOWED_MED_STATUSES.includes(status)) {
+    return c.json(
+      { error: `Invalid status. Allowed: ${ALLOWED_MED_STATUSES.join(", ")}` },
+      400
+    );
+  }
+
+  const date = body.date?.trim() || todayIsoDate();
+  const administeredAt = new Date().toISOString();
+  const notes = body.notes?.trim() || null;
+
+  await db
+    .insert(medicationLogs)
+    .values({
+      medicationId,
+      date,
+      status,
+      administeredBy: user.id,
+      administeredByName: user.fullName,
+      administeredAt,
+      notes,
+    })
+    .onConflictDoUpdate({
+      target: [medicationLogs.medicationId, medicationLogs.date],
+      set: {
+        status,
+        administeredBy: user.id,
+        administeredByName: user.fullName,
+        administeredAt,
+        notes,
+      },
+    });
+
+  return c.json({
+    log: {
+      medicationId,
+      date,
+      status,
+      administeredBy: user.id,
+      administeredByName: user.fullName,
+      administeredAt,
+      notes,
+    },
+  });
 });
 
 export { inArray };
