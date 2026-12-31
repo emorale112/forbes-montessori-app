@@ -4,7 +4,14 @@
 
 ---
 
-## 2026-12-31 — Admin-Only Master Curriculum Governance & Clear 2-Step Organize Flow *(latest)*
+## 2026-12-31 — Editable Daily Non-Negotiables, Full Editorial Cohesion & Portrait iPad Polish *(latest)*
+- **Added (Editable Daily Non-Negotiables):** Staff can now edit (title + category) or delete **Daily Non-Negotiables** directly on the Classroom Hub card in both **Editorial Studio** and **Forbes Classic** modes via new `PATCH /api/dashboard/non-negotiables/:id`, with an **`Edit` / `Done`** header toggle, inline pencil/trash actions, and a category selector on `+ Add`.
+- **Changed (Full Editorial Studio Cohesion):** Unified global Editorial Studio CSS tokens (`--color-sage-700`, `--color-sage-100`, `--color-terracotta-100`) and converted **Community & Comms**, **Parent Portal**, **Lead Guide & Help**, and **Lead Activity** to crisp white Editorial Studio headers, serif `Newsreader` titles, underline tabs, and soft-tinted KPI/accent bands (with Classic mode preserved intact).
+- **Fixed (Portrait iPad Layout):** Added a balanced 2-column `md:` layout for the **Editorial Studio** Daily Overview on portrait iPads (checklists + weekly chart side-by-side, schedule + priorities cleanly below) and polished tablet top/bottom navigation spacing and touch targets.
+
+---
+
+## 2026-12-31 — Admin-Only Master Curriculum Governance & Clear 2-Step Organize Flow (`705ab61`)
 - **Security (Master Curriculum Governance):**
   - Master school albums (**AMI**, **NAMC**, **Forbes Shared**) and **CSV Import / `Organize`** tools are now **`ADMIN`-only** (`403` for `GUIDE`/`PARENT`).
   - Lead Guides can **browse & assign** all master lessons and **create, edit, and delete their own supplemental lessons** (`curriculum_items.created_by` with idempotent migration), with a new **`My Lessons`** quick filter tab.

@@ -580,9 +580,13 @@ export default function App() {
                 setSelectedStudentId(null);
               }}
               aria-label="Open Lead Guide & Help"
-              className={`rounded-lg p-1.5 border transition-colors cursor-pointer ${
+              className={`rounded-lg p-1.5 min-h-[36px] min-w-[36px] inline-flex items-center justify-center border transition-colors cursor-pointer ${
                 activeNav === "help"
-                  ? "bg-sage-800 text-stone-50 border-sage-800"
+                  ? uiTheme === "editorial"
+                    ? "bg-[#F5F3FF] text-[#5D1694] border-[#DDD6FE]"
+                    : "bg-sage-800 text-stone-50 border-sage-800"
+                  : uiTheme === "editorial"
+                  ? "bg-white text-[#4B5563] border-[#EAECEF] hover:bg-[#F4F5F7]"
                   : "bg-stone-50 text-sage-800 border-stone-200"
               }`}
             >
@@ -598,9 +602,13 @@ export default function App() {
                     setSelectedStudentId(null);
                   }}
                   aria-label="Open Lead Activity Dashboard"
-                  className={`rounded-lg p-1.5 border transition-colors cursor-pointer ${
+                  className={`rounded-lg p-1.5 min-h-[36px] min-w-[36px] inline-flex items-center justify-center border transition-colors cursor-pointer ${
                     activeNav === "activity"
-                      ? "bg-sage-800 text-stone-50 border-sage-800"
+                      ? uiTheme === "editorial"
+                        ? "bg-[#F5F3FF] text-[#5D1694] border-[#DDD6FE]"
+                        : "bg-sage-800 text-stone-50 border-sage-800"
+                      : uiTheme === "editorial"
+                      ? "bg-white text-[#4B5563] border-[#EAECEF] hover:bg-[#F4F5F7]"
                       : "bg-stone-50 text-sage-800 border-stone-200"
                   }`}
                 >
@@ -614,9 +622,13 @@ export default function App() {
                     setSelectedStudentId(null);
                   }}
                   aria-label="Open Settings & Classrooms"
-                  className={`rounded-lg p-1.5 border transition-colors cursor-pointer ${
+                  className={`rounded-lg p-1.5 min-h-[36px] min-w-[36px] inline-flex items-center justify-center border transition-colors cursor-pointer ${
                     activeNav === "settings"
-                      ? "bg-sage-800 text-stone-50 border-sage-800"
+                      ? uiTheme === "editorial"
+                        ? "bg-[#F5F3FF] text-[#5D1694] border-[#DDD6FE]"
+                        : "bg-sage-800 text-stone-50 border-sage-800"
+                      : uiTheme === "editorial"
+                      ? "bg-white text-[#4B5563] border-[#EAECEF] hover:bg-[#F4F5F7]"
                       : "bg-stone-50 text-sage-800 border-stone-200"
                   }`}
                 >
@@ -640,7 +652,11 @@ export default function App() {
               type="button"
               onClick={() => setFeedbackModalOpen(true)}
               aria-label="Leave Feedback"
-              className="lg:hidden rounded-lg p-1.5 border border-[#5D1694]/25 bg-[#F8F4FC] text-[#481278] cursor-pointer"
+              className={`lg:hidden rounded-lg p-1.5 min-h-[36px] min-w-[36px] inline-flex items-center justify-center border cursor-pointer ${
+                uiTheme === "editorial"
+                  ? "border-[#EAECEF] bg-white text-[#4B5563] hover:bg-[#F4F5F7]"
+                  : "border-[#5D1694]/25 bg-[#F8F4FC] text-[#481278]"
+              }`}
             >
               <MessageSquarePlus className="h-4 w-4" />
             </button>
@@ -648,20 +664,20 @@ export default function App() {
               type="button"
               onClick={() => setCaptureMode(true)}
               aria-label="Open Quick Camera Mode"
-              className="lg:hidden inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 bg-[#EDD015] text-[#26133B] text-xs font-semibold cursor-pointer"
+              className="lg:hidden inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 min-h-[36px] bg-[#EDD015] text-[#26133B] text-xs font-semibold cursor-pointer"
             >
               <Camera className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Camera</span>
             </button>
             {/* Guide View / Parent View Toggle */}
-            <div className="inline-flex rounded-xl bg-stone-100 p-1 border border-stone-200">
+            <div className={`inline-flex rounded-xl p-1 border ${uiTheme === "editorial" ? "bg-[#F4F5F7] border-[#EAECEF]" : "bg-stone-100 border-stone-200"}`}>
               <button
                 type="button"
                 onClick={() => handleViewModeToggle("guide")}
                 className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                   viewMode === "guide"
                     ? "bg-white text-sage-900 shadow-xs"
-                    : "text-sage-700/70 hover:text-sage-900"
+                    : "text-sage-700/80 hover:text-sage-900"
                 }`}
               >
                 Guide View
@@ -672,7 +688,7 @@ export default function App() {
                 className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
                   viewMode === "parent"
                     ? "bg-white text-sage-900 shadow-xs"
-                    : "text-sage-700/70 hover:text-sage-900"
+                    : "text-sage-700/80 hover:text-sage-900"
                 }`}
               >
                 Parent View
@@ -682,7 +698,11 @@ export default function App() {
               type="button"
               onClick={() => void handleLogout()}
               aria-label="Sign out"
-              className="lg:hidden rounded-lg p-1.5 border border-stone-200 bg-stone-50 text-sage-800 cursor-pointer"
+              className={`lg:hidden rounded-lg p-1.5 min-h-[36px] min-w-[36px] inline-flex items-center justify-center border cursor-pointer ${
+                uiTheme === "editorial"
+                  ? "border-[#EAECEF] bg-white text-[#4B5563] hover:bg-[#F4F5F7]"
+                  : "border-stone-200 bg-stone-50 text-sage-800"
+              }`}
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -780,12 +800,14 @@ export default function App() {
           ) : activeNav === "comms" ? (
             <CommsView
               classrooms={bootstrap?.classrooms ?? []}
+              uiTheme={uiTheme}
               onUnreadChanged={() => setCommsRefreshTrigger((n) => n + 1)}
             />
           ) : activeNav === "parents" ? (
-            <ParentPortalView students={students} />
+            <ParentPortalView students={students} uiTheme={uiTheme} />
           ) : activeNav === "help" ? (
             <GuideDocsView
+              uiTheme={uiTheme}
               onLaunchCamera={() => setCaptureMode(true)}
               onNavigate={(nav) => {
                 setActiveNav(nav);
@@ -794,7 +816,7 @@ export default function App() {
               }}
             />
           ) : activeNav === "activity" && authUser.role === "ADMIN" ? (
-            <AdminActivityView />
+            <AdminActivityView uiTheme={uiTheme} />
           ) : activeNav === "settings" && authUser.role === "ADMIN" ? (
             <SettingsView
               currentUser={authUser}
@@ -873,13 +895,23 @@ export default function App() {
                     if (item.key !== "students") setSelectedStudentId(null);
                   }}
                   className={`flex flex-col items-center justify-center py-2.5 gap-1 text-[11px] font-medium transition-colors cursor-pointer ${
-                    isActive ? "text-sage-800" : "text-sage-700/60"
+                    isActive
+                      ? uiTheme === "editorial"
+                        ? "text-[#6D28D9] font-semibold"
+                        : "text-sage-800"
+                      : uiTheme === "editorial"
+                      ? "text-[#6B7280]"
+                      : "text-sage-700/60"
                   }`}
                 >
-                  <span className="relative">
+                  <span
+                    className={`relative rounded-full px-3 py-0.5 transition-colors ${
+                      isActive && uiTheme === "editorial" ? "bg-[#F5F3FF]" : ""
+                    }`}
+                  >
                     <Icon className="h-5 w-5" />
                     {item.key === "comms" && unreadMessagesCount > 0 && (
-                      <span className="absolute -top-1.5 -right-2 rounded-full bg-[#EDD015] text-[#26133B] px-1 text-[9px] font-bold leading-tight min-w-[16px] text-center">
+                      <span className="absolute -top-1 -right-0.5 rounded-full bg-[#EDD015] text-[#26133B] px-1 text-[9px] font-bold leading-tight min-w-[16px] text-center">
                         {unreadMessagesCount}
                       </span>
                     )}

@@ -11,6 +11,7 @@ import {
   Download,
   FileSpreadsheet,
   ListTodo,
+  Pencil,
   PenSquare,
   Pill,
   Plus,
@@ -69,6 +70,10 @@ export function ClassroomHub({
   const [newNnTitle, setNewNnTitle] = useState("");
   const [newNnCategory, setNewNnCategory] = useState("Operations");
   const [showAddNn, setShowAddNn] = useState(false);
+  const [manageNnMode, setManageNnMode] = useState(false);
+  const [editingNnId, setEditingNnId] = useState<string | null>(null);
+  const [editNnTitle, setEditNnTitle] = useState("");
+  const [editNnCategory, setEditNnCategory] = useState("Operations");
 
   const [newTodoTitle, setNewTodoTitle] = useState("");
   const [newTodoDue, setNewTodoDue] = useState("");
@@ -162,9 +167,29 @@ export function ClassroomHub({
     }
   }
 
+  async function handleUpdateNonNegotiable(e: React.FormEvent, id: string) {
+    e.preventDefault();
+    if (!editNnTitle.trim()) return;
+    const res = await fetch(`/api/dashboard/non-negotiables/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: editNnTitle.trim(),
+        category: editNnCategory,
+      }),
+    });
+    if (res.ok) {
+      setEditingNnId(null);
+      await loadDaily();
+      flash("Updated daily non-negotiable.");
+    }
+  }
+
   async function deleteNonNegotiable(id: string) {
     await fetch(`/api/dashboard/non-negotiables/${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (editingNnId === id) setEditingNnId(null);
     await loadDaily();
+    flash("Removed daily non-negotiable.");
   }
 
   async function handleAddTodo(e: React.FormEvent) {
@@ -523,9 +548,9 @@ export function ClassroomHub({
 
       {/* TAB 1: EDITORIAL STUDIO 3-COLUMN DAILY OVERVIEW */}
       {hubTab === "focus" && isEditorial && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
           {/* LEFT COLUMN: Vertical Schedule Timeline + Priorities */}
-          <div className="lg:col-span-3 space-y-6">
+          <div className="md:col-span-12 md:order-3 md:grid md:grid-cols-2 md:gap-5 md:space-y-0 lg:col-span-3 lg:order-1 lg:block space-y-6 lg:space-y-6">
             {/* Today's Schedule Timeline */}
             <div className="space-y-3">
               <p className="text-[11px] font-semibold uppercase tracking-widest text-[#6B7280]">
@@ -661,7 +686,7 @@ export function ClassroomHub({
           </div>
 
           {/* CENTER COLUMN: Tinted Left-Accent Grouped Checklists */}
-          <div className="lg:col-span-5 space-y-4">
+          <div className="md:col-span-7 md:order-1 lg:col-span-5 lg:order-2 space-y-4">
             <div className="flex items-center justify-between">
               <p className="text-[11px] font-semibold uppercase tracking-widest text-[#6B7280]">
                 Daily Checklist &amp; Tasks
@@ -677,25 +702,43 @@ export function ClassroomHub({
 
             {/* Card 1: Daily Non-Negotiables (Lavender tint + Purple bar) */}
             <section className="rounded-2xl bg-white border border-[#EAECEF] overflow-hidden">
-              <div className="bg-[#F5F3FF] border-l-4 border-l-[#7C3AED] px-4 py-3 flex items-center justify-between">
+              <div className="bg-[#F5F3FF] border-l-4 border-l-[#7C3AED] px-4 py-3 flex items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-semibold text-[#111827]">Daily Non-Negotiables</h2>
                   <p className="text-[10px] font-semibold uppercase tracking-wider text-[#6D28D9]">
                     {nnDone}/{nnTotal} Completed
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowAddNn((v) => !v)}
-                  className="text-xs font-medium text-[#6D28D9] hover:underline cursor-pointer"
-                >
-                  {showAddNn ? "Close" : "+ Add"}
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setManageNnMode((v) => {
+                        if (v) setEditingNnId(null);
+                        return !v;
+                      });
+                    }}
+                    className={`rounded-md px-2 py-1 text-[11px] font-semibold cursor-pointer ${
+                      manageNnMode
+                        ? "bg-[#6D28D9] text-white"
+                        : "text-[#6D28D9] hover:bg-white/70"
+                    }`}
+                  >
+                    {manageNnMode ? "Done" : "Edit"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddNn((v) => !v)}
+                    className="text-xs font-medium text-[#6D28D9] hover:underline cursor-pointer"
+                  >
+                    {showAddNn ? "Close" : "+ Add"}
+                  </button>
+                </div>
               </div>
               {showAddNn && (
                 <form
                   onSubmit={(e) => void handleAddNonNegotiable(e)}
-                  className="px-4 py-2.5 bg-[#FCFCFD] border-b border-[#EAECEF] flex gap-2"
+                  className="px-4 py-2.5 bg-[#FCFCFD] border-b border-[#EAECEF] flex flex-col sm:flex-row gap-2"
                 >
                   <input
                     type="text"
@@ -705,52 +748,138 @@ export function ClassroomHub({
                     placeholder="New daily checklist item..."
                     className="flex-1 rounded-lg bg-white border border-[#EAECEF] px-2.5 py-1.5 text-xs"
                   />
-                  <button
-                    type="submit"
-                    className="rounded-lg bg-[#6D28D9] px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
-                  >
-                    Add
-                  </button>
+                  <div className="flex gap-2">
+                    <select
+                      value={newNnCategory}
+                      onChange={(e) => setNewNnCategory(e.target.value)}
+                      className="rounded-lg bg-white border border-[#EAECEF] px-2 py-1.5 text-xs"
+                    >
+                      <option>Safety</option>
+                      <option>Compliance</option>
+                      <option>Pedagogy</option>
+                      <option>Daily Care</option>
+                      <option>Families</option>
+                      <option>Operations</option>
+                    </select>
+                    <button
+                      type="submit"
+                      className="rounded-lg bg-[#6D28D9] px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      Add
+                    </button>
+                  </div>
                 </form>
               )}
               <div className="divide-y divide-[#F1F3F5]">
                 {(daily?.nonNegotiables ?? []).length === 0 ? (
                   <p className="px-4 py-4 text-xs text-[#6B7280]">No non-negotiables added yet.</p>
                 ) : (
-                  (daily?.nonNegotiables ?? []).map((item) => (
-                    <label
-                      key={item.id}
-                      className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#FCFCFD] cursor-pointer"
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
+                  (daily?.nonNegotiables ?? []).map((item) =>
+                    editingNnId === item.id ? (
+                      <form
+                        key={item.id}
+                        onSubmit={(e) => void handleUpdateNonNegotiable(e, item.id)}
+                        className="px-4 py-2.5 bg-[#FCFCFD] space-y-2"
+                      >
                         <input
-                          type="checkbox"
-                          checked={item.completed}
-                          onChange={() => void toggleNonNegotiable(item.id, !item.completed)}
-                          className="sr-only"
+                          type="text"
+                          required
+                          autoFocus
+                          value={editNnTitle}
+                          onChange={(e) => setEditNnTitle(e.target.value)}
+                          className="w-full rounded-lg bg-white border border-[#D1D5DB] px-2.5 py-1.5 text-xs text-[#111827]"
                         />
-                        <span
-                          className={`h-4 w-4 rounded flex items-center justify-center border shrink-0 transition-colors ${
-                            item.completed
-                              ? "bg-[#7C3AED] border-[#7C3AED] text-white"
-                              : "bg-white border-[#D1D5DB]"
-                          }`}
-                        >
-                          {item.completed && <Check className="h-3 w-3" />}
-                        </span>
-                        <span
-                          className={`text-xs truncate ${
-                            item.completed ? "line-through text-[#9CA3AF]" : "text-[#111827] font-medium"
-                          }`}
-                        >
-                          {item.title}
-                        </span>
-                      </span>
-                      <span className="text-[10px] text-[#9CA3AF] shrink-0">
-                        {item.completedByName ? item.completedByName.split(" ")[0] : item.category}
-                      </span>
-                    </label>
-                  ))
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <select
+                            value={editNnCategory}
+                            onChange={(e) => setEditNnCategory(e.target.value)}
+                            className="rounded-lg bg-white border border-[#D1D5DB] px-2 py-1 text-xs"
+                          >
+                            <option>Safety</option>
+                            <option>Compliance</option>
+                            <option>Pedagogy</option>
+                            <option>Daily Care</option>
+                            <option>Families</option>
+                            <option>Operations</option>
+                          </select>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setEditingNnId(null)}
+                              className="rounded-lg border border-[#EAECEF] bg-white px-2.5 py-1 text-[11px] font-medium text-[#6B7280] cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              className="rounded-lg bg-[#6D28D9] px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
+                            >
+                              Save
+                            </button>
+                          </div>
+                        </div>
+                      </form>
+                    ) : (
+                      <div
+                        key={item.id}
+                        className="px-4 py-3 flex items-center justify-between gap-2 hover:bg-[#FCFCFD]"
+                      >
+                        <label className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={item.completed}
+                            onChange={() => void toggleNonNegotiable(item.id, !item.completed)}
+                            className="sr-only"
+                          />
+                          <span
+                            className={`h-4 w-4 rounded flex items-center justify-center border shrink-0 transition-colors ${
+                              item.completed
+                                ? "bg-[#7C3AED] border-[#7C3AED] text-white"
+                                : "bg-white border-[#D1D5DB]"
+                            }`}
+                          >
+                            {item.completed && <Check className="h-3 w-3" />}
+                          </span>
+                          <span
+                            className={`text-xs truncate ${
+                              item.completed ? "line-through text-[#9CA3AF]" : "text-[#111827] font-medium"
+                            }`}
+                          >
+                            {item.title}
+                          </span>
+                        </label>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-[10px] text-[#9CA3AF]">
+                            {item.completedByName ? item.completedByName.split(" ")[0] : item.category}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={`Edit ${item.title}`}
+                            onClick={() => {
+                              setEditingNnId(item.id);
+                              setEditNnTitle(item.title);
+                              setEditNnCategory(item.category);
+                            }}
+                            className={`rounded p-1 text-[#6B7280] hover:text-[#6D28D9] hover:bg-[#F5F3FF] cursor-pointer transition-opacity ${
+                              manageNnMode ? "opacity-100" : "opacity-60 hover:opacity-100"
+                            }`}
+                          >
+                            <Pencil className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Remove ${item.title}`}
+                            onClick={() => void deleteNonNegotiable(item.id)}
+                            className={`rounded p-1 text-[#6B7280] hover:text-red-600 hover:bg-red-50 cursor-pointer transition-opacity ${
+                              manageNnMode ? "opacity-100" : "opacity-60 hover:opacity-100"
+                            }`}
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  )
                 )}
               </div>
             </section>
@@ -879,7 +1008,7 @@ export function ClassroomHub({
           </div>
 
           {/* RIGHT COLUMN: Hero Purple Weekly Chart + Progress Breakdown + Quick Actions */}
-          <div className="lg:col-span-4 space-y-4">
+          <div className="md:col-span-5 md:order-2 lg:col-span-4 lg:order-3 space-y-4">
             {/* Vibrant Purple Hero Card */}
             <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#5D1694] via-[#6D28D9] to-[#7E34B3] text-white p-5 shadow-md">
               <div className="pointer-events-none absolute -top-10 -right-10 h-32 w-32 rounded-full bg-white/10" />
@@ -1147,46 +1276,106 @@ export function ClassroomHub({
           )}
 
           <div className="space-y-2">
-            {(daily?.nonNegotiables ?? []).map((item) => (
-              <div
-                key={item.id}
-                className={`rounded-xl border p-3 flex items-start justify-between gap-2 transition-colors ${
-                  item.completed ? "bg-emerald-50/70 border-emerald-200" : "bg-stone-50/60 border-stone-200"
-                }`}
-              >
-                <label className="flex items-start gap-2.5 flex-1 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={item.completed}
-                    onChange={(e) => void toggleNonNegotiable(item.id, e.target.checked)}
-                    className="mt-0.5 rounded border-stone-300 text-sage-800"
-                  />
-                  <div className="min-w-0">
-                    <p
-                      className={`text-xs font-medium ${
-                        item.completed ? "line-through text-emerald-900/80" : "text-sage-900"
-                      }`}
-                    >
-                      {item.title}
-                    </p>
-                    <p className="text-[10px] text-sage-700/75 mt-0.5">
-                      {item.category}
-                      {item.completed && item.completedByName
-                        ? ` · Done by ${item.completedByName}`
-                        : ""}
-                    </p>
-                  </div>
-                </label>
-                <button
-                  type="button"
-                  onClick={() => void deleteNonNegotiable(item.id)}
-                  aria-label="Remove non-negotiable"
-                  className="text-stone-400 hover:text-red-600 p-0.5 cursor-pointer"
+            {(daily?.nonNegotiables ?? []).map((item) =>
+              editingNnId === item.id ? (
+                <form
+                  key={item.id}
+                  onSubmit={(e) => void handleUpdateNonNegotiable(e, item.id)}
+                  className="rounded-xl border border-sage-800/30 bg-stone-50 p-3 space-y-2"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ))}
+                  <input
+                    type="text"
+                    required
+                    autoFocus
+                    value={editNnTitle}
+                    onChange={(e) => setEditNnTitle(e.target.value)}
+                    className="w-full rounded-lg bg-white border border-stone-200 px-2.5 py-1.5 text-xs"
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <select
+                      value={editNnCategory}
+                      onChange={(e) => setEditNnCategory(e.target.value)}
+                      className="rounded-lg bg-white border border-stone-200 px-2 py-1 text-xs"
+                    >
+                      <option>Safety</option>
+                      <option>Compliance</option>
+                      <option>Pedagogy</option>
+                      <option>Daily Care</option>
+                      <option>Families</option>
+                      <option>Operations</option>
+                    </select>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setEditingNnId(null)}
+                        className="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-medium text-sage-700 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        className="rounded-lg bg-sage-800 px-2.5 py-1 text-[11px] font-semibold text-white cursor-pointer"
+                      >
+                        Save
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              ) : (
+                <div
+                  key={item.id}
+                  className={`rounded-xl border p-3 flex items-start justify-between gap-2 transition-colors ${
+                    item.completed ? "bg-emerald-50/70 border-emerald-200" : "bg-stone-50/60 border-stone-200"
+                  }`}
+                >
+                  <label className="flex items-start gap-2.5 flex-1 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={item.completed}
+                      onChange={(e) => void toggleNonNegotiable(item.id, e.target.checked)}
+                      className="mt-0.5 rounded border-stone-300 text-sage-800"
+                    />
+                    <div className="min-w-0">
+                      <p
+                        className={`text-xs font-medium ${
+                          item.completed ? "line-through text-emerald-900/80" : "text-sage-900"
+                        }`}
+                      >
+                        {item.title}
+                      </p>
+                      <p className="text-[10px] text-sage-700/75 mt-0.5">
+                        {item.category}
+                        {item.completed && item.completedByName
+                          ? ` · Done by ${item.completedByName}`
+                          : ""}
+                      </p>
+                    </div>
+                  </label>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingNnId(item.id);
+                        setEditNnTitle(item.title);
+                        setEditNnCategory(item.category);
+                      }}
+                      aria-label="Edit non-negotiable"
+                      className="text-stone-400 hover:text-sage-800 p-0.5 cursor-pointer"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void deleteNonNegotiable(item.id)}
+                      aria-label="Remove non-negotiable"
+                      className="text-stone-400 hover:text-red-600 p-0.5 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )
+            )}
           </div>
         </section>
 

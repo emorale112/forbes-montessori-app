@@ -24,9 +24,11 @@ import type {
 
 interface ParentPortalViewProps {
   students: StudentSummary[];
+  uiTheme?: "editorial" | "classic";
 }
 
-export function ParentPortalView({ students }: ParentPortalViewProps) {
+export function ParentPortalView({ students, uiTheme = "editorial" }: ParentPortalViewProps) {
+  const isEditorial = uiTheme === "editorial";
   const [tab, setTab] = useState<"feed" | "progress" | "messages" | "community">("feed");
   const [selectedId, setSelectedId] = useState<string>(students[0]?.id ?? "");
   const [detail, setDetail] = useState<StudentDetailResponse | null>(null);
@@ -243,52 +245,105 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
 
   return (
     <div className="space-y-5">
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#5D1694] via-[#6D28D9] to-[#7E34B3] text-white p-5 sm:p-6 border-b-4 border-b-[#EDD015] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-md">
-        <div className="pointer-events-none absolute -top-10 -right-10 h-36 w-36 rounded-full bg-white/10" />
-        <div className="relative flex items-center gap-3.5">
-          {activeStudent?.avatarUrl ? (
-            <img
-              src={activeStudent.avatarUrl}
-              alt={`${activeStudent.preferredName} portrait`}
-              className="h-14 w-14 rounded-2xl object-cover ring-2 ring-[#EDD015] shrink-0"
-            />
-          ) : activeStudent ? (
-            <div
-              className={`h-14 w-14 rounded-2xl ${activeTheme.avatarBgClass} ${activeTheme.avatarTextClass} ring-2 ring-[#EDD015] font-semibold text-lg flex items-center justify-center shrink-0`}
-            >
-              {activeStudent.firstName[0]}
-              {activeStudent.lastName[0]}
+      {isEditorial ? (
+        <div className="rounded-2xl bg-white border border-[#EAECEF] border-l-4 border-l-[#7C3AED] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-xs">
+          <div className="flex items-center gap-4">
+            {activeStudent?.avatarUrl ? (
+              <img
+                src={activeStudent.avatarUrl}
+                alt={`${activeStudent.preferredName} portrait`}
+                className="h-14 w-14 rounded-2xl object-cover ring-2 ring-[#DDD6FE] shrink-0"
+              />
+            ) : activeStudent ? (
+              <div
+                className={`h-14 w-14 rounded-2xl ${activeTheme.avatarBgClass} ${activeTheme.avatarTextClass} ring-2 ring-[#DDD6FE] font-semibold text-lg flex items-center justify-center shrink-0`}
+              >
+                {activeStudent.firstName[0]}
+                {activeStudent.lastName[0]}
+              </div>
+            ) : null}
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-[#6D28D9] flex items-center gap-1.5">
+                <Lock className="h-3 w-3" />
+                Family Portal · Private to Your Household
+              </p>
+              <h1 className="mt-1 font-editorial text-3xl font-bold text-[#111827]">
+                Forbes Academy Parent Portal
+              </h1>
+              <p className="mt-0.5 text-sm text-[#6B7280]">
+                Your child&apos;s published moments, Montessori journey, daily care logs, messages, newsletters, and signups.
+              </p>
             </div>
-          ) : null}
-          <div>
-            <p className="inline-flex items-center gap-1.5 rounded-full bg-[#EDD015]/20 border border-[#EDD015]/50 px-2.5 py-0.5 text-[11px] font-semibold text-[#FDF7CC]">
-              <Lock className="h-3 w-3 text-[#EDD015]" />
-              Family Portal · Strictly Scoped to One Family
-            </p>
-            <h1 className="mt-1.5 text-2xl font-semibold">Forbes Academy Parent Portal</h1>
-            <p className="mt-0.5 text-sm text-white/85">
-              Your child&apos;s published moments, Montessori journey, daily care logs, messages, newsletters, and signups.
-            </p>
           </div>
+          {students.length > 0 && (
+            <select
+              value={selectedId}
+              onChange={(e) => setSelectedId(e.target.value)}
+              aria-label="Select child"
+              className="rounded-xl bg-[#FCFCFD] border border-[#EAECEF] text-[#111827] px-3 py-2 text-sm font-medium shrink-0"
+            >
+              {students.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.preferredName} {s.lastName} ({s.classroomName})
+                </option>
+              ))}
+            </select>
+          )}
         </div>
-        {students.length > 0 && (
-          <select
-            value={selectedId}
-            onChange={(e) => setSelectedId(e.target.value)}
-            aria-label="Select child"
-            className="rounded-xl bg-white text-sage-900 px-3 py-2 text-sm font-medium shrink-0"
-          >
-            {students.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.preferredName} {s.lastName} ({s.classroomName})
-              </option>
-            ))}
-          </select>
-        )}
-      </div>
+      ) : (
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#5D1694] via-[#6D28D9] to-[#7E34B3] text-white p-5 sm:p-6 border-b-4 border-b-[#EDD015] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 shadow-md">
+          <div className="pointer-events-none absolute -top-10 -right-10 h-36 w-36 rounded-full bg-white/10" />
+          <div className="relative flex items-center gap-3.5">
+            {activeStudent?.avatarUrl ? (
+              <img
+                src={activeStudent.avatarUrl}
+                alt={`${activeStudent.preferredName} portrait`}
+                className="h-14 w-14 rounded-2xl object-cover ring-2 ring-[#EDD015] shrink-0"
+              />
+            ) : activeStudent ? (
+              <div
+                className={`h-14 w-14 rounded-2xl ${activeTheme.avatarBgClass} ${activeTheme.avatarTextClass} ring-2 ring-[#EDD015] font-semibold text-lg flex items-center justify-center shrink-0`}
+              >
+                {activeStudent.firstName[0]}
+                {activeStudent.lastName[0]}
+              </div>
+            ) : null}
+            <div>
+              <p className="inline-flex items-center gap-1.5 rounded-full bg-[#EDD015]/20 border border-[#EDD015]/50 px-2.5 py-0.5 text-[11px] font-semibold text-[#FDF7CC]">
+                <Lock className="h-3 w-3 text-[#EDD015]" />
+                Family Portal · Strictly Scoped to One Family
+              </p>
+              <h1 className="mt-1.5 text-2xl font-semibold">Forbes Academy Parent Portal</h1>
+              <p className="mt-0.5 text-sm text-white/85">
+                Your child&apos;s published moments, Montessori journey, daily care logs, messages, newsletters, and signups.
+              </p>
+            </div>
+          </div>
+          {students.length > 0 && (
+            <select
+              value={selectedId}
+              onChange={(e) => setSelectedId(e.target.value)}
+              aria-label="Select child"
+              className="rounded-xl bg-white text-sage-900 px-3 py-2 text-sm font-medium shrink-0"
+            >
+              {students.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.preferredName} {s.lastName} ({s.classroomName})
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
 
       {activeStudent && activeBday && (
-        <div className="rounded-2xl bg-[#FDF7CC] border border-[#EDD015] p-4 flex items-center gap-3 text-[#26133B]">
+        <div
+          className={`rounded-2xl p-4 flex items-center gap-3 ${
+            isEditorial
+              ? "editorial-band-gold border border-[#FDE68A] text-[#111827]"
+              : "bg-[#FDF7CC] border border-[#EDD015] text-[#26133B]"
+          }`}
+        >
           <div className="h-10 w-10 rounded-full bg-[#5D1694] text-[#EDD015] flex items-center justify-center shrink-0">
             <Cake className="h-5 w-5" />
           </div>
@@ -298,7 +353,7 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
                 ? `Happy ${ordinalAge(activeBday.turningAge)} Birthday, ${activeStudent.preferredName}!`
                 : `${activeStudent.preferredName}'s ${ordinalAge(activeBday.turningAge)} Birthday is ${activeBday.label.toLowerCase()}!`}
             </p>
-            <p className="text-xs text-[#481278]">
+            <p className={`text-xs ${isEditorial ? "text-[#92400E]" : "text-[#481278]"}`}>
               Celebrating another joyful Montessori Walk Around the Sun at Forbes Academy.
             </p>
           </div>
@@ -306,7 +361,7 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
       )}
 
       {/* Parent Tabs */}
-      <div className="flex flex-wrap gap-2">
+      <div className={isEditorial ? "flex flex-wrap gap-1 border-b border-[#EAECEF] pb-0.5" : "flex flex-wrap gap-2"}>
         {[
           { key: "feed", label: "Daily Feed & Care", icon: Heart },
           { key: "progress", label: "Montessori Journey", icon: Sparkles },
@@ -319,11 +374,19 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
               key={t.key}
               type="button"
               onClick={() => setTab(t.key as typeof tab)}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold border cursor-pointer ${
-                tab === t.key
-                  ? "bg-sage-800 text-white border-sage-800"
-                  : "bg-white text-sage-800 border-stone-200 hover:bg-stone-50"
-              }`}
+              className={
+                isEditorial
+                  ? `inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+                      tab === t.key
+                        ? "border-[#6D28D9] text-[#111827]"
+                        : "border-transparent text-[#6B7280] hover:text-[#111827]"
+                    }`
+                  : `inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold border cursor-pointer ${
+                      tab === t.key
+                        ? "bg-sage-800 text-white border-sage-800"
+                        : "bg-white text-sage-800 border-stone-200 hover:bg-stone-50"
+                    }`
+              }
             >
               <Icon className="h-3.5 w-3.5" />
               {t.label}
@@ -344,11 +407,17 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
       ) : tab === "feed" && detail ? (
         <div className="space-y-4">
           {(attendanceStatus || careLogs.length > 0) && (
-            <section className="rounded-2xl bg-[#FDF7CC] border border-[#E0C304]/45 p-4 space-y-2">
-              <div className="flex items-center justify-between text-xs font-semibold text-[#481278]">
+            <section
+              className={`rounded-2xl p-4 space-y-2 ${
+                isEditorial
+                  ? "editorial-band-gold border border-[#EAECEF]"
+                  : "bg-[#FDF7CC] border border-[#E0C304]/45"
+              }`}
+            >
+              <div className={`flex items-center justify-between text-xs font-semibold ${isEditorial ? "text-[#92400E]" : "text-[#481278]"}`}>
                 <span>Today&apos;s Daily Care Summary</span>
                 {attendanceStatus && (
-                  <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px]">
+                  <span className="rounded-full bg-white border border-stone-200 px-2.5 py-0.5 text-[10px]">
                     {attendanceStatus.replace("_", " ")}
                   </span>
                 )}
@@ -361,11 +430,14 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
             </section>
           )}
 
-          <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3">
-            <h2 className="text-base font-semibold text-sage-900 flex items-center gap-2">
-              <Heart className="h-4 w-4 text-terracotta-500" />
-              Moments Shared for {detail.student.preferredName}
-            </h2>
+          <section className="rounded-2xl bg-white border border-stone-200 overflow-hidden">
+            <div className={isEditorial ? "editorial-band-purple px-5 py-3.5 border-b border-[#EAECEF]" : "px-5 pt-5"}>
+              <h2 className="text-base font-semibold text-sage-900 flex items-center gap-2">
+                <Heart className={`h-4 w-4 ${isEditorial ? "text-[#7C3AED]" : "text-terracotta-500"}`} />
+                Moments Shared for {detail.student.preferredName}
+              </h2>
+            </div>
+            <div className="p-5 space-y-3">
             {publishedObservations.length === 0 ? (
               <p className="text-sm text-sage-700/75">
                 No published updates yet. Internal notes stay private to guides.
@@ -424,6 +496,7 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
                 ))}
               </div>
             )}
+            </div>
           </section>
         </div>
       ) : tab === "progress" && detail ? (
@@ -474,9 +547,9 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
         </section>
       ) : tab === "messages" ? (
         <section className="rounded-2xl bg-white border border-stone-200 flex flex-col h-[420px]">
-          <div className="px-4 py-3 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2">
+          <div className={`px-4 py-3 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2 ${isEditorial ? "editorial-band-blue" : ""}`}>
             <p className="text-sm font-semibold text-sage-900">Messages with Guides</p>
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#FDF7CC] px-2.5 py-0.5 text-[10px] font-semibold text-[#481278]">
+            <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${isEditorial ? "bg-white border border-[#FDE68A] text-[#92400E]" : "bg-[#FDF7CC] text-[#481278]"}`}>
               <Clock className="h-3 w-3" />
               Quiet Hours: {quietHours || "Evenings & Weekends"}
             </span>
@@ -542,10 +615,10 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
                 <article key={ev.id} className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded-full bg-[#FDF7CC] text-[#481278] px-2.5 py-0.5 text-[10px] font-semibold">
+                      <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${isEditorial ? "bg-[#FEF9E7] text-[#92400E]" : "bg-[#FDF7CC] text-[#481278]"}`}>
                         {ev.category}
                       </span>
-                      <span className="rounded-full bg-[#F8F4FC] text-[#481278] px-2.5 py-0.5 text-[10px] font-medium">
+                      <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${isEditorial ? "bg-[#F5F3FF] text-[#5D1694]" : "bg-[#F8F4FC] text-[#481278]"}`}>
                         {ev.classroomName}
                       </span>
                       {ev.eventDate && (

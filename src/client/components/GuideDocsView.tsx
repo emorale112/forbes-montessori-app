@@ -21,6 +21,7 @@ import {
 type GuideNavTarget = "hub" | "students" | "observations" | "curriculum" | "comms";
 
 interface GuideDocsViewProps {
+  uiTheme?: "editorial" | "classic";
   onLaunchCamera: () => void;
   onNavigate: (nav: GuideNavTarget) => void;
 }
@@ -172,7 +173,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         heading: "Tab 1: Today's Focus",
         detail:
-          "View Scheduled Medications (slim single-line bar when empty), Daily Non-Negotiables (auto-resetting daily with audit stamp), Guide To-Do List, and active Allergy Watch flags.",
+          "View Scheduled Medications (slim single-line bar when empty), Daily Non-Negotiables (auto-resetting daily with audit stamp — click Edit, the pencil icon, or + Add right on the card to edit, categorize, or remove items), Guide To-Do List, and active Allergy Watch flags.",
       },
       {
         heading: "Tab 2: Attendance & Care",
@@ -438,8 +439,27 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Admin-Only Master Curriculum & Clear 2-Step Organize Flow",
+    title: "Editable Daily Non-Negotiables, Full Editorial Cohesion & Portrait iPad Polish",
     commit: "latest",
+    items: [
+      {
+        type: "Added",
+        text: "Daily Non-Negotiables can now be edited inline (title + category) or deleted directly on the Classroom Hub card in both Editorial Studio and Classic modes via PATCH /api/dashboard/non-negotiables/:id.",
+      },
+      {
+        type: "Changed",
+        text: "Finished app-wide Editorial Studio cohesion across Community & Comms, Parent Portal, Lead Guide & Help, Lead Activity, and global theme tokens (no more leftover dark-purple/yellow mix).",
+      },
+      {
+        type: "Fixed",
+        text: "Improved portrait iPad layout with a balanced 2-column Classroom Hub overview and cleaner touch-friendly header and bottom navigation bars.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Admin-Only Master Curriculum & Clear 2-Step Organize Flow",
+    commit: "705ab61",
     items: [
       {
         type: "Security",
@@ -980,7 +1000,12 @@ const CHANGE_BADGE_STYLE: Record<ChangelogEntry["items"][number]["type"], string
   Security: "bg-[#5D1694]/10 text-[#481278]",
 };
 
-export function GuideDocsView({ onLaunchCamera, onNavigate }: GuideDocsViewProps) {
+export function GuideDocsView({
+  uiTheme = "editorial",
+  onLaunchCamera,
+  onNavigate,
+}: GuideDocsViewProps) {
+  const isEditorial = uiTheme === "editorial";
   const [activeTab, setActiveTab] = useState<"guide" | "changelog">("guide");
   const [query, setQuery] = useState("");
   const [copied, setCopied] = useState(false);
@@ -1028,79 +1053,146 @@ export function GuideDocsView({ onLaunchCamera, onNavigate }: GuideDocsViewProps
 
   return (
     <div className="space-y-6">
-      {/* Branded Header */}
-      <section className="rounded-2xl bg-[#5D1694] text-white p-5 sm:p-6 border-b-4 border-b-[#EDD015] shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#FDF7CC] flex items-center gap-1.5">
-              <HelpCircle className="h-3.5 w-3.5" />
-              Forbes Academy Staff Handbook · Living Docs
-            </p>
-            <h1 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight">
-              Lead Guide &amp; Help Center
-            </h1>
-            <p className="mt-1 text-sm text-white/85 max-w-2xl">
-              Quick step-by-step instructions for every classroom tool—including how to set up and safely use the Phone Quick Camera Companion.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="no-print inline-flex items-center justify-center gap-2 rounded-xl bg-[#EDD015] px-4 py-2.5 text-sm font-semibold text-[#26133B] hover:bg-[#EBD859] shrink-0 cursor-pointer"
-          >
-            <Printer className="h-4 w-4" />
-            Print / Save PDF
-          </button>
-        </div>
-
-        {/* Tab Switcher */}
-        <div className="no-print flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl bg-white/15 p-1">
+      {/* Header */}
+      {isEditorial ? (
+        <section className="rounded-2xl bg-white border border-[#EAECEF] overflow-hidden shadow-xs">
+          <div className="editorial-band-purple px-5 sm:px-6 py-5 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-[#6D28D9] flex items-center gap-1.5">
+                <HelpCircle className="h-3.5 w-3.5" />
+                Forbes Academy Staff Handbook · Living Docs
+              </p>
+              <h1 className="mt-1 font-editorial text-3xl font-bold text-[#111827]">
+                Lead Guide &amp; Help Center
+              </h1>
+              <p className="mt-1 text-sm text-[#6B7280] max-w-2xl">
+                Quick step-by-step instructions for every classroom tool—including how to set up and safely use the Phone Quick Camera Companion.
+              </p>
+            </div>
             <button
               type="button"
-              onClick={() => setActiveTab("guide")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                activeTab === "guide"
-                  ? "bg-white text-[#481278] shadow-xs"
-                  : "text-white/90 hover:bg-white/10"
-              }`}
+              onClick={() => window.print()}
+              className="no-print inline-flex items-center justify-center gap-2 rounded-xl bg-white border border-[#EAECEF] px-4 py-2.5 text-xs font-semibold text-[#111827] hover:bg-[#F4F5F7] shrink-0 cursor-pointer"
             >
-              <HelpCircle className="h-3.5 w-3.5" />
-              Lead Guide
+              <Printer className="h-4 w-4" />
+              Print / Save PDF
             </button>
+          </div>
+          <div className="no-print px-5 sm:px-6 pt-2 pb-4 border-t border-[#EAECEF] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex flex-wrap gap-1 border-b border-[#EAECEF] sm:border-b-0">
+              <button
+                type="button"
+                onClick={() => setActiveTab("guide")}
+                className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+                  activeTab === "guide"
+                    ? "border-[#6D28D9] text-[#111827]"
+                    : "border-transparent text-[#6B7280] hover:text-[#111827]"
+                }`}
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
+                Lead Guide
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("changelog")}
+                className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
+                  activeTab === "changelog"
+                    ? "border-[#6D28D9] text-[#111827]"
+                    : "border-transparent text-[#6B7280] hover:text-[#111827]"
+                }`}
+              >
+                <History className="h-3.5 w-3.5" />
+                What&apos;s New (Changelog)
+              </button>
+            </div>
+            {activeTab === "guide" && (
+              <div className="relative flex-1 max-w-md">
+                <Search className="h-4 w-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search guides (camera, alarms, Pencil, TEKS)..."
+                  className="w-full rounded-xl bg-[#F4F5F7] border border-[#EAECEF] text-[#111827] placeholder:text-[#9CA3AF] pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/30"
+                />
+              </div>
+            )}
+          </div>
+        </section>
+      ) : (
+        <section className="rounded-2xl bg-[#5D1694] text-white p-5 sm:p-6 border-b-4 border-b-[#EDD015] shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#FDF7CC] flex items-center gap-1.5">
+                <HelpCircle className="h-3.5 w-3.5" />
+                Forbes Academy Staff Handbook · Living Docs
+              </p>
+              <h1 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight">
+                Lead Guide &amp; Help Center
+              </h1>
+              <p className="mt-1 text-sm text-white/85 max-w-2xl">
+                Quick step-by-step instructions for every classroom tool—including how to set up and safely use the Phone Quick Camera Companion.
+              </p>
+            </div>
             <button
               type="button"
-              onClick={() => setActiveTab("changelog")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                activeTab === "changelog"
-                  ? "bg-white text-[#481278] shadow-xs"
-                  : "text-white/90 hover:bg-white/10"
-              }`}
+              onClick={() => window.print()}
+              className="no-print inline-flex items-center justify-center gap-2 rounded-xl bg-[#EDD015] px-4 py-2.5 text-sm font-semibold text-[#26133B] hover:bg-[#EBD859] shrink-0 cursor-pointer"
             >
-              <History className="h-3.5 w-3.5" />
-              What&apos;s New (Changelog)
+              <Printer className="h-4 w-4" />
+              Print / Save PDF
             </button>
           </div>
-        </div>
 
-        {/* Search */}
-        {activeTab === "guide" && (
-          <div className="no-print relative max-w-xl">
-            <Search className="h-4 w-4 text-[#481278]/70 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search guides (e.g., phone camera, alarms, Apple Pencil, TEKS)..."
-              className="w-full rounded-xl bg-white text-[#26133B] placeholder:text-stone-400 pl-10 pr-4 py-2.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#EDD015]"
-            />
+          {/* Tab Switcher */}
+          <div className="no-print flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl bg-white/15 p-1">
+              <button
+                type="button"
+                onClick={() => setActiveTab("guide")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                  activeTab === "guide"
+                    ? "bg-white text-[#481278] shadow-xs"
+                    : "text-white/90 hover:bg-white/10"
+                }`}
+              >
+                <HelpCircle className="h-3.5 w-3.5" />
+                Lead Guide
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("changelog")}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                  activeTab === "changelog"
+                    ? "bg-white text-[#481278] shadow-xs"
+                    : "text-white/90 hover:bg-white/10"
+                }`}
+              >
+                <History className="h-3.5 w-3.5" />
+                What&apos;s New (Changelog)
+              </button>
+            </div>
           </div>
-        )}
-      </section>
+
+          {/* Search */}
+          {activeTab === "guide" && (
+            <div className="no-print relative max-w-xl">
+              <Search className="h-4 w-4 text-[#481278]/70 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search guides (e.g., phone camera, alarms, Apple Pencil, TEKS)..."
+                className="w-full rounded-xl bg-white text-[#26133B] placeholder:text-stone-400 pl-10 pr-4 py-2.5 text-base sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#EDD015]"
+              />
+            </div>
+          )}
+        </section>
+      )}
 
       {activeTab === "changelog" ? (
         <div className="space-y-4">
-          <div className="rounded-xl bg-[#FDF7CC] border border-[#E0C304]/50 px-4 py-3 text-xs text-[#481278]">
+          <div className={`rounded-xl px-4 py-3 text-xs ${isEditorial ? "editorial-band-gold border border-[#EAECEF] text-[#92400E]" : "bg-[#FDF7CC] border border-[#E0C304]/50 text-[#481278]"}`}>
             <strong>Always Current:</strong> Every push to <span className="font-mono">main</span> updates this tab along with <span className="font-mono">docs/CHANGELOG.md</span> and <span className="font-mono">docs/LEAD_GUIDE.md</span>.
           </div>
           {CHANGELOG_ENTRIES.map((entry, idx) => (
@@ -1108,7 +1200,9 @@ export function GuideDocsView({ onLaunchCamera, onNavigate }: GuideDocsViewProps
               key={`${entry.date}-${entry.title}`}
               className={`rounded-2xl border p-5 space-y-3 ${
                 idx === 0
-                  ? "bg-[#F8F4FC] border-[#5D1694]/30 border-l-4 border-l-[#EDD015]"
+                  ? isEditorial
+                    ? "bg-white border-[#EAECEF] border-l-4 border-l-[#7C3AED]"
+                    : "bg-[#F8F4FC] border-[#5D1694]/30 border-l-4 border-l-[#EDD015]"
                   : "bg-white border-stone-200"
               }`}
             >
@@ -1155,8 +1249,10 @@ export function GuideDocsView({ onLaunchCamera, onNavigate }: GuideDocsViewProps
                 onClick={() => jumpToSection(sec.id)}
                 className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
                   sec.highlight
-                    ? "bg-[#FDF7CC] text-[#481278] border-[#E0C304]/60 hover:bg-[#EDD015]"
-                    : "bg-white text-sage-800 border-stone-200 hover:border-[#5D1694]/40 hover:bg-[#F8F4FC]"
+                    ? isEditorial
+                      ? "bg-[#FEF9E7] text-[#92400E] border-[#FDE68A] hover:bg-[#FDF3CC]"
+                      : "bg-[#FDF7CC] text-[#481278] border-[#E0C304]/60 hover:bg-[#EDD015]"
+                    : "bg-white text-sage-800 border-stone-200 hover:border-[#7C3AED]/40 hover:bg-[#F5F3FF]"
                 }`}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
@@ -1191,7 +1287,9 @@ export function GuideDocsView({ onLaunchCamera, onNavigate }: GuideDocsViewProps
                 id={`guide-sec-${sec.id}`}
                 className={`rounded-2xl border p-5 sm:p-6 space-y-4 scroll-mt-20 ${
                   sec.highlight
-                    ? "bg-[#F8F4FC] border-[#5D1694]/30 border-l-4 border-l-[#EDD015]"
+                    ? isEditorial
+                      ? "bg-white border-[#EAECEF] border-l-4 border-l-[#EDD015]"
+                      : "bg-[#F8F4FC] border-[#5D1694]/30 border-l-4 border-l-[#EDD015]"
                     : "bg-white border-stone-200"
                 }`}
               >
@@ -1281,7 +1379,7 @@ export function GuideDocsView({ onLaunchCamera, onNavigate }: GuideDocsViewProps
                 </div>
 
                 {sec.tip && (
-                  <div className="rounded-xl bg-[#FDF7CC] border border-[#E0C304]/50 px-4 py-2.5 text-xs text-[#481278]">
+                  <div className={`rounded-xl px-4 py-2.5 text-xs ${isEditorial ? "editorial-band-gold border border-[#EAECEF] text-[#92400E]" : "bg-[#FDF7CC] border border-[#E0C304]/50 text-[#481278]"}`}>
                     <strong>Lead Tip:</strong> {sec.tip}
                   </div>
                 )}

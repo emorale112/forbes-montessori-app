@@ -29,10 +29,16 @@ import type {
 
 interface CommsViewProps {
   classrooms: Classroom[];
+  uiTheme?: "editorial" | "classic";
   onUnreadChanged?: () => void;
 }
 
-export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
+export function CommsView({
+  classrooms,
+  uiTheme = "editorial",
+  onUnreadChanged,
+}: CommsViewProps) {
+  const isEditorial = uiTheme === "editorial";
   const [tab, setTab] = useState<"messages" | "newsletters" | "signups">("messages");
   const [toast, setToast] = useState<string | null>(null);
 
@@ -574,17 +580,39 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
   }
 
   const totalUnread = threads.reduce((sum, t) => sum + (t.unreadCount ?? 0), 0);
+  const publishedNewslettersCount = newsletters.filter((n) => n.status === "PUBLISHED").length;
 
   return (
     <div className="space-y-5">
       <div>
+        {isEditorial && (
+          <p className="text-[11px] font-semibold uppercase tracking-widest text-[#6B7280] mb-1">
+            Community &amp; Communications
+          </p>
+        )}
         <h1 className="text-2xl font-semibold text-sage-900 flex items-center gap-2">
-          <Mail className="h-5 w-5 text-sage-800" />
+          {!isEditorial && <Mail className="h-5 w-5 text-sage-800" />}
           Community &amp; Comms Hub
         </h1>
-        <p className="text-sm text-sage-700/80">
+        <p className="text-sm text-sage-700/90">
           Direct 1:1 parent messaging with quiet hours, monthly newsletters, and integrated conference/volunteer signups.
         </p>
+      </div>
+
+      {/* Editorial KPI Strip */}
+      <div className="editorial-only grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="editorial-band-purple rounded-2xl bg-white border border-[#EAECEF] px-4 py-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6D28D9]">Unread Messages</p>
+          <p className="font-editorial text-2xl font-bold text-[#111827] mt-0.5">{totalUnread}</p>
+        </div>
+        <div className="editorial-band-blue rounded-2xl bg-white border border-[#EAECEF] px-4 py-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#2563EB]">Published Newsletters</p>
+          <p className="font-editorial text-2xl font-bold text-[#111827] mt-0.5">{publishedNewslettersCount}</p>
+        </div>
+        <div className="editorial-band-gold rounded-2xl bg-white border border-[#EAECEF] px-4 py-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#B45309]">Active Signups</p>
+          <p className="font-editorial text-2xl font-bold text-[#111827] mt-0.5">{events.length}</p>
+        </div>
       </div>
 
       {/* Tabs */}
@@ -683,11 +711,11 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
           </div>
 
           <div className="md:col-span-2 rounded-2xl bg-white border border-stone-200 flex flex-col h-[460px]">
-            <div className="px-4 py-3 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2">
+            <div className={`px-4 py-3 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2 ${isEditorial ? "editorial-band-blue" : ""}`}>
               <p className="text-sm font-semibold text-sage-900">
                 {threads.find((t) => t.householdId === activeHouseholdId)?.familyName ?? "Select a family"}
               </p>
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#FDF7CC] px-2.5 py-0.5 text-[10px] font-semibold text-[#481278]">
+              <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${isEditorial ? "bg-white border border-[#FDE68A] text-[#92400E]" : "bg-[#FDF7CC] text-[#481278]"}`}>
                 <Clock className="h-3 w-3" />
                 Quiet Hours: {quietHours || "Evenings & Weekends"}
               </span>
@@ -770,7 +798,11 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
                 <button
                   type="button"
                   onClick={() => setNlPreview((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#5D1694]/25 bg-[#F8F4FC] px-3 py-2 text-xs font-semibold text-[#481278] hover:bg-[#5D1694] hover:text-white transition-colors cursor-pointer"
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                    isEditorial
+                      ? "border-[#EAECEF] bg-white text-[#5D1694] hover:bg-[#F5F3FF]"
+                      : "border-[#5D1694]/25 bg-[#F8F4FC] text-[#481278] hover:bg-[#5D1694] hover:text-white"
+                  }`}
                 >
                   {nlPreview ? <Pencil className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                   {nlPreview ? "Back to Editor" : "Live Preview"}
@@ -788,7 +820,9 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
                   onClick={() => applyNewsletterTemplate(tpl.key)}
                   className={`text-left rounded-xl border p-3 transition-all cursor-pointer flex items-start gap-2.5 ${
                     nlTemplateKey === tpl.key
-                      ? "border-[#5D1694] bg-[#F8F4FC] ring-2 ring-[#5D1694]/20"
+                      ? isEditorial
+                        ? "border-[#7C3AED] bg-[#F5F3FF] ring-1 ring-[#7C3AED]/20"
+                        : "border-[#5D1694] bg-[#F8F4FC] ring-2 ring-[#5D1694]/20"
                       : "border-stone-200 bg-stone-50 hover:bg-white"
                   }`}
                 >
@@ -1260,7 +1294,11 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
                 <button
                   type="button"
                   onClick={() => setShowSlotGen((v) => !v)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#F8F4FC] border border-[#5D1694]/25 px-2.5 py-1 text-[11px] font-semibold text-[#481278] hover:bg-[#5D1694] hover:text-white transition-colors cursor-pointer"
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                    isEditorial
+                      ? "bg-[#F5F3FF] border-[#DDD6FE] text-[#5D1694] hover:bg-[#EDE9FE]"
+                      : "bg-[#F8F4FC] border-[#5D1694]/25 text-[#481278] hover:bg-[#5D1694] hover:text-white"
+                  }`}
                 >
                   <Clock className="h-3 w-3" />
                   {showSlotGen ? "Hide Slot Generator" : "Auto-Generate Conference Times"}
@@ -1268,7 +1306,7 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
               </div>
 
               {showSlotGen && (
-                <div className="rounded-xl bg-[#F8F4FC] border border-[#5D1694]/20 p-3 grid grid-cols-2 sm:grid-cols-5 gap-2 items-end">
+                <div className={`rounded-xl border p-3 grid grid-cols-2 sm:grid-cols-5 gap-2 items-end ${isEditorial ? "bg-[#FCFCFD] border-[#EAECEF]" : "bg-[#F8F4FC] border-[#5D1694]/20"}`}>
                   <div>
                     <label className="block text-[10px] font-semibold text-sage-800 mb-0.5">Day Prefix</label>
                     <input
@@ -1390,10 +1428,10 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
                   <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                     <div>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="rounded-full bg-[#FDF7CC] text-[#481278] px-2.5 py-0.5 text-[10px] font-semibold">
+                        <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${isEditorial ? "bg-[#FEF9E7] text-[#92400E]" : "bg-[#FDF7CC] text-[#481278]"}`}>
                           {ev.category}
                         </span>
-                        <span className="rounded-full bg-[#F8F4FC] text-[#481278] px-2.5 py-0.5 text-[10px] font-medium">
+                        <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-medium ${isEditorial ? "bg-[#F5F3FF] text-[#5D1694]" : "bg-[#F8F4FC] text-[#481278]"}`}>
                           {ev.classroomName}
                         </span>
                         {ev.eventDate && (
@@ -1423,7 +1461,11 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
                         type="button"
                         disabled={remindingEventId === `${ev.id}:UNSIGNED`}
                         onClick={() => void handleSendSignupReminders(ev.id, "UNSIGNED")}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#5D1694]/25 bg-[#F8F4FC] px-2.5 py-1.5 text-[11px] font-semibold text-[#481278] hover:bg-[#5D1694] hover:text-white disabled:opacity-50 transition-colors cursor-pointer"
+                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold disabled:opacity-50 transition-colors cursor-pointer ${
+                          isEditorial
+                            ? "border-[#EAECEF] bg-white text-[#5D1694] hover:bg-[#F5F3FF]"
+                            : "border-[#5D1694]/25 bg-[#F8F4FC] text-[#481278] hover:bg-[#5D1694] hover:text-white"
+                        }`}
                       >
                         <Send className="h-3 w-3" />
                         Remind Unsigned

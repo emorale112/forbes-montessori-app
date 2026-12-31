@@ -45,6 +45,9 @@
 /* Editorial Studio Design Mode (toggleable ON/OFF in Settings) */
 html[data-ui-theme="editorial"] {
   --color-sage-900: #111827;
+  --color-sage-700: #6B7280;
+  --color-sage-100: #F5F3FF;
+  --color-terracotta-100: #FEF9E7;
   --color-stone-50: #FCFCFD;
   --color-stone-100: #F4F5F7;
   --color-stone-200: #EAECEF;

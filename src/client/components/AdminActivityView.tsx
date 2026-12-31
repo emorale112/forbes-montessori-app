@@ -74,7 +74,8 @@ const EVENT_META: Record<
 
 type FeedFilter = "ALL" | LiveActivityEvent["type"];
 
-export function AdminActivityView() {
+export function AdminActivityView({ uiTheme = "editorial" }: { uiTheme?: "editorial" | "classic" } = {}) {
+  const isEditorial = uiTheme === "editorial";
   const [date, setDate] = useState<string>(() => centralToday());
   const [data, setData] = useState<StaffActivityResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -132,108 +133,212 @@ export function AdminActivityView() {
 
   return (
     <div className="space-y-6">
-      {/* Branded Report Header */}
-      <section className="rounded-2xl bg-[#5D1694] text-white p-5 sm:p-6 border-b-4 border-b-[#EDD015] shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 border border-white/25 px-2.5 py-0.5 text-[11px] font-semibold text-[#FDF7CC]">
-                Admin Report · Manual Refresh
-              </span>
-              {lastUpdated && (
-                <span className="text-[11px] text-white/75">
-                  Updated {formatCtTime(lastUpdated.toISOString())} CT
-                </span>
-              )}
+      {/* Header */}
+      {isEditorial ? (
+        <div className="space-y-4">
+          <section className="rounded-2xl bg-white border border-[#EAECEF] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 shadow-xs">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-[11px] font-semibold uppercase tracking-widest text-[#6D28D9]">
+                  Admin Report · Manual Refresh
+                </p>
+                {lastUpdated && (
+                  <span className="text-[11px] text-[#6B7280]">
+                    · Updated {formatCtTime(lastUpdated.toISOString())} CT
+                  </span>
+                )}
+              </div>
+              <h1 className="mt-1 font-editorial text-3xl font-bold text-[#111827]">
+                Lead Activity Report
+              </h1>
+              <p className="mt-1 text-sm text-[#6B7280]">
+                Admin-only view of daily classroom use, child documentation, safety logs, and parent outreach.
+              </p>
             </div>
-            <h1 className="mt-2 text-2xl sm:text-3xl font-semibold tracking-tight flex items-center gap-2">
-              <Activity className="h-6 w-6 text-[#EDD015]" />
-              Lead Activity Report
-            </h1>
-            <p className="mt-1 text-sm text-white/85">
-              Admin-only view of daily classroom use, child documentation, safety logs, and parent outreach.
-            </p>
-          </div>
 
-          <div className="no-print flex flex-wrap items-center gap-2 shrink-0">
-            <label className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 border border-white/25 px-3 py-2 text-xs font-medium">
-              <CalendarDays className="h-3.5 w-3.5 text-[#EDD015]" />
-              <input
-                type="date"
-                value={date}
-                max={centralToday()}
-                onChange={(e) => setDate(e.target.value || centralToday())}
-                className="bg-transparent text-white text-xs font-semibold focus:outline-none [color-scheme:dark]"
-              />
-            </label>
-            <button
-              type="button"
-              disabled={refreshing}
-              onClick={() => void loadActivity(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#EDD015] px-3.5 py-2 text-xs font-semibold text-[#26133B] hover:bg-[#EBD859] disabled:opacity-60 cursor-pointer"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-              Refresh
-            </button>
-            <a
-              href={`/api/admin/staff-activity.csv?date=${encodeURIComponent(date)}`}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white text-[#26133B] px-3.5 py-2 text-xs font-semibold hover:bg-stone-100"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Download CSV
-            </a>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 border border-white/25 px-3 py-2 text-xs font-semibold text-white hover:bg-white/25 cursor-pointer"
-            >
-              <Printer className="h-3.5 w-3.5" />
-              Print / PDF
-            </button>
+            <div className="no-print flex flex-wrap items-center gap-2 shrink-0">
+              <label className="inline-flex items-center gap-1.5 rounded-xl bg-[#F4F5F7] border border-[#EAECEF] px-3 py-2 text-xs font-medium text-[#111827]">
+                <CalendarDays className="h-3.5 w-3.5 text-[#6D28D9]" />
+                <input
+                  type="date"
+                  value={date}
+                  max={centralToday()}
+                  onChange={(e) => setDate(e.target.value || centralToday())}
+                  className="bg-transparent text-[#111827] text-xs font-semibold focus:outline-none"
+                />
+              </label>
+              <button
+                type="button"
+                disabled={refreshing}
+                onClick={() => void loadActivity(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#6D28D9] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#5D1694] disabled:opacity-60 cursor-pointer"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+                Refresh
+              </button>
+              <a
+                href={`/api/admin/staff-activity.csv?date=${encodeURIComponent(date)}`}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#EAECEF] text-[#111827] px-3.5 py-2 text-xs font-semibold hover:bg-[#F4F5F7]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Download CSV
+              </a>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#EAECEF] px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#F4F5F7] cursor-pointer"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                Print / PDF
+              </button>
+            </div>
+          </section>
+
+          {/* Editorial 6-Card KPI Strip (1 hero purple + 5 crisp white) */}
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div className="rounded-2xl bg-gradient-to-br from-[#5D1694] via-[#6D28D9] to-[#7E34B3] text-white p-4 shadow-sm">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-white/80">Leads Signed In</p>
+              <p className="mt-1 font-editorial text-2xl font-bold">
+                {totals?.guidesSignedInToday ?? 0}/{totals?.activeGuides ?? 0}
+              </p>
+              <p className="text-[10px] text-white/75 mt-0.5">Active today</p>
+            </div>
+            <div className="rounded-2xl bg-white border border-[#EAECEF] p-4 shadow-xs">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">Observations</p>
+              <p className="mt-1 font-editorial text-2xl font-bold text-[#111827]">{totals?.observationsToday ?? 0}</p>
+              <p className="text-[10px] text-[#6B7280] mt-0.5">
+                {totals?.publishedObservationsToday ?? 0} pub · {totals?.mediaUploadedToday ?? 0} media
+              </p>
+            </div>
+            <div className="rounded-2xl bg-white border border-[#EAECEF] p-4 shadow-xs">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">Drafts Waiting</p>
+              <p className="mt-1 font-editorial text-2xl font-bold text-[#111827]">{totals?.draftObservationsWaiting ?? 0}</p>
+              <p className="text-[10px] text-[#6B7280] mt-0.5">Pending review</p>
+            </div>
+            <div className="rounded-2xl bg-white border border-[#EAECEF] p-4 shadow-xs">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">Lessons Updated</p>
+              <p className="mt-1 font-editorial text-2xl font-bold text-[#111827]">{totals?.lessonUpdatesToday ?? 0}</p>
+              <p className="text-[10px] text-[#6B7280] mt-0.5">Progress changes</p>
+            </div>
+            <div className="rounded-2xl bg-white border border-[#EAECEF] p-4 shadow-xs">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">Attendance &amp; Care</p>
+              <p className="mt-1 font-editorial text-2xl font-bold text-[#111827]">
+                {totals?.attendanceCheckedToday ?? 0}/{totals?.totalStudents ?? 0}
+              </p>
+              <p className="text-[10px] text-[#6B7280] mt-0.5">
+                {totals?.careLogsToday ?? 0} care · {totals?.medicationsLoggedToday ?? 0}/{totals?.medicationsScheduledToday ?? 0} meds
+              </p>
+            </div>
+            <div className="rounded-2xl bg-white border border-[#EAECEF] p-4 shadow-xs">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">Parent Messages</p>
+              <p className="mt-1 font-editorial text-2xl font-bold text-[#111827]">{totals?.parentMessagesToday ?? 0}</p>
+              <p className="text-[10px] text-[#6B7280] mt-0.5">Sent by staff</p>
+            </div>
           </div>
         </div>
+      ) : (
+        <section className="rounded-2xl bg-[#5D1694] text-white p-5 sm:p-6 border-b-4 border-b-[#EDD015] shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 border border-white/25 px-2.5 py-0.5 text-[11px] font-semibold text-[#FDF7CC]">
+                  Admin Report · Manual Refresh
+                </span>
+                {lastUpdated && (
+                  <span className="text-[11px] text-white/75">
+                    Updated {formatCtTime(lastUpdated.toISOString())} CT
+                  </span>
+                )}
+              </div>
+              <h1 className="mt-2 text-2xl sm:text-3xl font-semibold tracking-tight flex items-center gap-2">
+                <Activity className="h-6 w-6 text-[#EDD015]" />
+                Lead Activity Report
+              </h1>
+              <p className="mt-1 text-sm text-white/85">
+                Admin-only view of daily classroom use, child documentation, safety logs, and parent outreach.
+              </p>
+            </div>
 
-        {/* School-Wide Pulse KPI Strip */}
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
-          <div className="rounded-xl bg-white/12 border border-white/15 p-3">
-            <p className="text-[10px] font-medium text-[#FDF7CC]">Leads Signed In</p>
-            <p className="mt-1 text-xl font-bold">
-              {totals?.guidesSignedInToday ?? 0}/{totals?.activeGuides ?? 0}
-            </p>
+            <div className="no-print flex flex-wrap items-center gap-2 shrink-0">
+              <label className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 border border-white/25 px-3 py-2 text-xs font-medium">
+                <CalendarDays className="h-3.5 w-3.5 text-[#EDD015]" />
+                <input
+                  type="date"
+                  value={date}
+                  max={centralToday()}
+                  onChange={(e) => setDate(e.target.value || centralToday())}
+                  className="bg-transparent text-white text-xs font-semibold focus:outline-none [color-scheme:dark]"
+                />
+              </label>
+              <button
+                type="button"
+                disabled={refreshing}
+                onClick={() => void loadActivity(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#EDD015] px-3.5 py-2 text-xs font-semibold text-[#26133B] hover:bg-[#EBD859] disabled:opacity-60 cursor-pointer"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+                Refresh
+              </button>
+              <a
+                href={`/api/admin/staff-activity.csv?date=${encodeURIComponent(date)}`}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white text-[#26133B] px-3.5 py-2 text-xs font-semibold hover:bg-stone-100"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Download CSV
+              </a>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 border border-white/25 px-3 py-2 text-xs font-semibold text-white hover:bg-white/25 cursor-pointer"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                Print / PDF
+              </button>
+            </div>
           </div>
-          <div className="rounded-xl bg-white/12 border border-white/15 p-3">
-            <p className="text-[10px] font-medium text-[#FDF7CC]">Observations</p>
-            <p className="mt-1 text-xl font-bold">{totals?.observationsToday ?? 0}</p>
-            <p className="text-[10px] text-white/75">
-              {totals?.publishedObservationsToday ?? 0} published · {totals?.mediaUploadedToday ?? 0} media
-            </p>
+
+          {/* School-Wide Pulse KPI Strip */}
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
+            <div className="rounded-xl bg-white/12 border border-white/15 p-3">
+              <p className="text-[10px] font-medium text-[#FDF7CC]">Leads Signed In</p>
+              <p className="mt-1 text-xl font-bold">
+                {totals?.guidesSignedInToday ?? 0}/{totals?.activeGuides ?? 0}
+              </p>
+            </div>
+            <div className="rounded-xl bg-white/12 border border-white/15 p-3">
+              <p className="text-[10px] font-medium text-[#FDF7CC]">Observations</p>
+              <p className="mt-1 text-xl font-bold">{totals?.observationsToday ?? 0}</p>
+              <p className="text-[10px] text-white/75">
+                {totals?.publishedObservationsToday ?? 0} published · {totals?.mediaUploadedToday ?? 0} media
+              </p>
+            </div>
+            <div className="rounded-xl bg-white/12 border border-white/15 p-3">
+              <p className="text-[10px] font-medium text-[#FDF7CC]">Drafts Waiting</p>
+              <p className="mt-1 text-xl font-bold">{totals?.draftObservationsWaiting ?? 0}</p>
+              <p className="text-[10px] text-white/75">Pending Lead review</p>
+            </div>
+            <div className="rounded-xl bg-white/12 border border-white/15 p-3">
+              <p className="text-[10px] font-medium text-[#FDF7CC]">Lessons Updated</p>
+              <p className="mt-1 text-xl font-bold">{totals?.lessonUpdatesToday ?? 0}</p>
+              <p className="text-[10px] text-white/75">Progress changes</p>
+            </div>
+            <div className="rounded-xl bg-white/12 border border-white/15 p-3">
+              <p className="text-[10px] font-medium text-[#FDF7CC]">Attendance &amp; Care</p>
+              <p className="mt-1 text-xl font-bold">
+                {totals?.attendanceCheckedToday ?? 0}/{totals?.totalStudents ?? 0}
+              </p>
+              <p className="text-[10px] text-white/75">
+                {totals?.careLogsToday ?? 0} care · {totals?.medicationsLoggedToday ?? 0}/{totals?.medicationsScheduledToday ?? 0} meds
+              </p>
+            </div>
+            <div className="rounded-xl bg-white/12 border border-white/15 p-3">
+              <p className="text-[10px] font-medium text-[#FDF7CC]">Parent Messages</p>
+              <p className="mt-1 text-xl font-bold">{totals?.parentMessagesToday ?? 0}</p>
+              <p className="text-[10px] text-white/75">Sent by staff</p>
+            </div>
           </div>
-          <div className="rounded-xl bg-white/12 border border-white/15 p-3">
-            <p className="text-[10px] font-medium text-[#FDF7CC]">Drafts Waiting</p>
-            <p className="mt-1 text-xl font-bold">{totals?.draftObservationsWaiting ?? 0}</p>
-            <p className="text-[10px] text-white/75">Pending Lead review</p>
-          </div>
-          <div className="rounded-xl bg-white/12 border border-white/15 p-3">
-            <p className="text-[10px] font-medium text-[#FDF7CC]">Lessons Updated</p>
-            <p className="mt-1 text-xl font-bold">{totals?.lessonUpdatesToday ?? 0}</p>
-            <p className="text-[10px] text-white/75">Progress changes</p>
-          </div>
-          <div className="rounded-xl bg-white/12 border border-white/15 p-3">
-            <p className="text-[10px] font-medium text-[#FDF7CC]">Attendance &amp; Care</p>
-            <p className="mt-1 text-xl font-bold">
-              {totals?.attendanceCheckedToday ?? 0}/{totals?.totalStudents ?? 0}
-            </p>
-            <p className="text-[10px] text-white/75">
-              {totals?.careLogsToday ?? 0} care · {totals?.medicationsLoggedToday ?? 0}/{totals?.medicationsScheduledToday ?? 0} meds
-            </p>
-          </div>
-          <div className="rounded-xl bg-white/12 border border-white/15 p-3">
-            <p className="text-[10px] font-medium text-[#FDF7CC]">Parent Messages</p>
-            <p className="mt-1 text-xl font-bold">{totals?.parentMessagesToday ?? 0}</p>
-            <p className="text-[10px] text-white/75">Sent by staff</p>
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {error && (
         <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">

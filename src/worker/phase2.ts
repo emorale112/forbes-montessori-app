@@ -276,6 +276,67 @@ phase2.post("/dashboard/non-negotiables", async (c) => {
   return c.json({ id, title, category: body.category?.trim() || "Operations" }, 201);
 });
 
+phase2.patch("/dashboard/non-negotiables/:id", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+  const id = c.req.param("id");
+  const db = drizzle(c.env.DB);
+  const [existing] = await db
+    .select()
+    .from(dailyNonNegotiables)
+    .where(eq(dailyNonNegotiables.id, id))
+    .limit(1);
+
+  if (!existing) {
+    return c.json({ error: "Daily non-negotiable not found" }, 404);
+  }
+
+  const body = await c.req.json<{
+    title?: string;
+    category?: string;
+    classroomId?: string | null;
+    sortOrder?: number;
+  }>();
+
+  let nextTitle = existing.title;
+  if (body.title !== undefined) {
+    const trimmed = body.title.trim();
+    if (!trimmed) {
+      return c.json({ error: "Title cannot be empty" }, 400);
+    }
+    nextTitle = trimmed;
+  }
+
+  const nextCategory =
+    body.category !== undefined ? body.category.trim() || "Operations" : existing.category;
+  const nextClassroomId =
+    body.classroomId !== undefined ? body.classroomId || null : existing.classroomId;
+  const nextSortOrder =
+    body.sortOrder !== undefined && Number.isFinite(Number(body.sortOrder))
+      ? Number(body.sortOrder)
+      : existing.sortOrder;
+
+  const updatedValues = {
+    title: nextTitle,
+    category: nextCategory,
+    classroomId: nextClassroomId,
+    sortOrder: nextSortOrder,
+  };
+
+  await db
+    .update(dailyNonNegotiables)
+    .set(updatedValues)
+    .where(eq(dailyNonNegotiables.id, id));
+
+  return c.json({
+    item: {
+      ...existing,
+      ...updatedValues,
+    },
+  });
+});
+
 phase2.delete("/dashboard/non-negotiables/:id", async (c) => {
   if (c.get("user").role === "PARENT") {
     return c.json({ error: "Staff access required" }, 403);
