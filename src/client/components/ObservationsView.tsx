@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Lock, PenSquare, Search, Send, SlidersHorizontal, X } from "lucide-react";
+import { Lock, PenSquare, Search, Send, SlidersHorizontal } from "lucide-react";
 import type { ObservationItem, ObservationVisibility, StudentSummary } from "../types.ts";
 
 interface ObservationsViewProps {
@@ -57,9 +57,10 @@ export function ObservationsView({
     if (filterDomain) n += 1;
     if (filterStudentId) n += 1;
     if (filterType !== "ALL") n += 1;
+    if (mediaOnly) n += 1;
     if (sortBy !== "newest") n += 1;
     return n;
-  }, [filterDomain, filterStudentId, filterType, sortBy]);
+  }, [filterDomain, filterStudentId, filterType, mediaOnly, sortBy]);
 
   const hasFilters = Boolean(
     searchQuery.trim() ||
@@ -88,7 +89,11 @@ export function ObservationsView({
       if (filterStudentId && !(obs.students ?? []).some((s) => s.id === filterStudentId)) {
         return false;
       }
-      if (filterVisibility && obs.visibility !== filterVisibility) return false;
+      if (filterVisibility === "PRIVATE") {
+        if (obs.visibility === "PUBLISHED") return false;
+      } else if (filterVisibility && obs.visibility !== filterVisibility) {
+        return false;
+      }
       if (filterType === "GENERAL" && obs.lesson) return false;
       if (filterType === "LESSON" && !obs.lesson) return false;
       if (mediaOnly && (obs.media ?? []).length === 0) return false;
@@ -140,102 +145,91 @@ export function ObservationsView({
         </button>
       </div>
 
-      {/* Simple Search + 1-Tap Quick Pills + Collapsible Advanced Filters */}
+      {/* Calm Search + 3 Plain-English Tabs + Quiet "More" Toggle */}
       <section className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[220px]">
-            <Search className="h-4 w-4 text-sage-700/60 absolute left-3 top-1/2 -translate-y-1/2" />
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="h-4 w-4 text-sage-700/50 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search notes, student names, lessons, or topics..."
-              className="w-full rounded-xl bg-white border border-stone-200 pl-9 pr-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#5D1694]/25"
+              placeholder="Search notes..."
+              className="w-full rounded-xl bg-white border border-stone-200 pl-10 pr-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#5D1694]/20"
             />
           </div>
           <button
             type="button"
             onClick={() => setShowAdvancedFilters((prev) => !prev)}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-medium transition-colors cursor-pointer shrink-0 ${
               showAdvancedFilters || activeAdvancedCount > 0
-                ? "bg-[#F8F4FC] border-[#5D1694]/40 text-[#481278]"
-                : "bg-white border-stone-200 text-sage-800 hover:bg-stone-50"
+                ? "bg-[#F8F4FC] border-[#5D1694]/30 text-[#481278]"
+                : "bg-white border-stone-200 text-sage-700 hover:bg-stone-50"
             }`}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
-            Filters &amp; Sort
+            More
             {activeAdvancedCount > 0 && (
-              <span className="rounded-full bg-[#5D1694] text-white px-1.5 py-0.2 text-[10px] font-bold">
+              <span className="rounded-full bg-[#5D1694] text-white px-1.5 text-[10px] font-bold">
                 {activeAdvancedCount}
               </span>
             )}
           </button>
         </div>
 
-        {/* Friendly 1-Tap Quick Pills */}
         <div className="flex flex-wrap gap-1.5 items-center">
           {[
             { value: "", label: "All" },
-            { value: "INTERNAL", label: "Internal Only" },
-            { value: "DRAFT_PARENTS", label: "Drafts" },
+            { value: "PRIVATE", label: "Private" },
             { value: "PUBLISHED", label: "Shared with Parents" },
-          ].map((pill) => (
-            <button
-              key={pill.value || "all"}
-              type="button"
-              onClick={() => setFilterVisibility(pill.value)}
-              className={`rounded-full px-3 py-1.5 text-xs font-medium border transition-colors cursor-pointer ${
-                filterVisibility === pill.value
-                  ? "bg-sage-800 text-stone-50 border-sage-800"
-                  : "bg-white text-sage-800 border-stone-200 hover:bg-stone-50"
-              }`}
-            >
-              {pill.label}
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => setMediaOnly((prev) => !prev)}
-            className={`rounded-full px-3 py-1.5 text-xs font-medium border transition-colors cursor-pointer ${
-              mediaOnly
-                ? "bg-[#5D1694] text-white border-[#5D1694]"
-                : "bg-white text-sage-800 border-stone-200 hover:bg-stone-50"
-            }`}
-          >
-            Photos &amp; Videos Only
-          </button>
-          <span className="ml-auto text-xs text-sage-700/80">
-            Showing {visibleObservations.length} of {filteredObservations.length}
+          ].map((pill) => {
+            const isSelected =
+              filterVisibility === pill.value ||
+              (pill.value === "PRIVATE" &&
+                (filterVisibility === "INTERNAL" || filterVisibility === "DRAFT_PARENTS"));
+            return (
+              <button
+                key={pill.value || "all"}
+                type="button"
+                onClick={() => setFilterVisibility(pill.value)}
+                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                  isSelected
+                    ? "bg-sage-800 text-stone-50"
+                    : "text-sage-700 hover:bg-stone-200/60"
+                }`}
+              >
+                {pill.label}
+              </button>
+            );
+          })}
+          <span className="ml-auto text-xs text-sage-700/70">
+            {filteredObservations.length} note{filteredObservations.length === 1 ? "" : "s"}
           </span>
         </div>
 
         {showAdvancedFilters && (
-          <div className="rounded-2xl bg-white border border-stone-200 p-4 space-y-3 shadow-xs">
+          <div className="rounded-2xl bg-white border border-stone-200 p-4 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
-                <label className="block text-[10px] font-semibold uppercase tracking-wider text-sage-700 mb-1">
-                  Sort By
-                </label>
+                <label className="block text-[11px] font-medium text-sage-700 mb-1">Sort</label>
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs font-medium text-sage-900"
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs text-sage-900"
                 >
-                  <option value="newest">Newest First (Default)</option>
-                  <option value="oldest">Oldest First</option>
-                  <option value="media_first">Photos &amp; Videos First</option>
+                  <option value="newest">Newest first</option>
+                  <option value="oldest">Oldest first</option>
+                  <option value="media_first">With photos first</option>
                 </select>
               </div>
               <div>
-                <label className="block text-[10px] font-semibold uppercase tracking-wider text-sage-700 mb-1">
-                  Child
-                </label>
+                <label className="block text-[11px] font-medium text-sage-700 mb-1">Child</label>
                 <select
                   value={filterStudentId}
                   onChange={(e) => setFilterStudentId(e.target.value)}
-                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs font-medium text-sage-900"
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs text-sage-900"
                 >
-                  <option value="">All Children</option>
+                  <option value="">All children</option>
                   {students.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.preferredName} {s.lastName}
@@ -244,15 +238,13 @@ export function ObservationsView({
                 </select>
               </div>
               <div>
-                <label className="block text-[10px] font-semibold uppercase tracking-wider text-sage-700 mb-1">
-                  Developmental Topic
-                </label>
+                <label className="block text-[11px] font-medium text-sage-700 mb-1">Topic</label>
                 <select
                   value={filterDomain}
                   onChange={(e) => setFilterDomain(e.target.value)}
-                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs font-medium text-sage-900"
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs text-sage-900"
                 >
-                  <option value="">All Topics</option>
+                  <option value="">All topics</option>
                   {domains.map((d) => (
                     <option key={d} value={d}>
                       {d}
@@ -261,33 +253,54 @@ export function ObservationsView({
                 </select>
               </div>
               <div>
-                <label className="block text-[10px] font-semibold uppercase tracking-wider text-sage-700 mb-1">
-                  Observation Type
-                </label>
+                <label className="block text-[11px] font-medium text-sage-700 mb-1">Type</label>
                 <select
                   value={filterType}
                   onChange={(e) => setFilterType(e.target.value as typeof filterType)}
-                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs font-medium text-sage-900"
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs text-sage-900"
                 >
-                  <option value="ALL">All Types</option>
-                  <option value="GENERAL">General Notes Only</option>
-                  <option value="LESSON">Lesson-Linked Only</option>
+                  <option value="ALL">All notes</option>
+                  <option value="GENERAL">General notes</option>
+                  <option value="LESSON">Lesson notes</option>
                 </select>
               </div>
             </div>
 
-            {hasFilters && (
-              <div className="flex justify-end pt-1 border-t border-stone-100">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100">
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex items-center gap-1.5 text-xs text-sage-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={mediaOnly}
+                    onChange={(e) => setMediaOnly(e.target.checked)}
+                    className="rounded border-stone-300 text-[#5D1694]"
+                  />
+                  Photos &amp; videos only
+                </label>
+                <select
+                  value={filterVisibility}
+                  onChange={(e) => setFilterVisibility(e.target.value)}
+                  aria-label="Filter by exact status"
+                  className="rounded-lg bg-stone-50 border border-stone-200 px-2.5 py-1 text-xs text-sage-800"
+                >
+                  <option value="">Status: Any</option>
+                  <option value="PRIVATE">All private</option>
+                  <option value="INTERNAL">Internal only</option>
+                  <option value="DRAFT_PARENTS">Drafts only</option>
+                  <option value="PUBLISHED">Shared with parents</option>
+                </select>
+              </div>
+
+              {hasFilters && (
                 <button
                   type="button"
                   onClick={clearFilters}
-                  className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-sage-800 hover:bg-stone-100 cursor-pointer"
+                  className="text-xs font-medium text-[#5D1694] hover:underline cursor-pointer"
                 >
-                  <X className="h-3.5 w-3.5" />
-                  Clear All Filters
+                  Reset
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         )}
       </section>

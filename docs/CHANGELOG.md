@@ -4,7 +4,15 @@
 
 ---
 
-## 2026-12-31 — Beginner-Friendly Views with Collapsible Advanced Filters & Sort *(latest)*
+## 2026-12-31 — Calmer, Plain-English "Apple Notes" Styling for Curriculum, Students & Observations *(latest)*
+- **Changed:** Removed extra visual clutter and technical labels across **Curriculum & Albums**, **Students**, and **Observations**.
+- **Curriculum & Albums:** Clean search bar, understated subject tabs, quiet **`Import CSV`** link, and all advanced options (`Sort`, `Age level`, `Source`, `Texas TEKS`, and `Albums / Cards`) tucked quietly under **`More`**.
+- **Students:** Inline plain-English **`Sort: A–Z ▾`** selector beside `Active / Archived` tabs, with classroom and alert toggles tucked under **`More`**.
+- **Observations:** Streamlined to 3 plain-English tabs (**`All`**, **`Private`**, **`Shared with Parents`**) with everything else tucked quietly under **`More`**.
+
+---
+
+## 2026-12-31 — Beginner-Friendly Views with Collapsible Advanced Filters & Sort (`5cdc8f9`)
 - **Changed (Curriculum & Albums):** Simplified the default bar to one search box, **Subject Area quick-pills with live lesson counts**, and a 1-tap **`Filters & Sort`** button (with active-filter badge) revealing **Sort By** (*Album Sequence*, *A→Z*, *Z→A*, *Subject Area*, *TEKS Aligned First*), **Developmental Level**, **Library Layer**, and **Texas TEKS** filters.
 - **Changed (Students Directory):** Added a collapsible **`Filters & Sort`** panel with sorting (*First/Last Name*, *Age Youngest/Oldest*, *Most Lessons Mastered*, *Classroom*), Classroom filter, and quick toggles (*Allergy / Medical Alerts Only*, *No Lessons Assigned Yet*).
 - **Changed (Observations Archive):** Added friendly 1-tap quick pills (*All*, *Internal Only*, *Drafts*, *Shared with Parents*, *Photos & Videos Only*) and a collapsible **`Filters & Sort`** panel (*Newest/Oldest/Media First*, *Child*, *Topic*, and *General vs. Lesson-Linked*).

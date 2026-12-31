@@ -163,9 +163,10 @@ export function CurriculumView({
     if (sortBy !== "sequence") n += 1;
     if (layerFilter) n += 1;
     if (teksFilter !== "ALL") n += 1;
+    if (!groupByAlbum) n += 1;
     if (programFilter && programFilter !== (activeClassroom?.programId ?? "")) n += 1;
     return n;
-  }, [sortBy, layerFilter, teksFilter, programFilter, activeClassroom?.programId]);
+  }, [sortBy, layerFilter, teksFilter, groupByAlbum, programFilter, activeClassroom?.programId]);
 
   const hasAnyCurriculumFilters = Boolean(
     query.trim() || areaFilter || layerFilter || teksFilter !== "ALL" || sortBy !== "sequence" || programFilter !== (activeClassroom?.programId ?? "")
@@ -803,25 +804,25 @@ export function CurriculumView({
         <div>
           <h1 className="text-2xl font-semibold text-sage-900">Curriculum &amp; Albums</h1>
           <p className="text-sm text-sage-700/80">
-            Click any lesson to view classroom mastery, batch-assign a group presentation, edit notes, or link Texas TEKS standards.
+            Browse your Montessori albums or tap any lesson to assign it to students.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2 shrink-0">
+        <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
             onClick={() => {
               setShowImportModal(true);
               setImportError(null);
             }}
-            className="inline-flex items-center gap-2 rounded-xl bg-white border border-stone-200 px-3.5 py-2.5 text-sm font-medium text-sage-900 hover:bg-sage-100 cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-sage-700 hover:text-[#5D1694] cursor-pointer"
           >
-            <Upload className="h-4 w-4 text-sage-800" />
-            Import Scope &amp; Sequence
+            <Upload className="h-3.5 w-3.5" />
+            Import CSV
           </button>
           <button
             type="button"
             onClick={() => setShowAddForm((prev) => !prev)}
-            className="inline-flex items-center gap-2 rounded-xl bg-sage-800 px-4 py-2.5 text-sm font-medium text-stone-50 hover:bg-sage-700 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-xl bg-sage-800 px-4 py-2 text-sm font-medium text-stone-50 hover:bg-sage-700 cursor-pointer"
           >
             {showAddForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
             {showAddForm ? "Close" : "Add Lesson"}
@@ -921,75 +922,51 @@ export function CurriculumView({
         </form>
       )}
 
-      {/* Beginner-Friendly Search + Quick Subject Pills + Collapsible Advanced Filters */}
+      {/* Calm Search + Simple Subject Tabs + Quiet "More" Toggle */}
       <div className="space-y-3">
-        {/* Top Row: Search + Filters & Sort Toggle + View Toggle */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[220px]">
-            <Search className="h-4 w-4 text-sage-700/60 absolute left-3 top-1/2 -translate-y-1/2" />
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1">
+            <Search className="h-4 w-4 text-sage-700/50 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by lesson, album, or topic..."
-              className="w-full rounded-xl bg-white border border-stone-200 pl-9 pr-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#5D1694]/25"
+              placeholder="Search lessons..."
+              className="w-full rounded-xl bg-white border border-stone-200 pl-10 pr-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#5D1694]/20"
             />
           </div>
 
           <button
             type="button"
             onClick={() => setShowAdvancedFilters((prev) => !prev)}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-medium transition-colors cursor-pointer shrink-0 ${
               showAdvancedFilters || activeAdvancedCount > 0
-                ? "bg-[#F8F4FC] border-[#5D1694]/40 text-[#481278]"
-                : "bg-white border-stone-200 text-sage-800 hover:bg-stone-50"
+                ? "bg-[#F8F4FC] border-[#5D1694]/30 text-[#481278]"
+                : "bg-white border-stone-200 text-sage-700 hover:bg-stone-50"
             }`}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
-            Filters &amp; Sort
+            <span>More</span>
             {activeAdvancedCount > 0 && (
-              <span className="rounded-full bg-[#5D1694] text-white px-1.5 py-0.2 text-[10px] font-bold">
+              <span className="rounded-full bg-[#5D1694] text-white px-1.5 text-[10px] font-bold">
                 {activeAdvancedCount}
               </span>
             )}
           </button>
-
-          <div className="inline-flex rounded-xl bg-white border border-stone-200 p-1">
-            <button
-              type="button"
-              onClick={() => setGroupByAlbum(true)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium cursor-pointer ${
-                groupByAlbum ? "bg-sage-100 text-sage-800" : "text-sage-700/70"
-              }`}
-            >
-              <FolderOpen className="h-3.5 w-3.5" />
-              By Album
-            </button>
-            <button
-              type="button"
-              onClick={() => setGroupByAlbum(false)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium cursor-pointer ${
-                !groupByAlbum ? "bg-sage-100 text-sage-800" : "text-sage-700/70"
-              }`}
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-              Grid
-            </button>
-          </div>
         </div>
 
-        {/* Friendly Subject Area Quick-Pills with Live Counts */}
+        {/* Calm Subject Tabs */}
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setAreaFilter("")}
-            className={`rounded-full px-3 py-1.5 text-xs font-medium border transition-colors cursor-pointer ${
+            className={`rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
               areaFilter === ""
-                ? "bg-sage-800 text-stone-50 border-sage-800"
-                : "bg-white text-sage-800 border-stone-200 hover:bg-stone-50"
+                ? "bg-sage-800 text-stone-50"
+                : "text-sage-700 hover:bg-stone-200/60"
             }`}
           >
-            All Areas ({areaCounts.total})
+            All
           </button>
           {areas.map((a) => {
             const count = areaCounts.map.get(a) ?? 0;
@@ -999,67 +976,58 @@ export function CurriculumView({
                 key={a}
                 type="button"
                 onClick={() => setAreaFilter(areaFilter === a ? "" : a)}
-                className={`rounded-full px-3 py-1.5 text-xs font-medium border transition-colors cursor-pointer ${
+                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
                   areaFilter === a
-                    ? "bg-sage-800 text-stone-50 border-sage-800"
-                    : "bg-white text-sage-800 border-stone-200 hover:bg-stone-50"
+                    ? "bg-sage-800 text-stone-50"
+                    : "text-sage-700 hover:bg-stone-200/60"
                 }`}
               >
-                {a} ({count})
+                {a}
               </button>
             );
           })}
         </div>
 
-        {/* Classroom Auto-Level Banner */}
+        {/* Subtle Classroom Level Line */}
         {activeClassroom && programFilter === activeClassroom.programId && (
-          <div className="rounded-xl bg-[#F8F4FC] border border-[#5D1694]/20 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#481278]">
-            <span>
-              Showing <strong>{activeClassroom.name}</strong>&apos;s level (
-              <strong>{programs.find((p) => p.id === activeClassroom.programId)?.name ?? "Matched Program"}</strong>
-              ) — {filtered.length} lesson{filtered.length === 1 ? "" : "s"}
-            </span>
+          <p className="text-xs text-sage-700/80 px-1">
+            Showing <strong className="text-sage-900">{activeClassroom.name}</strong> ({filtered.length} lessons) ·{" "}
             <button
               type="button"
               onClick={() => setProgramFilter("")}
-              className="font-semibold underline hover:text-[#26133B] cursor-pointer"
+              className="underline font-medium text-[#5D1694] hover:text-[#26133B] cursor-pointer"
             >
-              Show All Levels
+              Show all levels
             </button>
-          </div>
+          </p>
         )}
 
-        {/* Collapsible Advanced Filters & Sort Panel */}
+        {/* Quiet Collapsible "More" Panel */}
         {showAdvancedFilters && (
-          <section className="rounded-2xl bg-white border border-stone-200 p-4 space-y-4 shadow-xs">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <section className="rounded-2xl bg-white border border-stone-200 p-4 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
-                <label className="block text-[10px] font-semibold uppercase tracking-wider text-sage-700 mb-1">
-                  Sort By
-                </label>
+                <label className="block text-[11px] font-medium text-sage-700 mb-1">Sort</label>
                 <select
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs font-medium text-sage-900"
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs text-sage-900"
                 >
-                  <option value="sequence">Album Sequence (Default)</option>
-                  <option value="title_asc">Lesson Title (A → Z)</option>
-                  <option value="title_desc">Lesson Title (Z → A)</option>
-                  <option value="area">Subject Area (A → Z)</option>
-                  <option value="teks_first">Texas TEKS Aligned First</option>
+                  <option value="sequence">Album order</option>
+                  <option value="title_asc">A to Z</option>
+                  <option value="title_desc">Z to A</option>
+                  <option value="area">By subject</option>
+                  <option value="teks_first">TEKS aligned first</option>
                 </select>
               </div>
-
               <div>
-                <label className="block text-[10px] font-semibold uppercase tracking-wider text-sage-700 mb-1">
-                  Developmental Level
-                </label>
+                <label className="block text-[11px] font-medium text-sage-700 mb-1">Age level</label>
                 <select
                   value={programFilter}
                   onChange={(e) => setProgramFilter(e.target.value)}
-                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs font-medium text-sage-900"
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs text-sage-900"
                 >
-                  <option value="">All Levels ({items.length})</option>
+                  <option value="">All levels</option>
                   {programs.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name} ({p.ageRange})
@@ -1067,54 +1035,65 @@ export function CurriculumView({
                   ))}
                 </select>
               </div>
-
               <div>
-                <label className="block text-[10px] font-semibold uppercase tracking-wider text-sage-700 mb-1">
-                  Texas TEKS Alignment
-                </label>
+                <label className="block text-[11px] font-medium text-sage-700 mb-1">Source</label>
+                <select
+                  value={layerFilter}
+                  onChange={(e) => setLayerFilter(e.target.value)}
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs text-sage-900"
+                >
+                  {LAYER_TABS.map((tab) => (
+                    <option key={tab.key || "all"} value={tab.key}>
+                      {tab.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-sage-700 mb-1">Texas TEKS</label>
                 <select
                   value={teksFilter}
                   onChange={(e) => setTeksFilter(e.target.value as typeof teksFilter)}
-                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs font-medium text-sage-900"
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs text-sage-900"
                 >
-                  <option value="ALL">Show All Lessons</option>
-                  <option value="HAS_TEKS">With TEKS Standards Only</option>
-                  <option value="NO_TEKS">Without TEKS Links Yet</option>
+                  <option value="ALL">All lessons</option>
+                  <option value="HAS_TEKS">With TEKS only</option>
+                  <option value="NO_TEKS">Without TEKS yet</option>
                 </select>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-stone-100">
-              <div className="space-y-1">
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-sage-700">
-                  Library Layer
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {LAYER_TABS.map((tab) => (
-                    <button
-                      key={tab.key}
-                      type="button"
-                      onClick={() => setLayerFilter(tab.key)}
-                      className={`rounded-full px-3 py-1 text-xs font-medium border transition-colors cursor-pointer ${
-                        layerFilter === tab.key
-                          ? "bg-[#5D1694] text-white border-[#5D1694]"
-                          : "bg-stone-50 text-sage-800 border-stone-200 hover:bg-stone-100"
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100">
+              <div className="inline-flex rounded-lg bg-stone-100 p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setGroupByAlbum(true)}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium cursor-pointer ${
+                    groupByAlbum ? "bg-white text-sage-900 shadow-xs" : "text-sage-700"
+                  }`}
+                >
+                  <FolderOpen className="h-3.5 w-3.5" />
+                  Albums
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGroupByAlbum(false)}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium cursor-pointer ${
+                    !groupByAlbum ? "bg-white text-sage-900 shadow-xs" : "text-sage-700"
+                  }`}
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                  Cards
+                </button>
               </div>
 
               {hasAnyCurriculumFilters && (
                 <button
                   type="button"
                   onClick={resetCurriculumFilters}
-                  className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-sage-800 hover:bg-stone-100 cursor-pointer"
+                  className="text-xs font-medium text-[#5D1694] hover:underline cursor-pointer"
                 >
-                  <X className="h-3.5 w-3.5" />
-                  Reset All Filters
+                  Reset
                 </button>
               )}
             </div>

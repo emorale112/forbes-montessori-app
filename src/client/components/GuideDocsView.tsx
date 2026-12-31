@@ -438,8 +438,19 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Beginner-Friendly Views with Collapsible Advanced Filters & Sort",
+    title: "Calmer, Plain-English Layout for Curriculum, Students & Observations",
     commit: "latest",
+    items: [
+      {
+        type: "Changed",
+        text: "Stripped visual clutter and technical labels: Curriculum leads with Search + clean subject tabs, Students adds an inline Sort dropdown, and Observations uses 3 plain-English tabs (All, Private, Shared with Parents). Advanced controls live quietly under More.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Beginner-Friendly Views with Collapsible Advanced Filters & Sort",
+    commit: "5cdc8f9",
     items: [
       {
         type: "Changed",
