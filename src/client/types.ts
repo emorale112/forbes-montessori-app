@@ -139,6 +139,14 @@ export interface TeksCoverageItem {
   lessons: Array<{ title: string; status: string }>;
 }
 
+export interface MediaAssetItem {
+  id: string;
+  mediaType: "PHOTO" | "VIDEO";
+  mimeType: string;
+  caption: string | null;
+  url: string;
+}
+
 export interface ObservationItem {
   id: string;
   classroomId: string | null;
@@ -150,6 +158,7 @@ export interface ObservationItem {
   authorId: string;
   students?: Array<{ id: string; firstName: string; lastName: string; preferredName: string }>;
   lesson: { id: string; title: string; area: string } | null;
+  media?: MediaAssetItem[];
 }
 
 export interface StudentDetailResponse {

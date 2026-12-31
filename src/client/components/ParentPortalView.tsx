@@ -101,6 +101,27 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
                       </span>
                     </div>
                     <p className="text-sm text-sage-900 leading-relaxed">{obs.body}</p>
+                    {(obs.media ?? []).length > 0 && (
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {(obs.media ?? []).map((m) =>
+                          m.mediaType === "VIDEO" ? (
+                            <video
+                              key={m.id}
+                              src={m.url}
+                              controls
+                              className="rounded-xl w-full h-40 object-cover bg-black"
+                            />
+                          ) : (
+                            <img
+                              key={m.id}
+                              src={m.url}
+                              alt={m.caption ?? "Shared classroom photo"}
+                              className="rounded-xl w-full h-40 object-cover border border-stone-200"
+                            />
+                          )
+                        )}
+                      </div>
+                    )}
                     <div className="flex flex-wrap gap-1.5">
                       {obs.domains.map((domain) => (
                         <span

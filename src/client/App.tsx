@@ -475,6 +475,8 @@ export default function App() {
           ) : activeNav === "students" ? (
             <StudentsView
               students={students}
+              classrooms={bootstrap?.classrooms ?? []}
+              isAdmin={authUser.role === "ADMIN"}
               selectedStudentId={selectedStudentId}
               onSelectStudent={setSelectedStudentId}
               onDataChanged={() => void loadAll(selectedClassroomId)}

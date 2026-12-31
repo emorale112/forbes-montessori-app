@@ -8,6 +8,7 @@ import {
   Save,
   Settings,
   Shield,
+  Trash2,
   UserPlus,
   X,
 } from "lucide-react";
@@ -75,6 +76,11 @@ export function SettingsView({
   } | null>(null);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [resendingId, setResendingId] = useState<string | null>(null);
+  const [confirmClearDemo, setConfirmClearDemo] = useState(false);
+  const [clearingDemo, setClearingDemo] = useState(false);
+  const [demoFeedback, setDemoFeedback] = useState<{ type: "ok" | "error"; text: string } | null>(
+    null
+  );
 
   const programMap = new Map(programs.map((p) => [p.id, p]));
   const householdMap = new Map(households.map((h) => [h.id, h]));
@@ -286,6 +292,33 @@ export function SettingsView({
       setCopiedInvite(true);
     } catch {
       setCopiedInvite(false);
+    }
+  }
+
+  async function handleClearDemoData() {
+    setClearingDemo(true);
+    setDemoFeedback(null);
+    try {
+      const res = await fetch("/api/admin/clear-demo-data", { method: "POST" });
+      const data = (await res.json()) as {
+        cleared?: { students: number; observations: number; households: number };
+        error?: string;
+      };
+      if (!res.ok) throw new Error(data.error ?? "Failed to clear demo data");
+      setConfirmClearDemo(false);
+      setDemoFeedback({
+        type: "ok",
+        text: `Cleared ${data.cleared?.students ?? 0} demo students, ${data.cleared?.observations ?? 0} demo observations, and ${data.cleared?.households ?? 0} unused demo families. Classrooms, curriculum, TEKS, and real records were kept intact.`,
+      });
+      await loadUsers();
+      onUpdated();
+    } catch (err) {
+      setDemoFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not clear demo data",
+      });
+    } finally {
+      setClearingDemo(false);
     }
   }
 
@@ -789,6 +822,61 @@ export function SettingsView({
               );
             })}
           </div>
+        </section>
+      )}
+      {/* Demo Data Cleanup (ADMIN ONLY) */}
+      {isAdmin && (
+        <section className="rounded-2xl bg-white border border-red-200/80 p-5 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-sage-900 flex items-center gap-2">
+                <Trash2 className="h-4 w-4 text-red-600" />
+                Clear Synthetic Demo Data
+              </h2>
+              <p className="text-xs text-sage-700/85 mt-0.5 max-w-2xl">
+                Removes the 8 pretend demo students, 6 demo observations, and unused demo families so you can enter your real students cleanly. <strong>Your classrooms, Montessori curriculum, TEKS catalog, user accounts, and any real students you added stay untouched.</strong>
+              </p>
+            </div>
+            {confirmClearDemo ? (
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={clearingDemo}
+                  onClick={() => void handleClearDemoData()}
+                  className="rounded-xl bg-red-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+                >
+                  {clearingDemo ? "Clearing..." : "Yes, Clear Demo Data"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearDemo(false)}
+                  className="rounded-xl border border-stone-200 px-3 py-2 text-xs font-medium cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmClearDemo(true)}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 shrink-0 cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Clear Demo Data
+              </button>
+            )}
+          </div>
+          {demoFeedback && (
+            <div
+              className={`rounded-xl px-3.5 py-2 text-xs font-medium ${
+                demoFeedback.type === "ok"
+                  ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                  : "bg-red-50 text-red-700 border border-red-200"
+              }`}
+            >
+              {demoFeedback.text}
+            </div>
+          )}
         </section>
       )}
     </div>

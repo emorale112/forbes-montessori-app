@@ -4,12 +4,18 @@ import {
   ArrowLeft,
   BookOpen,
   CheckCircle2,
+  Pencil,
   Plus,
   Search,
   Sparkles,
+  Trash2,
+  UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import type {
+  Classroom,
+  HouseholdSummary,
   LessonStatus,
   StudentDetailResponse,
   StudentSummary,
@@ -17,6 +23,8 @@ import type {
 
 interface StudentsViewProps {
   students: StudentSummary[];
+  classrooms: Classroom[];
+  isAdmin: boolean;
   selectedStudentId: string | null;
   onSelectStudent: (id: string | null) => void;
   onDataChanged: () => void;
@@ -44,6 +52,8 @@ function calculateAge(dob: string | null): string {
 
 export function StudentsView({
   students,
+  classrooms,
+  isAdmin,
   selectedStudentId,
   onSelectStudent,
   onDataChanged,
@@ -56,6 +66,41 @@ export function StudentsView({
   const [savingLessonId, setSavingLessonId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
+  // Add Student Modal State
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [households, setHouseholds] = useState<HouseholdSummary[]>([]);
+  const [householdMode, setHouseholdMode] = useState<"new" | "existing">("new");
+  const [existingHouseholdId, setExistingHouseholdId] = useState("");
+  const [newFirstName, setNewFirstName] = useState("");
+  const [newLastName, setNewLastName] = useState("");
+  const [newPreferredName, setNewPreferredName] = useState("");
+  const [newDob, setNewDob] = useState("");
+  const [newClassroomId, setNewClassroomId] = useState(classrooms[0]?.id ?? "");
+  const [newAllergy, setNewAllergy] = useState("");
+  const [newFamilyName, setNewFamilyName] = useState("");
+  const [newFamilyEmail, setNewFamilyEmail] = useState("");
+  const [newFamilyPhone, setNewFamilyPhone] = useState("");
+  const [newExtendedDay, setNewExtendedDay] = useState("");
+  const [newPickup, setNewPickup] = useState("");
+  const [creatingStudent, setCreatingStudent] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
+
+  // Edit Student State
+  const [editingStudent, setEditingStudent] = useState(false);
+  const [editFirst, setEditFirst] = useState("");
+  const [editLast, setEditLast] = useState("");
+  const [editPreferred, setEditPreferred] = useState("");
+  const [editDob, setEditDob] = useState("");
+  const [editClassroomId, setEditClassroomId] = useState("");
+  const [editAllergy, setEditAllergy] = useState("");
+  const [editFamilyName, setEditFamilyName] = useState("");
+  const [editFamilyEmail, setEditFamilyEmail] = useState("");
+  const [editFamilyPhone, setEditFamilyPhone] = useState("");
+  const [editExtendedDay, setEditExtendedDay] = useState("");
+  const [editPickup, setEditPickup] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return students;
@@ -65,6 +110,74 @@ export function StudentsView({
         .includes(q)
     );
   }, [students, searchQuery]);
+
+  async function openAddStudentModal() {
+    setShowAddModal(true);
+    setAddError(null);
+    if (!newClassroomId && classrooms[0]) setNewClassroomId(classrooms[0].id);
+    const res = await fetch("/api/households");
+    if (res.ok) {
+      const data = (await res.json()) as { households: HouseholdSummary[] };
+      setHouseholds(data.households);
+      if (data.households[0]) setExistingHouseholdId(data.households[0].id);
+    }
+  }
+
+  async function handleCreateStudent(e: React.FormEvent) {
+    e.preventDefault();
+    setAddError(null);
+    setCreatingStudent(true);
+    try {
+      const customFields: Record<string, string> = {};
+      if (newExtendedDay.trim()) customFields.extended_day = newExtendedDay.trim();
+      if (newPickup.trim()) customFields.pickup_authorized = newPickup.trim();
+
+      const res = await fetch("/api/students", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          firstName: newFirstName.trim(),
+          lastName: newLastName.trim(),
+          preferredName: newPreferredName.trim() || undefined,
+          dateOfBirth: newDob || null,
+          classroomId: newClassroomId || null,
+          allergyMedicalAlerts: newAllergy.trim() || null,
+          customFields,
+          householdId: householdMode === "existing" ? existingHouseholdId : undefined,
+          newHousehold:
+            householdMode === "new"
+              ? {
+                  familyName: newFamilyName.trim() || `${newLastName.trim()} Family`,
+                  primaryEmail: newFamilyEmail.trim() || null,
+                  primaryPhone: newFamilyPhone.trim() || null,
+                }
+              : undefined,
+        }),
+      });
+      const data = (await res.json()) as { student?: { id: string }; error?: string };
+      if (!res.ok || !data.student) {
+        throw new Error(data.error ?? "Could not add student.");
+      }
+
+      setShowAddModal(false);
+      setNewFirstName("");
+      setNewLastName("");
+      setNewPreferredName("");
+      setNewDob("");
+      setNewAllergy("");
+      setNewFamilyName("");
+      setNewFamilyEmail("");
+      setNewFamilyPhone("");
+      setNewExtendedDay("");
+      setNewPickup("");
+      onDataChanged();
+      onSelectStudent(data.student.id);
+    } catch (err) {
+      setAddError(err instanceof Error ? err.message : "Could not add student.");
+    } finally {
+      setCreatingStudent(false);
+    }
+  }
 
   async function fetchDetail(id: string) {
     setLoadingDetail(true);
@@ -82,12 +195,88 @@ export function StudentsView({
   }
 
   useEffect(() => {
+    setEditingStudent(false);
+    setConfirmDelete(false);
     if (!selectedStudentId) {
       setDetail(null);
       return;
     }
     void fetchDetail(selectedStudentId);
   }, [selectedStudentId]);
+
+  function startEditStudent() {
+    if (!detail) return;
+    setEditFirst(detail.student.firstName);
+    setEditLast(detail.student.lastName);
+    setEditPreferred(detail.student.preferredName);
+    setEditDob(detail.student.dateOfBirth ?? "");
+    setEditClassroomId(detail.student.classroomId ?? "");
+    setEditAllergy(detail.student.allergyMedicalAlerts ?? "");
+    setEditFamilyName(detail.student.householdName);
+    setEditFamilyEmail(detail.student.primaryEmail ?? "");
+    setEditFamilyPhone(detail.student.primaryPhone ?? "");
+    setEditExtendedDay(detail.student.customFields.extended_day ?? "");
+    setEditPickup(detail.student.customFields.pickup_authorized ?? "");
+    setEditingStudent(true);
+  }
+
+  async function handleSaveStudentEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedStudentId || !detail) return;
+    setSavingEdit(true);
+    setStatusMessage(null);
+    try {
+      const mergedCustomFields: Record<string, string> = { ...detail.student.customFields };
+      if (editExtendedDay.trim()) mergedCustomFields.extended_day = editExtendedDay.trim();
+      else delete mergedCustomFields.extended_day;
+      if (editPickup.trim()) mergedCustomFields.pickup_authorized = editPickup.trim();
+      else delete mergedCustomFields.pickup_authorized;
+
+      const res = await fetch(`/api/students/${encodeURIComponent(selectedStudentId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          firstName: editFirst.trim(),
+          lastName: editLast.trim(),
+          preferredName: editPreferred.trim() || editFirst.trim(),
+          dateOfBirth: editDob || null,
+          classroomId: editClassroomId || null,
+          allergyMedicalAlerts: editAllergy.trim() || null,
+          customFields: mergedCustomFields,
+          household: {
+            familyName: editFamilyName.trim(),
+            primaryEmail: editFamilyEmail.trim() || null,
+            primaryPhone: editFamilyPhone.trim() || null,
+          },
+        }),
+      });
+      if (!res.ok) {
+        const err = (await res.json()) as { error?: string };
+        throw new Error(err.error ?? "Failed to update student");
+      }
+      setEditingStudent(false);
+      await fetchDetail(selectedStudentId);
+      onDataChanged();
+      setStatusMessage("Student & family profile updated.");
+    } catch (err) {
+      setDetailError(err instanceof Error ? err.message : "Update failed");
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function handleDeleteStudent() {
+    if (!selectedStudentId) return;
+    const res = await fetch(`/api/students/${encodeURIComponent(selectedStudentId)}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) {
+      setDetailError("Could not delete student.");
+      return;
+    }
+    onDataChanged();
+    onSelectStudent(null);
+  }
 
   async function updateProgress(curriculumItemId: string, status: LessonStatus, title?: string) {
     if (!selectedStudentId) return;
@@ -150,71 +339,228 @@ export function StudentsView({
           <>
             {/* Profile Header */}
             <section className="rounded-2xl bg-white border border-stone-200 p-5 sm:p-6 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="text-2xl font-semibold text-sage-900">
-                      {detail.student.firstName} {detail.student.lastName}
-                    </h1>
-                    <span className="rounded-full bg-sage-100 text-sage-800 px-2.5 py-0.5 text-xs font-medium">
-                      {detail.student.classroomName} · {detail.student.curriculumFramework}
-                    </span>
-                    {detail.student.dateOfBirth && (
-                      <span className="text-xs text-sage-700/80">
-                        {calculateAge(detail.student.dateOfBirth)}
-                      </span>
-                    )}
+              {editingStudent ? (
+                <form onSubmit={(e) => void handleSaveStudentEdit(e)} className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-base font-semibold text-sage-900">Edit Student &amp; Family</h2>
+                    <button
+                      type="button"
+                      onClick={() => setEditingStudent(false)}
+                      className="text-sage-700 hover:text-sage-900 cursor-pointer"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
                   </div>
-                  <p className="mt-1 text-sm text-sage-700/85">
-                    {detail.student.householdName}
-                    {detail.student.primaryEmail ? ` · ${detail.student.primaryEmail}` : ""}
-                    {detail.student.primaryPhone ? ` · ${detail.student.primaryPhone}` : ""}
-                  </p>
-                  {detail.siblings.length > 0 && (
-                    <p className="mt-1 text-xs text-sage-700 flex items-center gap-1.5">
-                      <Users className="h-3.5 w-3.5" />
-                      Linked sibling{detail.siblings.length === 1 ? "" : "s"}:{" "}
-                      {detail.siblings.map((sib, idx) => (
-                        <button
-                          key={sib.id}
-                          type="button"
-                          onClick={() => onSelectStudent(sib.id)}
-                          className="underline font-medium hover:text-sage-900 cursor-pointer"
-                        >
-                          {sib.firstName}
-                          {idx < detail.siblings.length - 1 ? "," : ""}
-                        </button>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <input
+                      type="text"
+                      required
+                      value={editFirst}
+                      onChange={(e) => setEditFirst(e.target.value)}
+                      placeholder="First name"
+                      className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                    />
+                    <input
+                      type="text"
+                      required
+                      value={editLast}
+                      onChange={(e) => setEditLast(e.target.value)}
+                      placeholder="Last name"
+                      className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={editPreferred}
+                      onChange={(e) => setEditPreferred(e.target.value)}
+                      placeholder="Preferred name"
+                      className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      type="date"
+                      value={editDob}
+                      onChange={(e) => setEditDob(e.target.value)}
+                      className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                    />
+                    <select
+                      value={editClassroomId}
+                      onChange={(e) => setEditClassroomId(e.target.value)}
+                      className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                    >
+                      <option value="">Unassigned Classroom</option>
+                      {classrooms.map((cls) => (
+                        <option key={cls.id} value={cls.id}>
+                          {cls.name} ({cls.curriculumFramework})
+                        </option>
                       ))}
-                    </p>
-                  )}
-                </div>
-                <div className="text-xs text-sage-700/70 font-mono">
-                  {detail.student.externalCordeliaId} · {detail.student.externalMrxId}
-                </div>
-              </div>
-
-              {detail.student.allergyMedicalAlerts && (
-                <div className="rounded-xl bg-amber-50 border border-amber-300/70 px-4 py-3 flex items-start gap-2.5 text-amber-950">
-                  <AlertTriangle className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
-                  <div className="text-sm">
-                    <span className="font-semibold">Allergy / Medical Alert: </span>
-                    {detail.student.allergyMedicalAlerts}
+                    </select>
                   </div>
-                </div>
-              )}
-
-              {/* Cordelia-style Custom Fields */}
-              {Object.keys(detail.student.customFields).length > 0 && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-                  {Object.entries(detail.student.customFields).map(([key, val]) => (
-                    <div key={key} className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2">
-                      <p className="text-[11px] font-medium uppercase tracking-wide text-sage-700/75">
-                        {key.replace(/_/g, " ")}
+                  <input
+                    type="text"
+                    value={editAllergy}
+                    onChange={(e) => setEditAllergy(e.target.value)}
+                    placeholder="Allergy / Medical alerts (leave blank if none)"
+                    className="w-full rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-sm"
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <input
+                      type="text"
+                      value={editFamilyName}
+                      onChange={(e) => setEditFamilyName(e.target.value)}
+                      placeholder="Family name"
+                      className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                    />
+                    <input
+                      type="email"
+                      value={editFamilyEmail}
+                      onChange={(e) => setEditFamilyEmail(e.target.value)}
+                      placeholder="Primary parent email"
+                      className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                    />
+                    <input
+                      type="tel"
+                      value={editFamilyPhone}
+                      onChange={(e) => setEditFamilyPhone(e.target.value)}
+                      placeholder="Primary parent phone"
+                      className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      value={editExtendedDay}
+                      onChange={(e) => setEditExtendedDay(e.target.value)}
+                      placeholder="Extended Day schedule (optional)"
+                      className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                    />
+                    <input
+                      type="text"
+                      value={editPickup}
+                      onChange={(e) => setEditPickup(e.target.value)}
+                      placeholder="Authorized pickups (optional)"
+                      className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingStudent(false)}
+                      className="rounded-xl border border-stone-200 px-3.5 py-2 text-xs font-medium text-sage-800 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingEdit}
+                      className="rounded-xl bg-sage-800 px-4 py-2 text-xs font-semibold text-white hover:bg-sage-700 disabled:opacity-50 cursor-pointer"
+                    >
+                      {savingEdit ? "Saving..." : "Save Profile"}
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <>
+                  <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h1 className="text-2xl font-semibold text-sage-900">
+                          {detail.student.firstName} {detail.student.lastName}
+                        </h1>
+                        <span className="rounded-full bg-sage-100 text-sage-800 px-2.5 py-0.5 text-xs font-medium">
+                          {detail.student.classroomName} · {detail.student.curriculumFramework}
+                        </span>
+                        {detail.student.dateOfBirth && (
+                          <span className="text-xs text-sage-700/80">
+                            {calculateAge(detail.student.dateOfBirth)}
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 text-sm text-sage-700/85">
+                        {detail.student.householdName}
+                        {detail.student.primaryEmail ? ` · ${detail.student.primaryEmail}` : ""}
+                        {detail.student.primaryPhone ? ` · ${detail.student.primaryPhone}` : ""}
                       </p>
-                      <p className="text-xs font-medium text-sage-900 mt-0.5">{String(val)}</p>
+                      {detail.siblings.length > 0 && (
+                        <p className="mt-1 text-xs text-sage-700 flex items-center gap-1.5">
+                          <Users className="h-3.5 w-3.5" />
+                          Linked sibling{detail.siblings.length === 1 ? "" : "s"}:{" "}
+                          {detail.siblings.map((sib, idx) => (
+                            <button
+                              key={sib.id}
+                              type="button"
+                              onClick={() => onSelectStudent(sib.id)}
+                              className="underline font-medium hover:text-sage-900 cursor-pointer"
+                            >
+                              {sib.firstName}
+                              {idx < detail.siblings.length - 1 ? "," : ""}
+                            </button>
+                          ))}
+                        </p>
+                      )}
                     </div>
-                  ))}
-                </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={startEditStudent}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-medium text-sage-900 hover:bg-sage-100 cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
+                      </button>
+                      {isAdmin &&
+                        (confirmDelete ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteStudent()}
+                              className="rounded-xl bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 cursor-pointer"
+                            >
+                              Confirm Delete
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDelete(false)}
+                              className="rounded-xl border border-stone-200 px-2.5 py-1.5 text-xs cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDelete(true)}
+                            className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100 cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+
+                  {detail.student.allergyMedicalAlerts && (
+                    <div className="rounded-xl bg-amber-50 border border-amber-300/70 px-4 py-3 flex items-start gap-2.5 text-amber-950">
+                      <AlertTriangle className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
+                      <div className="text-sm">
+                        <span className="font-semibold">Allergy / Medical Alert: </span>
+                        {detail.student.allergyMedicalAlerts}
+                      </div>
+                    </div>
+                  )}
+
+                  {Object.keys(detail.student.customFields).length > 0 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                      {Object.entries(detail.student.customFields).map(([key, val]) => (
+                        <div key={key} className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2">
+                          <p className="text-[11px] font-medium uppercase tracking-wide text-sage-700/75">
+                            {key.replace(/_/g, " ")}
+                          </p>
+                          <p className="text-xs font-medium text-sage-900 mt-0.5">{String(val)}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
             </section>
 
@@ -246,14 +592,8 @@ export function StudentsView({
                           </span>
                         </div>
                         <div className="mt-2 h-2 rounded-full bg-stone-200 overflow-hidden flex">
-                          <div
-                            className="bg-emerald-600 h-full"
-                            style={{ width: `${masteredPct}%` }}
-                          />
-                          <div
-                            className="bg-amber-400 h-full"
-                            style={{ width: `${inProgressPct}%` }}
-                          />
+                          <div className="bg-emerald-600 h-full" style={{ width: `${masteredPct}%` }} />
+                          <div className="bg-amber-400 h-full" style={{ width: `${inProgressPct}%` }} />
                         </div>
                       </div>
                     );
@@ -262,7 +602,7 @@ export function StudentsView({
               )}
             </section>
 
-            {/* Student-First Quick-Assign Lesson (Lead 2 request) */}
+            {/* Student-First Quick-Assign Lesson */}
             <section className="rounded-2xl bg-sage-100/70 border border-sage-800/15 p-5 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                 <div>
@@ -300,7 +640,10 @@ export function StudentsView({
                       <div className="min-w-0">
                         <p className="text-xs font-semibold text-sage-900 truncate">{lesson.title}</p>
                         <p className="text-[11px] text-sage-700/80 truncate">
-                          {lesson.area} · {lesson.layer === "FORBES_SHARED" ? "Forbes Shared" : lesson.layer.replace("STANDARD_", "")}
+                          {lesson.area} ·{" "}
+                          {lesson.layer === "FORBES_SHARED"
+                            ? "Forbes Shared"
+                            : lesson.layer.replace("STANDARD_", "")}
                         </p>
                       </div>
                       <button
@@ -317,7 +660,7 @@ export function StudentsView({
               )}
             </section>
 
-            {/* Assigned Lessons & 1-Tap Progress */}
+            {/* Assigned Lessons */}
             <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3">
               <h2 className="text-sm font-semibold text-sage-900 flex items-center gap-2">
                 <BookOpen className="h-4 w-4 text-sage-800" />
@@ -438,7 +781,7 @@ export function StudentsView({
               ) : (
                 <div className="space-y-3">
                   {detail.observations.map((obs) => (
-                    <div key={obs.id} className="rounded-xl border border-stone-200 p-3.5 space-y-2">
+                    <div key={obs.id} className="rounded-xl border border-stone-200 p-3.5 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span
@@ -461,7 +804,7 @@ export function StudentsView({
                               {obs.lesson.title}
                             </span>
                           ) : (
-                            <span className="rounded-full bg-terracotta-100 text-terracotta-500 px-2 py-0.5 text-[11px] font-medium">
+                            <span className="rounded-full bg-terracotta-100 text-[#481278] px-2 py-0.5 text-[11px] font-medium">
                               General Observation
                             </span>
                           )}
@@ -474,6 +817,27 @@ export function StudentsView({
                         </span>
                       </div>
                       <p className="text-sm text-sage-900/85 leading-relaxed">{obs.body}</p>
+                      {(obs.media ?? []).length > 0 && (
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          {(obs.media ?? []).map((m) =>
+                            m.mediaType === "VIDEO" ? (
+                              <video
+                                key={m.id}
+                                src={m.url}
+                                controls
+                                className="rounded-xl w-full h-36 object-cover bg-black"
+                              />
+                            ) : (
+                              <img
+                                key={m.id}
+                                src={m.url}
+                                alt={m.caption ?? "Classroom observation photo"}
+                                className="rounded-xl w-full h-36 object-cover border border-stone-200"
+                              />
+                            )
+                          )}
+                        </div>
+                      )}
                       <div className="flex flex-wrap gap-1.5">
                         {obs.domains.map((domain) => (
                           <span
@@ -502,75 +866,284 @@ export function StudentsView({
         <div>
           <h1 className="text-2xl font-semibold text-sage-900">Students</h1>
           <p className="text-sm text-sage-700/80">
-            Select any child for their full Breakdown Page, quick lesson assignment, and TEKS alignment.
+            Add students &amp; families privately, or click any child for their full Breakdown Page and TEKS report.
           </p>
         </div>
-        <div className="relative w-full sm:w-72">
-          <Search className="h-4 w-4 text-sage-700/60 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search child, family, allergy..."
-            className="w-full rounded-xl bg-white border border-stone-200 pl-9 pr-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-sage-800/30"
-          />
+        <div className="flex flex-col sm:flex-row gap-2">
+          <div className="relative w-full sm:w-64">
+            <Search className="h-4 w-4 text-sage-700/60 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search child, family, allergy..."
+              className="w-full rounded-xl bg-white border border-stone-200 pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sage-800/30"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => void openAddStudentModal()}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-sage-800 px-4 py-2 text-sm font-medium text-white hover:bg-sage-700 shrink-0 cursor-pointer"
+          >
+            <UserPlus className="h-4 w-4" />
+            Add Student
+          </button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-        {filteredStudents.map((stu) => {
-          const total =
-            stu.progressCounts.planned +
-            stu.progressCounts.presented +
-            stu.progressCounts.practiced +
-            stu.progressCounts.mastered +
-            stu.progressCounts.review;
-          return (
-            <button
-              key={stu.id}
-              type="button"
-              onClick={() => onSelectStudent(stu.id)}
-              className="text-left rounded-2xl bg-white border border-stone-200 p-4 hover:border-sage-800/40 hover:shadow-xs transition-all space-y-3 cursor-pointer"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="h-11 w-11 rounded-full bg-sage-100 text-sage-800 font-semibold flex items-center justify-center shrink-0">
-                    {stu.firstName[0]}
-                    {stu.lastName[0]}
+      {filteredStudents.length === 0 ? (
+        <div className="rounded-2xl bg-white border border-stone-200 p-10 text-center space-y-3">
+          <p className="text-base font-semibold text-sage-900">No students added yet</p>
+          <p className="text-sm text-sage-700/80 max-w-md mx-auto">
+            Click <strong>Add Student</strong> to enter your Forbes Academy students and families directly into your private Cloudflare database.
+          </p>
+          <button
+            type="button"
+            onClick={() => void openAddStudentModal()}
+            className="inline-flex items-center gap-2 rounded-xl bg-sage-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sage-700 cursor-pointer"
+          >
+            <UserPlus className="h-4 w-4" />
+            Add Your First Student
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          {filteredStudents.map((stu) => {
+            const total =
+              stu.progressCounts.planned +
+              stu.progressCounts.presented +
+              stu.progressCounts.practiced +
+              stu.progressCounts.mastered +
+              stu.progressCounts.review;
+            return (
+              <button
+                key={stu.id}
+                type="button"
+                onClick={() => onSelectStudent(stu.id)}
+                className="text-left rounded-2xl bg-white border border-stone-200 p-4 hover:border-sage-800/40 hover:shadow-xs transition-all space-y-3 cursor-pointer"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="h-11 w-11 rounded-full bg-sage-100 text-sage-800 font-semibold flex items-center justify-center shrink-0">
+                      {stu.firstName[0]}
+                      {stu.lastName[0]}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-sage-900 truncate">
+                        {stu.firstName} {stu.lastName}
+                      </p>
+                      <p className="text-xs text-sage-700/80 truncate">
+                        {stu.classroomName} · {stu.curriculumFramework}
+                        {stu.dateOfBirth ? ` · ${calculateAge(stu.dateOfBirth)}` : ""}
+                      </p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="font-semibold text-sage-900 truncate">
-                      {stu.firstName} {stu.lastName}
-                    </p>
-                    <p className="text-xs text-sage-700/80 truncate">
-                      {stu.classroomName} · {stu.curriculumFramework} · {calculateAge(stu.dateOfBirth)}
-                    </p>
-                  </div>
+                  {stu.allergyMedicalAlerts && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 text-[10px] font-semibold shrink-0">
+                      <AlertTriangle className="h-3 w-3" />
+                      Alert
+                    </span>
+                  )}
                 </div>
+
                 {stu.allergyMedicalAlerts && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-900 px-2 py-0.5 text-[10px] font-semibold shrink-0">
-                    <AlertTriangle className="h-3 w-3" />
-                    Alert
+                  <p className="text-xs text-amber-900 bg-amber-50 rounded-lg px-2.5 py-1.5 border border-amber-200/70">
+                    {stu.allergyMedicalAlerts}
+                  </p>
+                )}
+
+                <div className="flex items-center justify-between text-xs text-sage-700">
+                  <span>{stu.householdName}</span>
+                  <span className="font-medium text-sage-800">
+                    {stu.progressCounts.mastered} mastered / {total} tracked →
                   </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Add Student Modal */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#26133B]/45 backdrop-blur-xs p-4">
+          <form
+            onSubmit={(e) => void handleCreateStudent(e)}
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white border border-stone-200 border-t-4 border-t-[#EDD015] p-5 sm:p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-sage-900">Add Student &amp; Family</h2>
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="rounded-lg p-1 text-sage-700 hover:bg-stone-100 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input
+                type="text"
+                required
+                value={newFirstName}
+                onChange={(e) => setNewFirstName(e.target.value)}
+                placeholder="First name *"
+                className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+              />
+              <input
+                type="text"
+                required
+                value={newLastName}
+                onChange={(e) => setNewLastName(e.target.value)}
+                placeholder="Last name *"
+                className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+              />
+              <input
+                type="text"
+                value={newPreferredName}
+                onChange={(e) => setNewPreferredName(e.target.value)}
+                placeholder="Preferred name (optional)"
+                className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+              />
+              <input
+                type="date"
+                value={newDob}
+                onChange={(e) => setNewDob(e.target.value)}
+                className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                Classroom
+              </label>
+              <select
+                value={newClassroomId}
+                onChange={(e) => setNewClassroomId(e.target.value)}
+                className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+              >
+                <option value="">Unassigned</option>
+                {classrooms.map((cls) => (
+                  <option key={cls.id} value={cls.id}>
+                    {cls.name} ({cls.curriculumFramework})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-2 border-t border-stone-200 pt-3">
+              <div className="flex items-center gap-3 text-xs font-semibold text-sage-800">
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="radio"
+                    checked={householdMode === "new"}
+                    onChange={() => setHouseholdMode("new")}
+                  />
+                  New Family Household
+                </label>
+                {households.length > 0 && (
+                  <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="radio"
+                      checked={householdMode === "existing"}
+                      onChange={() => setHouseholdMode("existing")}
+                    />
+                    Link to Existing Family (Sibling)
+                  </label>
                 )}
               </div>
 
-              {stu.allergyMedicalAlerts && (
-                <p className="text-xs text-amber-900 bg-amber-50 rounded-lg px-2.5 py-1.5 border border-amber-200/70">
-                  {stu.allergyMedicalAlerts}
-                </p>
+              {householdMode === "new" ? (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <input
+                    type="text"
+                    value={newFamilyName}
+                    onChange={(e) => setNewFamilyName(e.target.value)}
+                    placeholder="Family name"
+                    className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="email"
+                    value={newFamilyEmail}
+                    onChange={(e) => setNewFamilyEmail(e.target.value)}
+                    placeholder="Parent email"
+                    className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="tel"
+                    value={newFamilyPhone}
+                    onChange={(e) => setNewFamilyPhone(e.target.value)}
+                    placeholder="Parent phone"
+                    className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                  />
+                </div>
+              ) : (
+                <select
+                  value={existingHouseholdId}
+                  onChange={(e) => setExistingHouseholdId(e.target.value)}
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                >
+                  {households.map((hh) => (
+                    <option key={hh.id} value={hh.id}>
+                      {hh.familyName} {hh.primaryEmail ? `(${hh.primaryEmail})` : ""}
+                    </option>
+                  ))}
+                </select>
               )}
+            </div>
 
-              <div className="flex items-center justify-between text-xs text-sage-700">
-                <span>{stu.householdName}</span>
-                <span className="font-medium text-sage-800">
-                  {stu.progressCounts.mastered} mastered / {total} tracked →
-                </span>
+            <div className="space-y-2.5 border-t border-stone-200 pt-3">
+              <input
+                type="text"
+                value={newAllergy}
+                onChange={(e) => setNewAllergy(e.target.value)}
+                placeholder="Allergy / Medical Alert (optional — shown prominently)"
+                className="w-full rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-sm"
+              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input
+                  type="text"
+                  value={newExtendedDay}
+                  onChange={(e) => setNewExtendedDay(e.target.value)}
+                  placeholder="Extended Day schedule (optional)"
+                  className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                />
+                <input
+                  type="text"
+                  value={newPickup}
+                  onChange={(e) => setNewPickup(e.target.value)}
+                  placeholder="Authorized pickups (optional)"
+                  className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                />
               </div>
-            </button>
-          );
-        })}
-      </div>
+            </div>
+
+            {addError && (
+              <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+                {addError}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowAddModal(false)}
+                className="rounded-xl border border-stone-200 px-4 py-2 text-sm text-sage-800 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={creatingStudent}
+                className="rounded-xl bg-sage-800 px-4 py-2 text-sm font-semibold text-white hover:bg-sage-700 disabled:opacity-50 cursor-pointer"
+              >
+                {creatingStudent ? "Adding..." : "Save Student"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

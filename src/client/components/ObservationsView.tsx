@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, Mic, MicOff, Send } from "lucide-react";
+import { CheckCircle2, ImagePlus, Mic, MicOff, Send, X } from "lucide-react";
 import type {
   CurriculumItem,
   ObservationItem,
@@ -28,6 +28,12 @@ interface SpeechRecognitionInstance {
   stop: () => void;
 }
 
+interface StagedMedia {
+  file: File;
+  previewUrl: string;
+  isVideo: boolean;
+}
+
 export function ObservationsView({
   students,
   observations,
@@ -42,8 +48,12 @@ export function ObservationsView({
   const [lessonId, setLessonId] = useState<string>("");
   const [visibility, setVisibility] = useState<ObservationVisibility>("PUBLISHED");
   const [body, setBody] = useState("");
+  const [stagedMedia, setStagedMedia] = useState<StagedMedia[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadProgressText, setUploadProgressText] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "ok" | "error"; text: string } | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Filters for multi-space view
   const [filterDomain, setFilterDomain] = useState<string>("");
@@ -65,6 +75,36 @@ export function ObservationsView({
       recognitionRef.current?.stop();
     };
   }, []);
+
+  useEffect(() => {
+    return () => {
+      stagedMedia.forEach((m) => URL.revokeObjectURL(m.previewUrl));
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function handleFilesSelected(fileList: FileList | null) {
+    if (!fileList) return;
+    const additions: StagedMedia[] = [];
+    for (const file of Array.from(fileList)) {
+      if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) continue;
+      additions.push({
+        file,
+        previewUrl: URL.createObjectURL(file),
+        isVideo: file.type.startsWith("video/"),
+      });
+    }
+    setStagedMedia((prev) => [...prev, ...additions]);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  function removeStagedMedia(index: number) {
+    setStagedMedia((prev) => {
+      const target = prev[index];
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((_, i) => i !== index);
+    });
+  }
 
   function toggleVoiceCapture() {
     if (isListening) {
@@ -125,6 +165,7 @@ export function ObservationsView({
       return;
     }
     setSubmitting(true);
+    setUploadProgressText(null);
     setFeedback(null);
     try {
       const res = await fetch("/api/observations", {
@@ -139,17 +180,44 @@ export function ObservationsView({
           visibility,
         }),
       });
-      if (!res.ok) {
-        const errData = (await res.json()) as { error?: string };
-        throw new Error(errData.error ?? "Failed to save observation");
+      const createdData = (await res.json()) as {
+        observation?: { id: string };
+        error?: string;
+      };
+      if (!res.ok || !createdData.observation) {
+        throw new Error(createdData.error ?? "Failed to save observation");
       }
+
+      const observationId = createdData.observation.id;
+      let uploadedCount = 0;
+
+      for (let i = 0; i < stagedMedia.length; i += 1) {
+        setUploadProgressText(`Uploading photo/video ${i + 1} of ${stagedMedia.length}...`);
+        const formData = new FormData();
+        formData.append("file", stagedMedia[i].file);
+        formData.append("observationId", observationId);
+        const upRes = await fetch("/api/media/upload", {
+          method: "POST",
+          body: formData,
+        });
+        if (!upRes.ok) {
+          throw new Error(`Observation saved, but upload #${i + 1} failed.`);
+        }
+        uploadedCount += 1;
+      }
+
+      stagedMedia.forEach((m) => URL.revokeObjectURL(m.previewUrl));
+      setStagedMedia([]);
       setBody("");
       setSelectedStudentIds([]);
       setSelectedDomains([]);
       setLessonId("");
       setFeedback({
         type: "ok",
-        text: "Observation saved! It now appears across each tagged child's profile, topic filters, and portal.",
+        text:
+          uploadedCount > 0
+            ? `Observation & ${uploadedCount} photo/video file(s) saved securely to private R2!`
+            : "Observation saved! It now appears across each tagged child's profile, topic filters, and portal.",
       });
       onCreated();
     } catch (err) {
@@ -158,6 +226,7 @@ export function ObservationsView({
         text: err instanceof Error ? err.message : "Could not save observation",
       });
     } finally {
+      setUploadProgressText(null);
       setSubmitting(false);
     }
   }
@@ -176,9 +245,9 @@ export function ObservationsView({
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-sage-900">Observations &amp; Quick Capture</h1>
+        <h1 className="text-2xl font-semibold text-sage-900">Observations &amp; Media Capture</h1>
         <p className="text-sm text-sage-700/80">
-          Tag multiple children in one tap. Linking a Montessori lesson is completely optional—standalone developmental observations appear across every relevant space.
+          Tag multiple children in one tap, attach photos/videos privately (stored in Cloudflare R2), and optionally link a Montessori lesson.
         </p>
       </div>
 
@@ -251,7 +320,11 @@ export function ObservationsView({
             <button
               type="button"
               onClick={toggleVoiceCapture}
-              title={speechSupported ? "Dictate observation" : "Voice dictation not supported in this browser"}
+              title={
+                speechSupported
+                  ? "Dictate observation"
+                  : "Voice dictation not supported in this browser"
+              }
               className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium border cursor-pointer ${
                 isListening
                   ? "bg-red-50 text-red-700 border-red-200"
@@ -270,6 +343,53 @@ export function ObservationsView({
             placeholder="Capture social-emotional growth, independence, peer interactions, or work habits..."
             className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-sage-800/30"
           />
+        </div>
+
+        {/* Private Photo / Video Upload */}
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wide text-sage-700">
+              4. Photos &amp; Videos (Private R2 · Max 25 MB each)
+            </span>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*,video/*"
+              multiple
+              onChange={(e) => handleFilesSelected(e.target.files)}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-sage-100 border border-sage-800/15 px-3 py-1.5 text-xs font-semibold text-sage-800 hover:bg-sage-800 hover:text-white transition-colors cursor-pointer"
+            >
+              <ImagePlus className="h-3.5 w-3.5" />
+              Add Photos / Videos
+            </button>
+          </div>
+
+          {stagedMedia.length > 0 && (
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+              {stagedMedia.map((m, idx) => (
+                <div key={m.previewUrl} className="relative rounded-xl overflow-hidden border border-stone-200 bg-stone-100 h-24">
+                  {m.isVideo ? (
+                    <video src={m.previewUrl} className="w-full h-full object-cover" />
+                  ) : (
+                    <img src={m.previewUrl} alt="Upload preview" className="w-full h-full object-cover" />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => removeStagedMedia(idx)}
+                    aria-label="Remove attachment"
+                    className="absolute top-1 right-1 rounded-full bg-black/70 p-1 text-white hover:bg-black cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -334,7 +454,7 @@ export function ObservationsView({
             className="inline-flex items-center gap-2 rounded-xl bg-sage-800 px-4 py-2.5 text-sm font-medium text-stone-50 hover:bg-sage-700 disabled:opacity-50 transition-colors cursor-pointer"
           >
             <Send className="h-4 w-4" />
-            {submitting ? "Saving..." : "Save Observation"}
+            {uploadProgressText ?? (submitting ? "Saving..." : "Save Observation")}
           </button>
         </div>
       </form>
@@ -410,7 +530,7 @@ export function ObservationsView({
                       Lesson: {obs.lesson.title}
                     </span>
                   ) : (
-                    <span className="rounded-full bg-terracotta-100 text-terracotta-500 px-2.5 py-0.5 font-medium">
+                    <span className="rounded-full bg-terracotta-100 text-[#481278] px-2.5 py-0.5 font-medium">
                       General Observation
                     </span>
                   )}
@@ -440,6 +560,27 @@ export function ObservationsView({
                 </div>
               </div>
               <p className="text-sm text-sage-900/85 leading-relaxed">{obs.body}</p>
+              {(obs.media ?? []).length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {(obs.media ?? []).map((m) =>
+                    m.mediaType === "VIDEO" ? (
+                      <video
+                        key={m.id}
+                        src={m.url}
+                        controls
+                        className="rounded-xl w-full h-40 object-cover bg-black"
+                      />
+                    ) : (
+                      <img
+                        key={m.id}
+                        src={m.url}
+                        alt={m.caption ?? "Classroom observation photo"}
+                        className="rounded-xl w-full h-40 object-cover border border-stone-200"
+                      />
+                    )
+                  )}
+                </div>
+              )}
               <div className="flex flex-wrap gap-1.5">
                 {obs.domains.map((domain) => (
                   <button

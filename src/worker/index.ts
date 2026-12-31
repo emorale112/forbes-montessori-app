@@ -8,6 +8,7 @@ import {
   households,
   LESSON_STATUSES,
   lessonTeksLinks,
+  mediaAssets,
   OBSERVATION_DOMAINS,
   OBSERVATION_VISIBILITIES,
   observations,
@@ -884,6 +885,466 @@ app.patch("/api/classrooms/:id", async (c) => {
 });
 
 // ---------------------------------------------------------------------------
+// Households & Manual Student Management (Phase 1 SIS CRUD)
+// ---------------------------------------------------------------------------
+
+app.get("/api/households", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+  const db = drizzle(c.env.DB);
+  const rows = await db
+    .select({
+      id: households.id,
+      familyName: households.familyName,
+      primaryEmail: households.primaryEmail,
+      primaryPhone: households.primaryPhone,
+    })
+    .from(households)
+    .orderBy(asc(households.familyName));
+
+  return c.json({ households: rows });
+});
+
+app.post("/api/students", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  const db = drizzle(c.env.DB);
+  const body = await c.req.json<{
+    firstName?: string;
+    lastName?: string;
+    preferredName?: string;
+    dateOfBirth?: string | null;
+    classroomId?: string | null;
+    allergyMedicalAlerts?: string | null;
+    customFields?: Record<string, string>;
+    householdId?: string;
+    newHousehold?: {
+      familyName?: string;
+      primaryEmail?: string | null;
+      primaryPhone?: string | null;
+    };
+  }>();
+
+  const firstName = body.firstName?.trim();
+  const lastName = body.lastName?.trim();
+  if (!firstName || !lastName) {
+    return c.json({ error: "First name and last name are required." }, 400);
+  }
+
+  const now = new Date().toISOString();
+  let householdId = body.householdId?.trim() || "";
+
+  if (householdId) {
+    const [hh] = await db
+      .select({ id: households.id })
+      .from(households)
+      .where(eq(households.id, householdId))
+      .limit(1);
+    if (!hh) {
+      return c.json({ error: "Selected family household not found." }, 404);
+    }
+  } else {
+    householdId = createId("hh");
+    const familyName = body.newHousehold?.familyName?.trim() || `${lastName} Family`;
+    await db.insert(households).values({
+      id: householdId,
+      familyName,
+      primaryEmail: body.newHousehold?.primaryEmail?.trim() || null,
+      primaryPhone: body.newHousehold?.primaryPhone?.trim() || null,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  let classroomId: string | null = body.classroomId?.trim() || null;
+  if (classroomId) {
+    const [cls] = await db
+      .select({ id: classrooms.id })
+      .from(classrooms)
+      .where(eq(classrooms.id, classroomId))
+      .limit(1);
+    if (!cls) classroomId = null;
+  }
+
+  const id = createId("stu");
+  const cleanCustomFields: Record<string, string> = {};
+  for (const [k, v] of Object.entries(body.customFields ?? {})) {
+    const key = k.trim();
+    const val = String(v ?? "").trim();
+    if (key && val) cleanCustomFields[key] = val;
+  }
+
+  await db.insert(students).values({
+    id,
+    householdId,
+    classroomId,
+    firstName,
+    lastName,
+    preferredName: body.preferredName?.trim() || firstName,
+    dateOfBirth: body.dateOfBirth?.trim() || null,
+    enrollmentStatus: "ACTIVE",
+    allergyMedicalAlerts: body.allergyMedicalAlerts?.trim() || null,
+    customFieldsJson: JSON.stringify(cleanCustomFields),
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  const [created] = await db.select().from(students).where(eq(students.id, id)).limit(1);
+  return c.json({ student: created }, 201);
+});
+
+app.patch("/api/students/:id", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  const db = drizzle(c.env.DB);
+  const studentId = c.req.param("id");
+  const [existing] = await db.select().from(students).where(eq(students.id, studentId)).limit(1);
+  if (!existing) {
+    return c.json({ error: "Student not found" }, 404);
+  }
+
+  const body = await c.req.json<{
+    firstName?: string;
+    lastName?: string;
+    preferredName?: string;
+    dateOfBirth?: string | null;
+    classroomId?: string | null;
+    enrollmentStatus?: string;
+    allergyMedicalAlerts?: string | null;
+    customFields?: Record<string, string>;
+    household?: {
+      familyName?: string;
+      primaryEmail?: string | null;
+      primaryPhone?: string | null;
+    };
+  }>();
+
+  const now = new Date().toISOString();
+  const nextFirstName = body.firstName !== undefined ? body.firstName.trim() : existing.firstName;
+  const nextLastName = body.lastName !== undefined ? body.lastName.trim() : existing.lastName;
+  if (!nextFirstName || !nextLastName) {
+    return c.json({ error: "First name and last name cannot be empty." }, 400);
+  }
+
+  let nextCustomFieldsJson = existing.customFieldsJson;
+  if (body.customFields !== undefined) {
+    const cleanCustomFields: Record<string, string> = {};
+    for (const [k, v] of Object.entries(body.customFields)) {
+      const key = k.trim();
+      const val = String(v ?? "").trim();
+      if (key && val) cleanCustomFields[key] = val;
+    }
+    nextCustomFieldsJson = JSON.stringify(cleanCustomFields);
+  }
+
+  await db
+    .update(students)
+    .set({
+      firstName: nextFirstName,
+      lastName: nextLastName,
+      preferredName:
+        body.preferredName !== undefined ? body.preferredName.trim() || nextFirstName : existing.preferredName,
+      dateOfBirth:
+        body.dateOfBirth !== undefined ? body.dateOfBirth?.trim() || null : existing.dateOfBirth,
+      classroomId:
+        body.classroomId !== undefined ? body.classroomId?.trim() || null : existing.classroomId,
+      enrollmentStatus:
+        body.enrollmentStatus !== undefined ? body.enrollmentStatus.trim() || "ACTIVE" : existing.enrollmentStatus,
+      allergyMedicalAlerts:
+        body.allergyMedicalAlerts !== undefined
+          ? body.allergyMedicalAlerts?.trim() || null
+          : existing.allergyMedicalAlerts,
+      customFieldsJson: nextCustomFieldsJson,
+      updatedAt: now,
+    })
+    .where(eq(students.id, studentId));
+
+  if (body.household) {
+    const [hh] = await db
+      .select()
+      .from(households)
+      .where(eq(households.id, existing.householdId))
+      .limit(1);
+    if (hh) {
+      await db
+        .update(households)
+        .set({
+          familyName: body.household.familyName?.trim() || hh.familyName,
+          primaryEmail:
+            body.household.primaryEmail !== undefined
+              ? body.household.primaryEmail?.trim() || null
+              : hh.primaryEmail,
+          primaryPhone:
+            body.household.primaryPhone !== undefined
+              ? body.household.primaryPhone?.trim() || null
+              : hh.primaryPhone,
+          updatedAt: now,
+        })
+        .where(eq(households.id, hh.id));
+    }
+  }
+
+  const [updated] = await db.select().from(students).where(eq(students.id, studentId)).limit(1);
+  return c.json({ student: updated });
+});
+
+app.delete("/api/students/:id", async (c) => {
+  if (c.get("user").role !== "ADMIN") {
+    return c.json({ error: "Admin access required" }, 403);
+  }
+  const db = drizzle(c.env.DB);
+  const studentId = c.req.param("id");
+  const [existing] = await db.select({ id: students.id }).from(students).where(eq(students.id, studentId)).limit(1);
+  if (!existing) {
+    return c.json({ error: "Student not found" }, 404);
+  }
+
+  await c.env.DB.batch([
+    c.env.DB.prepare("DELETE FROM observation_students WHERE student_id = ?").bind(studentId),
+    c.env.DB.prepare("DELETE FROM student_lesson_progress WHERE student_id = ?").bind(studentId),
+    c.env.DB.prepare("DELETE FROM students WHERE id = ?").bind(studentId),
+  ]);
+
+  return c.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// Admin Only: Clear Synthetic Demo Data (Preserves Real Data, Classrooms & Curriculum)
+// ---------------------------------------------------------------------------
+
+const DEMO_OBS_IDS = ["obs-1", "obs-2", "obs-3", "obs-4", "obs-5", "obs-6"];
+const DEMO_STUDENT_IDS = [
+  "stu-sofia",
+  "stu-leo",
+  "stu-maya",
+  "stu-noah",
+  "stu-ava",
+  "stu-elijah",
+  "stu-zara",
+  "stu-owen",
+];
+const DEMO_HOUSEHOLD_IDS = [
+  "hh-alvarez",
+  "hh-brooks",
+  "hh-chen",
+  "hh-dawson",
+  "hh-okafor",
+  "hh-reid",
+];
+
+app.post("/api/admin/clear-demo-data", async (c) => {
+  if (c.get("user").role !== "ADMIN") {
+    return c.json({ error: "Admin access required" }, 403);
+  }
+
+  const db = drizzle(c.env.DB);
+  const [existingObs, existingStu] = await Promise.all([
+    db.select({ id: observations.id }).from(observations).where(inArray(observations.id, DEMO_OBS_IDS)),
+    db.select({ id: students.id }).from(students).where(inArray(students.id, DEMO_STUDENT_IDS)),
+  ]);
+
+  const stmts: D1PreparedStatement[] = [];
+  for (const id of DEMO_OBS_IDS) {
+    stmts.push(c.env.DB.prepare("DELETE FROM observation_students WHERE observation_id = ?").bind(id));
+    stmts.push(c.env.DB.prepare("DELETE FROM observations WHERE id = ?").bind(id));
+  }
+  for (const id of DEMO_STUDENT_IDS) {
+    stmts.push(c.env.DB.prepare("DELETE FROM observation_students WHERE student_id = ?").bind(id));
+    stmts.push(c.env.DB.prepare("DELETE FROM student_lesson_progress WHERE student_id = ?").bind(id));
+    stmts.push(c.env.DB.prepare("DELETE FROM students WHERE id = ?").bind(id));
+  }
+
+  if (stmts.length > 0) {
+    await c.env.DB.batch(stmts);
+  }
+
+  // Delete demo households only if no real students or users still reference them
+  let clearedHouseholds = 0;
+  for (const hhId of DEMO_HOUSEHOLD_IDS) {
+    const stuCount = await c.env.DB
+      .prepare("SELECT COUNT(*) as count FROM students WHERE household_id = ?")
+      .bind(hhId)
+      .first<{ count: number }>();
+    const usrCount = await c.env.DB
+      .prepare("SELECT COUNT(*) as count FROM users WHERE household_id = ?")
+      .bind(hhId)
+      .first<{ count: number }>();
+    if ((stuCount?.count ?? 0) === 0 && (usrCount?.count ?? 0) === 0) {
+      const hhExists = await c.env.DB
+        .prepare("SELECT id FROM households WHERE id = ?")
+        .bind(hhId)
+        .first<{ id: string }>();
+      if (hhExists) {
+        await c.env.DB.prepare("DELETE FROM households WHERE id = ?").bind(hhId).run();
+        clearedHouseholds += 1;
+      }
+    }
+  }
+
+  return c.json({
+    ok: true,
+    cleared: {
+      students: existingStu.length,
+      observations: existingObs.length,
+      households: clearedHouseholds,
+    },
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Private R2 Photo & Video Uploads (Strict Auth + Parent Household Scoping)
+// ---------------------------------------------------------------------------
+
+const MAX_MEDIA_BYTES = 25 * 1024 * 1024; // 25 MB per file
+
+app.post("/api/media/upload", async (c) => {
+  const currentUser = c.get("user");
+  if (currentUser.role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  const formData = await c.req.formData();
+  const fileEntry = formData.get("file");
+  const observationId = String(formData.get("observationId") ?? "").trim() || null;
+  const caption = String(formData.get("caption") ?? "").trim() || null;
+
+  if (!fileEntry || typeof fileEntry === "string") {
+    return c.json({ error: "A photo or video file is required." }, 400);
+  }
+
+  const file = fileEntry as File;
+  if (!file.type || (!file.type.startsWith("image/") && !file.type.startsWith("video/"))) {
+    return c.json({ error: "Only image and video files are allowed." }, 400);
+  }
+  if (file.size <= 0 || file.size > MAX_MEDIA_BYTES) {
+    return c.json({ error: "File size must be between 1 byte and 25 MB." }, 400);
+  }
+
+  if (observationId) {
+    const [obs] = await drizzle(c.env.DB)
+      .select({ id: observations.id })
+      .from(observations)
+      .where(eq(observations.id, observationId))
+      .limit(1);
+    if (!obs) {
+      return c.json({ error: "Observation not found." }, 404);
+    }
+  }
+
+  const id = createId("med");
+  const extMatch = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const fallbackExt = file.type.startsWith("video/") ? "mp4" : "jpg";
+  const ext = extMatch && extMatch.length <= 5 ? extMatch : fallbackExt;
+  const monthPrefix = new Date().toISOString().slice(0, 7);
+  const r2Key = `media/${monthPrefix}/${id}.${ext}`;
+  const now = new Date().toISOString();
+
+  await c.env.MEDIA.put(r2Key, await file.arrayBuffer(), {
+    httpMetadata: { contentType: file.type },
+  });
+
+  const mediaType = file.type.startsWith("video/") ? "VIDEO" : "PHOTO";
+
+  await drizzle(c.env.DB).insert(mediaAssets).values({
+    id,
+    observationId,
+    r2Key,
+    mediaType,
+    mimeType: file.type,
+    sizeBytes: file.size,
+    caption,
+    uploadedBy: currentUser.id,
+    createdAt: now,
+  });
+
+  return c.json(
+    {
+      asset: {
+        id,
+        observationId,
+        mediaType,
+        mimeType: file.type,
+        sizeBytes: file.size,
+        caption,
+        url: `/api/media/${id}/file`,
+      },
+    },
+    201
+  );
+});
+
+app.get("/api/media/:id/file", async (c) => {
+  const currentUser = c.get("user");
+  const mediaId = c.req.param("id");
+  const db = drizzle(c.env.DB);
+
+  const [asset] = await db
+    .select()
+    .from(mediaAssets)
+    .where(eq(mediaAssets.id, mediaId))
+    .limit(1);
+
+  if (!asset) {
+    return c.json({ error: "Media file not found" }, 404);
+  }
+
+  if (currentUser.role === "PARENT") {
+    if (!currentUser.householdId || !asset.observationId) {
+      return c.json({ error: "Access denied" }, 403);
+    }
+
+    const [obs] = await db
+      .select({ id: observations.id, visibility: observations.visibility })
+      .from(observations)
+      .where(eq(observations.id, asset.observationId))
+      .limit(1);
+
+    if (!obs || obs.visibility !== "PUBLISHED") {
+      return c.json({ error: "Access denied" }, 403);
+    }
+
+    const obsLinks = await db
+      .select({ studentId: observationStudents.studentId })
+      .from(observationStudents)
+      .where(eq(observationStudents.observationId, obs.id));
+
+    if (obsLinks.length === 0) {
+      return c.json({ error: "Access denied" }, 403);
+    }
+
+    const taggedStudents = await db
+      .select({ householdId: students.householdId })
+      .from(students)
+      .where(inArray(students.id, obsLinks.map((l) => l.studentId)));
+
+    const belongsToFamily = taggedStudents.some(
+      (s) => s.householdId === currentUser.householdId
+    );
+    if (!belongsToFamily) {
+      return c.json({ error: "Access denied" }, 403);
+    }
+  }
+
+  const object = await c.env.MEDIA.get(asset.r2Key);
+  if (!object) {
+    return c.json({ error: "Media object missing in storage" }, 404);
+  }
+
+  return new Response(object.body, {
+    status: 200,
+    headers: {
+      "Content-Type": asset.mimeType,
+      "Cache-Control": "private, max-age=3600",
+    },
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Students & Full Student Breakdown (strictly scoped for PARENT)
 // ---------------------------------------------------------------------------
 
@@ -1013,6 +1474,7 @@ app.get("/api/students/:id", async (c) => {
     allTeksLinks,
     obsLinkRows,
     allObs,
+    allMediaRows,
   ] = await Promise.all([
     db.select().from(households).where(eq(households.id, student.householdId)).limit(1),
     student.classroomId
@@ -1026,6 +1488,7 @@ app.get("/api/students/:id", async (c) => {
     db.select().from(lessonTeksLinks),
     db.select().from(observationStudents).where(eq(observationStudents.studentId, studentId)),
     db.select().from(observations).orderBy(desc(observations.observedAt)),
+    db.select().from(mediaAssets).orderBy(asc(mediaAssets.createdAt)),
   ]);
 
   const classroom = classroomRows[0] ?? null;
@@ -1155,6 +1618,23 @@ app.get("/api/students/:id", async (c) => {
     }
   }
 
+  const mediaByObsDetail = new Map<
+    string,
+    Array<{ id: string; mediaType: string; mimeType: string; caption: string | null; url: string }>
+  >();
+  for (const m of allMediaRows) {
+    if (!m.observationId) continue;
+    const list = mediaByObsDetail.get(m.observationId) ?? [];
+    list.push({
+      id: m.id,
+      mediaType: m.mediaType,
+      mimeType: m.mimeType,
+      caption: m.caption,
+      url: `/api/media/${m.id}/file`,
+    });
+    mediaByObsDetail.set(m.observationId, list);
+  }
+
   const obsIdsForStudent = new Set(obsLinkRows.map((row) => row.observationId));
   const studentObservations = allObs
     .filter((o) => obsIdsForStudent.has(o.id))
@@ -1170,6 +1650,7 @@ app.get("/api/students/:id", async (c) => {
         observedAt: o.observedAt,
         authorId: o.authorId,
         lesson: lesson ? { id: lesson.id, title: lesson.title, area: lesson.area } : null,
+        media: mediaByObsDetail.get(o.id) ?? [],
       };
     });
 
@@ -1312,7 +1793,7 @@ app.get("/api/observations", async (c) => {
   const domain = c.req.query("domain")?.trim();
   const visibility = c.req.query("visibility")?.trim();
 
-  const [obsRows, linkRows, studentRows, classroomRows, curRows] = await Promise.all([
+  const [obsRows, linkRows, studentRows, classroomRows, curRows, mediaRows] = await Promise.all([
     classroomId
       ? db.select().from(observations).where(eq(observations.classroomId, classroomId)).orderBy(desc(observations.observedAt))
       : db.select().from(observations).orderBy(desc(observations.observedAt)),
@@ -1320,7 +1801,25 @@ app.get("/api/observations", async (c) => {
     db.select().from(students),
     db.select().from(classrooms),
     db.select().from(curriculumItems),
+    db.select().from(mediaAssets).orderBy(asc(mediaAssets.createdAt)),
   ]);
+
+  const mediaByObs = new Map<
+    string,
+    Array<{ id: string; mediaType: string; mimeType: string; caption: string | null; url: string }>
+  >();
+  for (const m of mediaRows) {
+    if (!m.observationId) continue;
+    const list = mediaByObs.get(m.observationId) ?? [];
+    list.push({
+      id: m.id,
+      mediaType: m.mediaType,
+      mimeType: m.mimeType,
+      caption: m.caption,
+      url: `/api/media/${m.id}/file`,
+    });
+    mediaByObs.set(m.observationId, list);
+  }
 
   const studentMap = new Map(studentRows.map((s) => [s.id, s]));
   const classroomMap = new Map(classroomRows.map((cls) => [cls.id, cls]));
@@ -1364,6 +1863,7 @@ app.get("/api/observations", async (c) => {
       authorId: o.authorId,
       students: studentsByObs.get(o.id) ?? [],
       lesson: lesson ? { id: lesson.id, title: lesson.title, area: lesson.area } : null,
+      media: mediaByObs.get(o.id) ?? [],
     };
   });
 
