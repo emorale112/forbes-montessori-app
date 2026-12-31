@@ -17,6 +17,7 @@ import {
   RotateCcw,
   Search,
   Send,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   UserPlus,
@@ -151,6 +152,13 @@ export function StudentsView({
   const [enrollmentError, setEnrollmentError] = useState<string | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [updatingObsId, setUpdatingObsId] = useState<string | null>(null);
+  const [showStudentFilters, setShowStudentFilters] = useState(false);
+  const [studentSort, setStudentSort] = useState<
+    "first_asc" | "last_asc" | "age_asc" | "age_desc" | "mastered_desc" | "classroom"
+  >("first_asc");
+  const [studentClassroomFilter, setStudentClassroomFilter] = useState("");
+  const [allergyOnly, setAllergyOnly] = useState(false);
+  const [needsLessonsOnly, setNeedsLessonsOnly] = useState(false);
 
   async function fetchArchivedStudents() {
     setLoadingArchived(true);
@@ -173,15 +181,61 @@ export function StudentsView({
 
   const activeRosterSource = rosterFilter === "ARCHIVED" ? archivedStudents : students;
 
+  const activeStudentFilterCount = useMemo(() => {
+    let n = 0;
+    if (studentSort !== "first_asc") n += 1;
+    if (studentClassroomFilter) n += 1;
+    if (allergyOnly) n += 1;
+    if (needsLessonsOnly) n += 1;
+    return n;
+  }, [studentSort, studentClassroomFilter, allergyOnly, needsLessonsOnly]);
+
+  function resetStudentFilters() {
+    setSearchQuery("");
+    setStudentSort("first_asc");
+    setStudentClassroomFilter("");
+    setAllergyOnly(false);
+    setNeedsLessonsOnly(false);
+  }
+
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return activeRosterSource;
-    return activeRosterSource.filter((s) =>
-      `${s.firstName} ${s.lastName} ${s.preferredName} ${s.householdName} ${s.classroomName} ${s.enrollmentStatus} ${s.allergyMedicalAlerts ?? ""}`
+    const list = activeRosterSource.filter((s) => {
+      if (studentClassroomFilter && s.classroomId !== studentClassroomFilter) return false;
+      if (allergyOnly && !s.allergyMedicalAlerts?.trim()) return false;
+      if (needsLessonsOnly) {
+        const totalLessons =
+          s.progressCounts.planned +
+          s.progressCounts.presented +
+          s.progressCounts.practiced +
+          s.progressCounts.mastered +
+          s.progressCounts.review;
+        if (totalLessons > 0) return false;
+      }
+      if (!q) return true;
+      return `${s.firstName} ${s.lastName} ${s.preferredName} ${s.householdName} ${s.classroomName} ${s.enrollmentStatus} ${s.allergyMedicalAlerts ?? ""}`
         .toLowerCase()
-        .includes(q)
-    );
-  }, [activeRosterSource, searchQuery]);
+        .includes(q);
+    });
+
+    const sorted = [...list];
+    if (studentSort === "first_asc") {
+      sorted.sort((a, b) => a.firstName.localeCompare(b.firstName) || a.lastName.localeCompare(b.lastName));
+    } else if (studentSort === "last_asc") {
+      sorted.sort((a, b) => a.lastName.localeCompare(b.lastName) || a.firstName.localeCompare(b.firstName));
+    } else if (studentSort === "age_asc") {
+      // Youngest first = most recent DOB first
+      sorted.sort((a, b) => (b.dateOfBirth ?? "").localeCompare(a.dateOfBirth ?? ""));
+    } else if (studentSort === "age_desc") {
+      // Oldest first = earliest DOB first (missing DOBs at end)
+      sorted.sort((a, b) => (a.dateOfBirth ?? "9999").localeCompare(b.dateOfBirth ?? "9999"));
+    } else if (studentSort === "mastered_desc") {
+      sorted.sort((a, b) => b.progressCounts.mastered - a.progressCounts.mastered || a.firstName.localeCompare(b.firstName));
+    } else if (studentSort === "classroom") {
+      sorted.sort((a, b) => a.classroomName.localeCompare(b.classroomName) || a.firstName.localeCompare(b.firstName));
+    }
+    return sorted;
+  }, [activeRosterSource, searchQuery, studentClassroomFilter, allergyOnly, needsLessonsOnly, studentSort]);
 
   async function openAddStudentModal() {
     setShowAddModal(true);
@@ -1675,33 +1729,128 @@ export function StudentsView({
         </div>
       </div>
 
-      {/* Active vs Archived & Alumni Toggle */}
-      <div className="flex items-center gap-2">
-        <div className="inline-flex rounded-xl bg-stone-100 p-1 border border-stone-200">
+      {/* Active vs Archived & Alumni Toggle + Advanced Filters Button */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex rounded-xl bg-stone-100 p-1 border border-stone-200">
+            <button
+              type="button"
+              onClick={() => setRosterFilter("ACTIVE")}
+              className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                rosterFilter === "ACTIVE"
+                  ? "bg-white text-sage-900 shadow-xs"
+                  : "text-sage-700/75 hover:text-sage-900"
+              }`}
+            >
+              Active Roster ({students.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setRosterFilter("ARCHIVED")}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                rosterFilter === "ARCHIVED"
+                  ? "bg-white text-sage-900 shadow-xs"
+                  : "text-sage-700/75 hover:text-sage-900"
+              }`}
+            >
+              <Archive className="h-3.5 w-3.5" />
+              Archived &amp; Alumni
+            </button>
+          </div>
+
           <button
             type="button"
-            onClick={() => setRosterFilter("ACTIVE")}
-            className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              rosterFilter === "ACTIVE"
-                ? "bg-white text-sage-900 shadow-xs"
-                : "text-sage-700/75 hover:text-sage-900"
+            onClick={() => setShowStudentFilters((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+              showStudentFilters || activeStudentFilterCount > 0
+                ? "bg-[#F8F4FC] border-[#5D1694]/40 text-[#481278]"
+                : "bg-white border-stone-200 text-sage-800 hover:bg-stone-50"
             }`}
           >
-            Active Roster ({students.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setRosterFilter("ARCHIVED")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-              rosterFilter === "ARCHIVED"
-                ? "bg-white text-sage-900 shadow-xs"
-                : "text-sage-700/75 hover:text-sage-900"
-            }`}
-          >
-            <Archive className="h-3.5 w-3.5" />
-            Archived &amp; Alumni
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Filters &amp; Sort
+            {activeStudentFilterCount > 0 && (
+              <span className="rounded-full bg-[#5D1694] text-white px-1.5 py-0.2 text-[10px] font-bold">
+                {activeStudentFilterCount}
+              </span>
+            )}
           </button>
         </div>
+
+        {showStudentFilters && (
+          <section className="rounded-2xl bg-white border border-stone-200 p-4 space-y-3 shadow-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-wider text-sage-700 mb-1">
+                  Sort By
+                </label>
+                <select
+                  value={studentSort}
+                  onChange={(e) => setStudentSort(e.target.value as typeof studentSort)}
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs font-medium text-sage-900"
+                >
+                  <option value="first_asc">First Name (A → Z)</option>
+                  <option value="last_asc">Last Name (A → Z)</option>
+                  <option value="age_asc">Age (Youngest → Oldest)</option>
+                  <option value="age_desc">Age (Oldest → Youngest)</option>
+                  <option value="mastered_desc">Most Lessons Mastered</option>
+                  <option value="classroom">Classroom (A → Z)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-wider text-sage-700 mb-1">
+                  Classroom
+                </label>
+                <select
+                  value={studentClassroomFilter}
+                  onChange={(e) => setStudentClassroomFilter(e.target.value)}
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs font-medium text-sage-900"
+                >
+                  <option value="">All Classrooms</option>
+                  {classrooms.map((cls) => (
+                    <option key={cls.id} value={cls.id}>
+                      {cls.name} ({cls.curriculumFramework})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100">
+              <div className="flex flex-wrap gap-2">
+                <label className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-3 py-1 text-xs font-medium text-sage-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={allergyOnly}
+                    onChange={(e) => setAllergyOnly(e.target.checked)}
+                    className="rounded border-stone-300 text-[#5D1694]"
+                  />
+                  Allergy / Medical Alerts Only
+                </label>
+                <label className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-3 py-1 text-xs font-medium text-sage-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={needsLessonsOnly}
+                    onChange={(e) => setNeedsLessonsOnly(e.target.checked)}
+                    className="rounded border-stone-300 text-[#5D1694]"
+                  />
+                  No Lessons Assigned Yet
+                </label>
+              </div>
+
+              {(activeStudentFilterCount > 0 || searchQuery.trim()) && (
+                <button
+                  type="button"
+                  onClick={resetStudentFilters}
+                  className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-3 py-1 text-xs font-semibold text-sage-800 hover:bg-stone-100 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Reset Filters
+                </button>
+              )}
+            </div>
+          </section>
+        )}
       </div>
 
       {loadingArchived && rosterFilter === "ARCHIVED" ? (

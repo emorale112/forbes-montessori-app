@@ -9,6 +9,7 @@ import {
   Plus,
   Save,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Upload,
   Users,
@@ -83,6 +84,9 @@ export function CurriculumView({
   const [areaFilter, setAreaFilter] = useState("");
   const [programFilter, setProgramFilter] = useState<string>(activeClassroom?.programId ?? "");
   const [query, setQuery] = useState("");
+  const [sortBy, setSortBy] = useState<"sequence" | "title_asc" | "title_desc" | "area" | "teks_first">("sequence");
+  const [teksFilter, setTeksFilter] = useState<"ALL" | "HAS_TEKS" | "NO_TEKS">("ALL");
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [groupByAlbum, setGroupByAlbum] = useState(true);
   const [expandedAlbums, setExpandedAlbums] = useState<Record<string, boolean>>({});
   const [showAddForm, setShowAddForm] = useState(false);
@@ -141,12 +145,63 @@ export function CurriculumView({
     setProgramFilter(activeClassroom?.programId ?? "");
   }, [activeClassroom?.id, activeClassroom?.programId]);
 
+  // Live counts per Subject Area within current level/layer filter (for friendly quick-pills)
+  const areaCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    let total = 0;
+    for (const item of items) {
+      if (programFilter && item.programId && item.programId !== programFilter) continue;
+      if (layerFilter && item.layer !== layerFilter) continue;
+      total += 1;
+      map.set(item.area, (map.get(item.area) ?? 0) + 1);
+    }
+    return { total, map };
+  }, [items, programFilter, layerFilter]);
+
+  const activeAdvancedCount = useMemo(() => {
+    let n = 0;
+    if (sortBy !== "sequence") n += 1;
+    if (layerFilter) n += 1;
+    if (teksFilter !== "ALL") n += 1;
+    if (programFilter && programFilter !== (activeClassroom?.programId ?? "")) n += 1;
+    return n;
+  }, [sortBy, layerFilter, teksFilter, programFilter, activeClassroom?.programId]);
+
+  const hasAnyCurriculumFilters = Boolean(
+    query.trim() || areaFilter || layerFilter || teksFilter !== "ALL" || sortBy !== "sequence" || programFilter !== (activeClassroom?.programId ?? "")
+  );
+
+  function resetCurriculumFilters() {
+    setQuery("");
+    setAreaFilter("");
+    setLayerFilter("");
+    setTeksFilter("ALL");
+    setSortBy("sequence");
+    setProgramFilter(activeClassroom?.programId ?? "");
+  }
+
+  function sortLessons(list: CurriculumItem[]): CurriculumItem[] {
+    if (sortBy === "sequence") return list;
+    const copy = [...list];
+    if (sortBy === "title_asc") return copy.sort((a, b) => a.title.localeCompare(b.title));
+    if (sortBy === "title_desc") return copy.sort((a, b) => b.title.localeCompare(a.title));
+    if (sortBy === "area") {
+      return copy.sort((a, b) => a.area.localeCompare(b.area) || a.title.localeCompare(b.title));
+    }
+    if (sortBy === "teks_first") {
+      return copy.sort((a, b) => b.teks.length - a.teks.length || a.title.localeCompare(b.title));
+    }
+    return copy;
+  }
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return items.filter((item) => {
+    const matched = items.filter((item) => {
       if (programFilter && item.programId && item.programId !== programFilter) return false;
       if (layerFilter && item.layer !== layerFilter) return false;
       if (areaFilter && item.area !== areaFilter) return false;
+      if (teksFilter === "HAS_TEKS" && item.teks.length === 0) return false;
+      if (teksFilter === "NO_TEKS" && item.teks.length > 0) return false;
       if (q) {
         const teksText = item.teks.map((t) => t.code).join(" ");
         return `${item.title} ${item.area} ${item.album ?? ""} ${item.description ?? ""} ${teksText}`
@@ -155,7 +210,9 @@ export function CurriculumView({
       }
       return true;
     });
-  }, [items, programFilter, layerFilter, areaFilter, query]);
+    return sortLessons(matched);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, programFilter, layerFilter, areaFilter, teksFilter, sortBy, query]);
 
   const groupedAlbums = useMemo(() => {
     const map = new Map<string, CurriculumItem[]>();
@@ -165,8 +222,30 @@ export function CurriculumView({
       list.push(item);
       map.set(key, list);
     }
-    return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
-  }, [filtered]);
+    const entries = Array.from(map.entries()).map(([albumName, albumItems]) => [
+      albumName,
+      sortLessons(albumItems),
+    ] as [string, CurriculumItem[]]);
+
+    if (sortBy === "title_desc") {
+      return entries.sort(([a], [b]) => b.localeCompare(a));
+    }
+    if (sortBy === "area") {
+      return entries.sort(([aName, aList], [bName, bList]) => {
+        const areaDiff = (aList[0]?.area ?? "").localeCompare(bList[0]?.area ?? "");
+        return areaDiff !== 0 ? areaDiff : aName.localeCompare(bName);
+      });
+    }
+    if (sortBy === "teks_first") {
+      return entries.sort(([, aList], [, bList]) => {
+        const aTeks = aList.filter((i) => i.teks.length > 0).length;
+        const bTeks = bList.filter((i) => i.teks.length > 0).length;
+        return bTeks - aTeks;
+      });
+    }
+    return entries.sort(([a], [b]) => a.localeCompare(b));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filtered, sortBy]);
 
   // Default to expanded if <= 3 albums, collapsed when more so the list stays uncluttered
   const isAlbumOpen = (albumName: string) => {
@@ -842,50 +921,97 @@ export function CurriculumView({
         </form>
       )}
 
-      {/* Filters + Album Grouping Toggle */}
+      {/* Beginner-Friendly Search + Quick Subject Pills + Collapsible Advanced Filters */}
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap gap-1.5">
-            {LAYER_TABS.map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setLayerFilter(tab.key)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-medium border transition-colors cursor-pointer ${
-                  layerFilter === tab.key
-                    ? "bg-sage-800 text-stone-50 border-sage-800"
-                    : "bg-white text-sage-800 border-stone-200 hover:bg-stone-50"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+        {/* Top Row: Search + Filters & Sort Toggle + View Toggle */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="h-4 w-4 text-sage-700/60 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search by lesson, album, or topic..."
+              className="w-full rounded-xl bg-white border border-stone-200 pl-9 pr-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#5D1694]/25"
+            />
           </div>
+
+          <button
+            type="button"
+            onClick={() => setShowAdvancedFilters((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+              showAdvancedFilters || activeAdvancedCount > 0
+                ? "bg-[#F8F4FC] border-[#5D1694]/40 text-[#481278]"
+                : "bg-white border-stone-200 text-sage-800 hover:bg-stone-50"
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Filters &amp; Sort
+            {activeAdvancedCount > 0 && (
+              <span className="rounded-full bg-[#5D1694] text-white px-1.5 py-0.2 text-[10px] font-bold">
+                {activeAdvancedCount}
+              </span>
+            )}
+          </button>
 
           <div className="inline-flex rounded-xl bg-white border border-stone-200 p-1">
             <button
               type="button"
-              onClick={() => setGroupByAlbum(false)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer ${
-                !groupByAlbum ? "bg-sage-100 text-sage-800" : "text-sage-700/70"
-              }`}
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-              Grid
-            </button>
-            <button
-              type="button"
               onClick={() => setGroupByAlbum(true)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium cursor-pointer ${
                 groupByAlbum ? "bg-sage-100 text-sage-800" : "text-sage-700/70"
               }`}
             >
               <FolderOpen className="h-3.5 w-3.5" />
               By Album
             </button>
+            <button
+              type="button"
+              onClick={() => setGroupByAlbum(false)}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium cursor-pointer ${
+                !groupByAlbum ? "bg-sage-100 text-sage-800" : "text-sage-700/70"
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              Grid
+            </button>
           </div>
         </div>
 
+        {/* Friendly Subject Area Quick-Pills with Live Counts */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setAreaFilter("")}
+            className={`rounded-full px-3 py-1.5 text-xs font-medium border transition-colors cursor-pointer ${
+              areaFilter === ""
+                ? "bg-sage-800 text-stone-50 border-sage-800"
+                : "bg-white text-sage-800 border-stone-200 hover:bg-stone-50"
+            }`}
+          >
+            All Areas ({areaCounts.total})
+          </button>
+          {areas.map((a) => {
+            const count = areaCounts.map.get(a) ?? 0;
+            if (count === 0 && areaFilter !== a) return null;
+            return (
+              <button
+                key={a}
+                type="button"
+                onClick={() => setAreaFilter(areaFilter === a ? "" : a)}
+                className={`rounded-full px-3 py-1.5 text-xs font-medium border transition-colors cursor-pointer ${
+                  areaFilter === a
+                    ? "bg-sage-800 text-stone-50 border-sage-800"
+                    : "bg-white text-sage-800 border-stone-200 hover:bg-stone-50"
+                }`}
+              >
+                {a} ({count})
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Classroom Auto-Level Banner */}
         {activeClassroom && programFilter === activeClassroom.programId && (
           <div className="rounded-xl bg-[#F8F4FC] border border-[#5D1694]/20 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#481278]">
             <span>
@@ -903,44 +1029,97 @@ export function CurriculumView({
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row gap-2">
-          <div className="relative flex-1">
-            <Search className="h-4 w-4 text-sage-700/60 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search lesson title, album, or TEKS code..."
-              className="w-full rounded-xl bg-white border border-stone-200 pl-9 pr-3 py-2 text-sm"
-            />
-          </div>
-          <select
-            value={programFilter}
-            onChange={(e) => setProgramFilter(e.target.value)}
-            aria-label="Filter by developmental level"
-            className="rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
-          >
-            <option value="">All Levels ({items.length})</option>
-            {programs.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} ({p.ageRange})
-              </option>
-            ))}
-          </select>
-          <select
-            value={areaFilter}
-            onChange={(e) => setAreaFilter(e.target.value)}
-            aria-label="Filter by Montessori area"
-            className="rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
-          >
-            <option value="">All Areas</option>
-            {areas.map((a) => (
-              <option key={a} value={a}>
-                {a}
-              </option>
-            ))}
-          </select>
-        </div>
+        {/* Collapsible Advanced Filters & Sort Panel */}
+        {showAdvancedFilters && (
+          <section className="rounded-2xl bg-white border border-stone-200 p-4 space-y-4 shadow-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-wider text-sage-700 mb-1">
+                  Sort By
+                </label>
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs font-medium text-sage-900"
+                >
+                  <option value="sequence">Album Sequence (Default)</option>
+                  <option value="title_asc">Lesson Title (A → Z)</option>
+                  <option value="title_desc">Lesson Title (Z → A)</option>
+                  <option value="area">Subject Area (A → Z)</option>
+                  <option value="teks_first">Texas TEKS Aligned First</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-wider text-sage-700 mb-1">
+                  Developmental Level
+                </label>
+                <select
+                  value={programFilter}
+                  onChange={(e) => setProgramFilter(e.target.value)}
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs font-medium text-sage-900"
+                >
+                  <option value="">All Levels ({items.length})</option>
+                  {programs.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.ageRange})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-wider text-sage-700 mb-1">
+                  Texas TEKS Alignment
+                </label>
+                <select
+                  value={teksFilter}
+                  onChange={(e) => setTeksFilter(e.target.value as typeof teksFilter)}
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs font-medium text-sage-900"
+                >
+                  <option value="ALL">Show All Lessons</option>
+                  <option value="HAS_TEKS">With TEKS Standards Only</option>
+                  <option value="NO_TEKS">Without TEKS Links Yet</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-stone-100">
+              <div className="space-y-1">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-sage-700">
+                  Library Layer
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {LAYER_TABS.map((tab) => (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setLayerFilter(tab.key)}
+                      className={`rounded-full px-3 py-1 text-xs font-medium border transition-colors cursor-pointer ${
+                        layerFilter === tab.key
+                          ? "bg-[#5D1694] text-white border-[#5D1694]"
+                          : "bg-stone-50 text-sage-800 border-stone-200 hover:bg-stone-100"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {hasAnyCurriculumFilters && (
+                <button
+                  type="button"
+                  onClick={resetCurriculumFilters}
+                  className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-sage-800 hover:bg-stone-100 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Reset All Filters
+                </button>
+              )}
+            </div>
+          </section>
+        )}
       </div>
 
       {/* Collapsible Albums OR Flat Grid */}

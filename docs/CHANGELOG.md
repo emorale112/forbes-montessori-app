@@ -4,7 +4,14 @@
 
 ---
 
-## 2026-12-31 — Smarter Scope & Sequence CSV Importer (Auto-Level & Preview Checklist) *(latest)*
+## 2026-12-31 — Beginner-Friendly Views with Collapsible Advanced Filters & Sort *(latest)*
+- **Changed (Curriculum & Albums):** Simplified the default bar to one search box, **Subject Area quick-pills with live lesson counts**, and a 1-tap **`Filters & Sort`** button (with active-filter badge) revealing **Sort By** (*Album Sequence*, *A→Z*, *Z→A*, *Subject Area*, *TEKS Aligned First*), **Developmental Level**, **Library Layer**, and **Texas TEKS** filters.
+- **Changed (Students Directory):** Added a collapsible **`Filters & Sort`** panel with sorting (*First/Last Name*, *Age Youngest/Oldest*, *Most Lessons Mastered*, *Classroom*), Classroom filter, and quick toggles (*Allergy / Medical Alerts Only*, *No Lessons Assigned Yet*).
+- **Changed (Observations Archive):** Added friendly 1-tap quick pills (*All*, *Internal Only*, *Drafts*, *Shared with Parents*, *Photos & Videos Only*) and a collapsible **`Filters & Sort`** panel (*Newest/Oldest/Media First*, *Child*, *Topic*, and *General vs. Lesson-Linked*).
+
+---
+
+## 2026-12-31 — Smarter Scope & Sequence CSV Importer (Auto-Level & Preview Checklist) (`4f51b46`)
 - **Added:** **Auto-level detection** per CSV row (recognizes `Program`, `Level`, `Age`, `Cycle`, or `Grade` columns with Montessori aliases like *Toddler/0–3*, *Primary/3–6*, *Lower El/6–9*, and *Upper El/9–12*).
 - **Added:** **Searchable Preview Checklist** with checkboxes, **`Select All` / `Select None` / `Skip Duplicates`** quick actions, and live **`Already in library`** badges (duplicates auto-unchecked by default).
 - **Changed:** Increased `POST /api/curriculum/import` batch capacity from **500 to 2,000 lessons** per upload.

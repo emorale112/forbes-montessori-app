@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Lock, PenSquare, Search, Send, X } from "lucide-react";
+import { Lock, PenSquare, Search, Send, SlidersHorizontal, X } from "lucide-react";
 import type { ObservationItem, ObservationVisibility, StudentSummary } from "../types.ts";
 
 interface ObservationsViewProps {
@@ -25,6 +25,10 @@ export function ObservationsView({
   const [filterDomain, setFilterDomain] = useState<string>("");
   const [filterStudentId, setFilterStudentId] = useState<string>("");
   const [filterVisibility, setFilterVisibility] = useState<string>("");
+  const [filterType, setFilterType] = useState<"ALL" | "GENERAL" | "LESSON">("ALL");
+  const [mediaOnly, setMediaOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<"newest" | "oldest" | "media_first">("newest");
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [updatingObsId, setUpdatingObsId] = useState<string | null>(null);
 
@@ -46,10 +50,25 @@ export function ObservationsView({
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [searchQuery, filterDomain, filterStudentId, filterVisibility]);
+  }, [searchQuery, filterDomain, filterStudentId, filterVisibility, filterType, mediaOnly, sortBy]);
+
+  const activeAdvancedCount = useMemo(() => {
+    let n = 0;
+    if (filterDomain) n += 1;
+    if (filterStudentId) n += 1;
+    if (filterType !== "ALL") n += 1;
+    if (sortBy !== "newest") n += 1;
+    return n;
+  }, [filterDomain, filterStudentId, filterType, sortBy]);
 
   const hasFilters = Boolean(
-    searchQuery.trim() || filterDomain || filterStudentId || filterVisibility
+    searchQuery.trim() ||
+      filterDomain ||
+      filterStudentId ||
+      filterVisibility ||
+      filterType !== "ALL" ||
+      mediaOnly ||
+      sortBy !== "newest"
   );
 
   function clearFilters() {
@@ -57,16 +76,22 @@ export function ObservationsView({
     setFilterDomain("");
     setFilterStudentId("");
     setFilterVisibility("");
+    setFilterType("ALL");
+    setMediaOnly(false);
+    setSortBy("newest");
   }
 
   const filteredObservations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return observations.filter((obs) => {
+    const list = observations.filter((obs) => {
       if (filterDomain && !obs.domains.includes(filterDomain)) return false;
       if (filterStudentId && !(obs.students ?? []).some((s) => s.id === filterStudentId)) {
         return false;
       }
       if (filterVisibility && obs.visibility !== filterVisibility) return false;
+      if (filterType === "GENERAL" && obs.lesson) return false;
+      if (filterType === "LESSON" && !obs.lesson) return false;
+      if (mediaOnly && (obs.media ?? []).length === 0) return false;
       if (q) {
         const studentNames = (obs.students ?? [])
           .map((s) => `${s.firstName} ${s.lastName} ${s.preferredName}`)
@@ -76,7 +101,21 @@ export function ObservationsView({
       }
       return true;
     });
-  }, [observations, searchQuery, filterDomain, filterStudentId, filterVisibility]);
+
+    const sorted = [...list];
+    if (sortBy === "oldest") {
+      sorted.sort((a, b) => a.observedAt.localeCompare(b.observedAt));
+    } else if (sortBy === "media_first") {
+      sorted.sort(
+        (a, b) =>
+          (b.media?.length ?? 0) - (a.media?.length ?? 0) ||
+          b.observedAt.localeCompare(a.observedAt)
+      );
+    } else {
+      sorted.sort((a, b) => b.observedAt.localeCompare(a.observedAt));
+    }
+    return sorted;
+  }, [observations, searchQuery, filterDomain, filterStudentId, filterVisibility, filterType, mediaOnly, sortBy]);
 
   const visibleObservations = filteredObservations.slice(0, visibleCount);
   const remainingCount = Math.max(0, filteredObservations.length - visibleObservations.length);
@@ -101,75 +140,156 @@ export function ObservationsView({
         </button>
       </div>
 
-      {/* Search & Filter Bar */}
-      <section className="rounded-2xl bg-white border border-stone-200 p-4 space-y-3">
-        <div className="relative">
-          <Search className="h-4 w-4 text-sage-700/60 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search notes, student names, lessons, or topics..."
-            className="w-full rounded-xl bg-stone-50 border border-stone-200 pl-9 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#5D1694]/25"
-          />
+      {/* Simple Search + 1-Tap Quick Pills + Collapsible Advanced Filters */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-[220px]">
+            <Search className="h-4 w-4 text-sage-700/60 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search notes, student names, lessons, or topics..."
+              className="w-full rounded-xl bg-white border border-stone-200 pl-9 pr-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#5D1694]/25"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowAdvancedFilters((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
+              showAdvancedFilters || activeAdvancedCount > 0
+                ? "bg-[#F8F4FC] border-[#5D1694]/40 text-[#481278]"
+                : "bg-white border-stone-200 text-sage-800 hover:bg-stone-50"
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Filters &amp; Sort
+            {activeAdvancedCount > 0 && (
+              <span className="rounded-full bg-[#5D1694] text-white px-1.5 py-0.2 text-[10px] font-bold">
+                {activeAdvancedCount}
+              </span>
+            )}
+          </button>
         </div>
 
-        <div className="flex flex-wrap gap-2 items-center">
-          <select
-            value={filterStudentId}
-            onChange={(e) => setFilterStudentId(e.target.value)}
-            aria-label="Filter by student"
-            className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs font-medium text-sage-900"
-          >
-            <option value="">All Children</option>
-            {students.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.preferredName} {s.lastName}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={filterDomain}
-            onChange={(e) => setFilterDomain(e.target.value)}
-            aria-label="Filter by developmental topic"
-            className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs font-medium text-sage-900"
-          >
-            <option value="">All Topics</option>
-            {domains.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={filterVisibility}
-            onChange={(e) => setFilterVisibility(e.target.value)}
-            aria-label="Filter by visibility"
-            className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs font-medium text-sage-900"
-          >
-            <option value="">All Visibility</option>
-            <option value="PUBLISHED">Published</option>
-            <option value="DRAFT_PARENTS">Draft for Parents</option>
-            <option value="INTERNAL">Internal Only</option>
-          </select>
-
-          {hasFilters && (
+        {/* Friendly 1-Tap Quick Pills */}
+        <div className="flex flex-wrap gap-1.5 items-center">
+          {[
+            { value: "", label: "All" },
+            { value: "INTERNAL", label: "Internal Only" },
+            { value: "DRAFT_PARENTS", label: "Drafts" },
+            { value: "PUBLISHED", label: "Shared with Parents" },
+          ].map((pill) => (
             <button
+              key={pill.value || "all"}
               type="button"
-              onClick={clearFilters}
-              className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs font-medium text-sage-700 hover:bg-stone-100 cursor-pointer"
+              onClick={() => setFilterVisibility(pill.value)}
+              className={`rounded-full px-3 py-1.5 text-xs font-medium border transition-colors cursor-pointer ${
+                filterVisibility === pill.value
+                  ? "bg-sage-800 text-stone-50 border-sage-800"
+                  : "bg-white text-sage-800 border-stone-200 hover:bg-stone-50"
+              }`}
             >
-              <X className="h-3.5 w-3.5" />
-              Clear filters
+              {pill.label}
             </button>
-          )}
-
+          ))}
+          <button
+            type="button"
+            onClick={() => setMediaOnly((prev) => !prev)}
+            className={`rounded-full px-3 py-1.5 text-xs font-medium border transition-colors cursor-pointer ${
+              mediaOnly
+                ? "bg-[#5D1694] text-white border-[#5D1694]"
+                : "bg-white text-sage-800 border-stone-200 hover:bg-stone-50"
+            }`}
+          >
+            Photos &amp; Videos Only
+          </button>
           <span className="ml-auto text-xs text-sage-700/80">
             Showing {visibleObservations.length} of {filteredObservations.length}
           </span>
         </div>
+
+        {showAdvancedFilters && (
+          <div className="rounded-2xl bg-white border border-stone-200 p-4 space-y-3 shadow-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-wider text-sage-700 mb-1">
+                  Sort By
+                </label>
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs font-medium text-sage-900"
+                >
+                  <option value="newest">Newest First (Default)</option>
+                  <option value="oldest">Oldest First</option>
+                  <option value="media_first">Photos &amp; Videos First</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-wider text-sage-700 mb-1">
+                  Child
+                </label>
+                <select
+                  value={filterStudentId}
+                  onChange={(e) => setFilterStudentId(e.target.value)}
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs font-medium text-sage-900"
+                >
+                  <option value="">All Children</option>
+                  {students.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.preferredName} {s.lastName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-wider text-sage-700 mb-1">
+                  Developmental Topic
+                </label>
+                <select
+                  value={filterDomain}
+                  onChange={(e) => setFilterDomain(e.target.value)}
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs font-medium text-sage-900"
+                >
+                  <option value="">All Topics</option>
+                  {domains.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-wider text-sage-700 mb-1">
+                  Observation Type
+                </label>
+                <select
+                  value={filterType}
+                  onChange={(e) => setFilterType(e.target.value as typeof filterType)}
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-xs font-medium text-sage-900"
+                >
+                  <option value="ALL">All Types</option>
+                  <option value="GENERAL">General Notes Only</option>
+                  <option value="LESSON">Lesson-Linked Only</option>
+                </select>
+              </div>
+            </div>
+
+            {hasFilters && (
+              <div className="flex justify-end pt-1 border-t border-stone-100">
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="inline-flex items-center gap-1 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold text-sage-800 hover:bg-stone-100 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Clear All Filters
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Observations Feed */}

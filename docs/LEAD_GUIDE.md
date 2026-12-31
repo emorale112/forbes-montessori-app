@@ -166,7 +166,8 @@ Open **Curriculum & TEKS** to manage the school's 3-layer curriculum:
 3. **Custom Student Lessons** — individualized works created for a specific child.
 
 ### Key Tools
-- **Classroom-Aware Level Filter:** Selecting a classroom in the sidebar/top bar **automatically filters Curriculum** to that room's developmental level (e.g., *Olive Primary → Primary 3–6*). Tap **Show All Levels** or use the Level dropdown anytime to browse the full school catalog.
+- **Beginner-Friendly Search & Quick Pills:** Every main list (**Curriculum & Albums**, **Students**, and **Observations**) starts calm and simple—just a search bar and 1-tap pills (like Subject Areas with live counts, or *Internal / Drafts / Published / Photos & Videos Only*). Tap **`Filters & Sort`** whenever you want advanced sorting (A→Z, age, most lessons mastered, TEKS-first, oldest-first) or deeper filtering.
+- **Classroom-Aware Level Filter:** Selecting a classroom in the sidebar/top bar **automatically filters Curriculum** to that room's developmental level (e.g., *Olive Primary → Primary 3–6*). Tap **Show All Levels** or open **`Filters & Sort`** anytime to browse the full school catalog.
 - **Collapsible Albums & Grid Toggle:** Defaults to clean **collapsible Album Accordions** with **Expand All / Collapse All** controls and compact rows so dozens of lessons never feel cluttered. You can still switch to **Grid** view anytime.
 - **Clickable Lesson Detail Drawer:** Tap any lesson to open 3 tabs:
   - *Roster & Group Batch Assign* — update multiple students' progress for that lesson at once.

@@ -438,8 +438,27 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Smarter Scope & Sequence CSV Importer (Auto-Level & Preview Checklist)",
+    title: "Beginner-Friendly Views with Collapsible Advanced Filters & Sort",
     commit: "latest",
+    items: [
+      {
+        type: "Changed",
+        text: "Curriculum & Albums now leads with live-count Subject Area quick-pills and a collapsible Filters & Sort panel (Sequence, A–Z, Area, TEKS-first, Level, Layer, TEKS status).",
+      },
+      {
+        type: "Changed",
+        text: "Students Directory adds a collapsible Filters & Sort panel (Name, Age, Mastered Lessons, Classroom, Allergy Alerts Only, No Lessons Yet).",
+      },
+      {
+        type: "Changed",
+        text: "Observations Archive adds 1-tap quick pills (All, Internal, Drafts, Shared, Photos & Videos Only) plus collapsible sorting and Child/Topic/Type filters.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Smarter Scope & Sequence CSV Importer (Auto-Level & Preview Checklist)",
+    commit: "4f51b46",
     items: [
       {
         type: "Added",
