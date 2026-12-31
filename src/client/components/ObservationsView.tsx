@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, ImagePlus, Mic, MicOff, Send, X } from "lucide-react";
+import { CheckCircle2, ImagePlus, Mic, MicOff, PenTool, Send, X } from "lucide-react";
+import { HandwritingPad } from "./HandwritingPad.tsx";
 import type {
   CurriculumItem,
   ObservationItem,
@@ -63,6 +64,7 @@ export function ObservationsView({
   // Optional Voice-to-Text
   const [isListening, setIsListening] = useState(false);
   const [speechSupported, setSpeechSupported] = useState(false);
+  const [showHandwritingPad, setShowHandwritingPad] = useState(false);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
 
   useEffect(() => {
@@ -310,39 +312,76 @@ export function ObservationsView({
         </div>
 
         <div>
-          <div className="flex items-center justify-between mb-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
             <label
               htmlFor="obs-body"
               className="text-xs font-semibold uppercase tracking-wide text-sage-700"
             >
               3. Observation Note
             </label>
-            <button
-              type="button"
-              onClick={toggleVoiceCapture}
-              title={
-                speechSupported
-                  ? "Dictate observation"
-                  : "Voice dictation not supported in this browser"
-              }
-              className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium border cursor-pointer ${
-                isListening
-                  ? "bg-red-50 text-red-700 border-red-200"
-                  : "bg-stone-50 text-sage-800 border-stone-200 hover:bg-stone-100"
-              }`}
-            >
-              {isListening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
-              {isListening ? "Stop dictation" : "Voice-to-Text"}
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setShowHandwritingPad((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium border cursor-pointer ${
+                  showHandwritingPad
+                    ? "bg-sage-800 text-white border-sage-800"
+                    : "bg-stone-50 text-sage-800 border-stone-200 hover:bg-stone-100"
+                }`}
+              >
+                <PenTool className="h-3.5 w-3.5" />
+                {showHandwritingPad ? "Hide Stylus Pad" : "Handwrite (Stylus)"}
+              </button>
+              <button
+                type="button"
+                onClick={toggleVoiceCapture}
+                title={
+                  speechSupported
+                    ? "Dictate observation"
+                    : "Voice dictation not supported in this browser"
+                }
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium border cursor-pointer ${
+                  isListening
+                    ? "bg-red-50 text-red-700 border-red-200"
+                    : "bg-stone-50 text-sage-800 border-stone-200 hover:bg-stone-100"
+                }`}
+              >
+                {isListening ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
+                {isListening ? "Stop dictation" : "Voice-to-Text"}
+              </button>
+            </div>
           </div>
           <textarea
             id="obs-body"
             rows={3}
             value={body}
             onChange={(e) => setBody(e.target.value)}
-            placeholder="Capture social-emotional growth, independence, peer interactions, or work habits..."
+            placeholder="Type, dictate, or use Apple Pencil Scribble / Stylus Pad..."
             className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-sage-800/30"
           />
+          {showHandwritingPad && (
+            <div className="mt-2.5">
+              <HandwritingPad
+                onTranscribed={(text) => {
+                  setBody((prev) => (prev ? `${prev}\n${text}` : text));
+                  setFeedback({
+                    type: "ok",
+                    text: "Handwriting converted to text and added to your note!",
+                  });
+                }}
+                onAttachImage={(file) => {
+                  setStagedMedia((prev) => [
+                    ...prev,
+                    { file, previewUrl: URL.createObjectURL(file), isVideo: false },
+                  ]);
+                  setFeedback({
+                    type: "ok",
+                    text: "Handwritten note attached as an image (saves to private R2).",
+                  });
+                }}
+              />
+            </div>
+          )}
         </div>
 
         {/* Private Photo / Video Upload */}

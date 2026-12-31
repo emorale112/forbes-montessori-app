@@ -996,4 +996,193 @@ phase2.post("/students/:id/report-draft", async (c) => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// Bulk Scope & Sequence Importer (CSV / Paste — Staff Only)
+// ---------------------------------------------------------------------------
+
+const ALLOWED_IMPORT_LAYERS = [
+  "STANDARD_AMI",
+  "STANDARD_NAMC",
+  "FORBES_SHARED",
+  "CUSTOM_STUDENT",
+] as const;
+
+phase2.post("/curriculum/import", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  const body = await c.req.json<{
+    items?: Array<{
+      title?: string;
+      area?: string;
+      album?: string;
+      programId?: string | null;
+      layer?: string;
+      description?: string;
+      parentFriendlySummary?: string;
+    }>;
+    defaults?: {
+      area?: string;
+      album?: string;
+      programId?: string | null;
+      layer?: string;
+    };
+  }>();
+
+  const rawItems = body.items ?? [];
+  if (!Array.isArray(rawItems) || rawItems.length === 0) {
+    return c.json({ error: "Provide at least one lesson item to import." }, 400);
+  }
+  if (rawItems.length > 500) {
+    return c.json({ error: "Please import up to 500 lessons at a time." }, 400);
+  }
+
+  const defaultArea = body.defaults?.area?.trim() || "Practical Life";
+  const defaultAlbum = body.defaults?.album?.trim() || null;
+  const defaultProgramId = body.defaults?.programId?.trim() || null;
+  const defaultLayerRaw = (body.defaults?.layer ?? "FORBES_SHARED").toUpperCase();
+  const defaultLayer = ALLOWED_IMPORT_LAYERS.includes(
+    defaultLayerRaw as (typeof ALLOWED_IMPORT_LAYERS)[number]
+  )
+    ? defaultLayerRaw
+    : "FORBES_SHARED";
+
+  const db = drizzle(c.env.DB);
+  const existingRows = await db
+    .select({
+      title: curriculumItems.title,
+      area: curriculumItems.area,
+      programId: curriculumItems.programId,
+    })
+    .from(curriculumItems);
+
+  const dedupeKey = (title: string, area: string, programId: string | null) =>
+    `${title.trim().toLowerCase()}|${area.trim().toLowerCase()}|${programId ?? ""}`;
+
+  const seen = new Set(existingRows.map((r) => dedupeKey(r.title, r.area, r.programId)));
+  const now = new Date().toISOString();
+  const toInsert: D1PreparedStatement[] = [];
+  let skippedDuplicates = 0;
+
+  rawItems.forEach((raw, idx) => {
+    const title = raw.title?.trim();
+    if (!title) return;
+    const area = raw.area?.trim() || defaultArea;
+    const programId = raw.programId !== undefined ? raw.programId?.trim() || null : defaultProgramId;
+    const key = dedupeKey(title, area, programId);
+    if (seen.has(key)) {
+      skippedDuplicates += 1;
+      return;
+    }
+    seen.add(key);
+
+    const layerRaw = (raw.layer ?? defaultLayer).toUpperCase();
+    const layer = ALLOWED_IMPORT_LAYERS.includes(
+      layerRaw as (typeof ALLOWED_IMPORT_LAYERS)[number]
+    )
+      ? layerRaw
+      : defaultLayer;
+
+    const album = raw.album?.trim() || defaultAlbum || `${area} Album`;
+    const description = raw.description?.trim() || null;
+    const parentFriendlySummary = raw.parentFriendlySummary?.trim() || null;
+
+    toInsert.push(
+      c.env.DB
+        .prepare(
+          "INSERT INTO curriculum_items (id, program_id, layer, area, album, title, description, parent_friendly_summary, sort_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        )
+        .bind(createId("cur"), programId, layer, area, album, title, description, parentFriendlySummary, 100 + idx, now)
+    );
+  });
+
+  // Insert in chunks of 50 to stay safely within D1 batch limits
+  for (let i = 0; i < toInsert.length; i += 50) {
+    await c.env.DB.batch(toInsert.slice(i, i + 50));
+  }
+
+  return c.json(
+    {
+      importedCount: toInsert.length,
+      skippedDuplicates,
+      totalReceived: rawItems.length,
+    },
+    201
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Stylus Handwriting-to-Text OCR (Cloudflare Workers AI — Private Edge)
+// ---------------------------------------------------------------------------
+
+phase2.post("/ocr/handwriting", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  if (!c.env.AI) {
+    return c.json(
+      {
+        error:
+          "Handwriting-to-text OCR requires the live Cloudflare Workers AI binding. You can still attach your handwritten note as an image.",
+      },
+      503
+    );
+  }
+
+  const body = await c.req.json<{ imageDataUrl?: string }>();
+  const dataUrl = body.imageDataUrl?.trim() ?? "";
+  const match = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/);
+  if (!match) {
+    return c.json({ error: "Invalid image data URL." }, 400);
+  }
+
+  const base64 = match[2];
+  if (base64.length > 7_000_000) {
+    return c.json({ error: "Handwriting image is too large (max ~5 MB)." }, 400);
+  }
+
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+
+  try {
+    const result = await c.env.AI.run("@cf/meta/llama-3.2-11b-vision-instruct", {
+      prompt:
+        "Transcribe the handwritten classroom observation note in this image into clean, accurate plain text. Fix obvious spacing, keep the author's exact meaning, and return ONLY the transcribed text with no preamble or commentary.",
+      image: Array.from(bytes),
+      max_tokens: 512,
+    });
+
+    let text = "";
+    if (typeof result === "string") {
+      text = result;
+    } else if (result && typeof result === "object") {
+      const obj = result as { response?: unknown; text?: unknown };
+      if (typeof obj.response === "string") text = obj.response;
+      else if (typeof obj.text === "string") text = obj.text;
+    }
+
+    text = text.trim();
+    if (!text) {
+      return c.json({ error: "No handwriting text detected. Try writing slightly larger." }, 422);
+    }
+
+    return c.json({ text });
+  } catch (err) {
+    return c.json(
+      {
+        error:
+          err instanceof Error
+            ? `OCR failed: ${err.message}`
+            : "Handwriting conversion failed. You can still attach it as an image.",
+      },
+      502
+    );
+  }
+});
+
 export { inArray };

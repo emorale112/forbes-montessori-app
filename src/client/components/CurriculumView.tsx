@@ -8,6 +8,7 @@ import {
   Save,
   Search,
   Sparkles,
+  Upload,
   Users,
   X,
 } from "lucide-react";
@@ -77,6 +78,14 @@ export function CurriculumView({
   const [query, setQuery] = useState("");
   const [groupByAlbum, setGroupByAlbum] = useState(false);
   const [showAddForm, setShowAddForm] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importText, setImportText] = useState("");
+  const [importProgramId, setImportProgramId] = useState(programs[1]?.id ?? "");
+  const [importLayer, setImportLayer] = useState("FORBES_SHARED");
+  const [importDefaultArea, setImportDefaultArea] = useState("Practical Life");
+  const [importDefaultAlbum, setImportDefaultAlbum] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
 
   // Add supplemental lesson state
   const [title, setTitle] = useState("");
@@ -332,6 +341,149 @@ export function CurriculumView({
     }
   }
 
+  function parseCsvRow(line: string, delimiter: string): string[] {
+    const out: string[] = [];
+    let current = "";
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i += 1) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          current += '"';
+          i += 1;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (ch === delimiter && !inQuotes) {
+        out.push(current.trim());
+        current = "";
+      } else {
+        current += ch;
+      }
+    }
+    out.push(current.trim());
+    return out;
+  }
+
+  const parsedImportItems = useMemo(() => {
+    const raw = importText.trim();
+    if (!raw) return [];
+    const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length === 0) return [];
+
+    const sample = lines[0];
+    const hasTabs = sample.includes("\t");
+    const hasCommas = sample.includes(",");
+    const delimiter = hasTabs ? "\t" : hasCommas ? "," : "";
+
+    if (!delimiter) {
+      // Plain list: 1 lesson title per line
+      return lines.map((line) => ({
+        title: line.replace(/^[-*•\d.)\s]+/, "").trim(),
+        area: importDefaultArea,
+        album: importDefaultAlbum.trim() || undefined,
+      })).filter((i) => Boolean(i.title));
+    }
+
+    const firstRow = parseCsvRow(lines[0], delimiter).map((h) => h.toLowerCase());
+    const looksLikeHeader = firstRow.some((h) =>
+      ["title", "lesson", "work", "material", "name", "area", "subject", "album", "sequence"].some((kw) =>
+        h.includes(kw)
+      )
+    );
+
+    let titleIdx = 0;
+    let areaIdx = -1;
+    let albumIdx = -1;
+    let descIdx = -1;
+    let parentIdx = -1;
+    let startRow = 0;
+
+    if (looksLikeHeader) {
+      startRow = 1;
+      titleIdx = firstRow.findIndex((h) => ["title", "lesson", "work", "material", "name"].some((kw) => h.includes(kw)));
+      if (titleIdx === -1) titleIdx = 0;
+      areaIdx = firstRow.findIndex((h) => ["area", "subject", "category"].some((kw) => h.includes(kw)));
+      albumIdx = firstRow.findIndex((h) => ["album", "sequence", "unit", "binder"].some((kw) => h.includes(kw)));
+      descIdx = firstRow.findIndex((h) => ["description", "notes", "summary", "presentation"].some((kw) => h.includes(kw)));
+      parentIdx = firstRow.findIndex((h) => h.includes("parent"));
+    } else if (firstRow.length >= 2) {
+      // Assume Area, Lesson or Lesson, Area fallback: default Col 0 = Area if Col 1 exists? Keep Col 0 = Title, Col 1 = Area, Col 2 = Album
+      titleIdx = 0;
+      areaIdx = 1;
+      albumIdx = firstRow.length >= 3 ? 2 : -1;
+    }
+
+    const results: Array<{
+      title: string;
+      area: string;
+      album?: string;
+      description?: string;
+      parentFriendlySummary?: string;
+    }> = [];
+
+    for (let i = startRow; i < lines.length; i += 1) {
+      const cols = parseCsvRow(lines[i], delimiter);
+      const t = (cols[titleIdx] ?? "").trim();
+      if (!t) continue;
+      results.push({
+        title: t,
+        area: (areaIdx >= 0 ? cols[areaIdx] : "")?.trim() || importDefaultArea,
+        album: (albumIdx >= 0 ? cols[albumIdx] : "")?.trim() || importDefaultAlbum.trim() || undefined,
+        description: (descIdx >= 0 ? cols[descIdx] : "")?.trim() || undefined,
+        parentFriendlySummary: (parentIdx >= 0 ? cols[parentIdx] : "")?.trim() || undefined,
+      });
+    }
+    return results;
+  }, [importText, importDefaultArea, importDefaultAlbum]);
+
+  async function handleCsvFilePicked(file: File | null) {
+    if (!file) return;
+    const text = await file.text();
+    setImportText(text);
+    setImportError(null);
+  }
+
+  async function handleConfirmImport() {
+    if (parsedImportItems.length === 0) return;
+    setImporting(true);
+    setImportError(null);
+    try {
+      const res = await fetch("/api/curriculum/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: parsedImportItems,
+          defaults: {
+            programId: importProgramId || null,
+            layer: importLayer,
+            area: importDefaultArea,
+            album: importDefaultAlbum.trim() || undefined,
+          },
+        }),
+      });
+      const data = (await res.json()) as {
+        importedCount?: number;
+        skippedDuplicates?: number;
+        error?: string;
+      };
+      if (!res.ok) throw new Error(data.error ?? "Import failed");
+      setShowImportModal(false);
+      setImportText("");
+      setMessage(
+        `Imported ${data.importedCount ?? 0} new lesson(s)` +
+          ((data.skippedDuplicates ?? 0) > 0
+            ? ` (${data.skippedDuplicates} duplicate(s) skipped).`
+            : "!")
+      );
+      onCreated();
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : "Could not import lessons.");
+    } finally {
+      setImporting(false);
+    }
+  }
+
   function renderLessonCard(item: CurriculumItem) {
     const badge = layerBadge(item.layer);
     return (
@@ -403,14 +555,27 @@ export function CurriculumView({
             Click any lesson to view classroom mastery, batch-assign a group presentation, edit notes, or link Texas TEKS standards.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowAddForm((prev) => !prev)}
-          className="inline-flex items-center gap-2 rounded-xl bg-sage-800 px-4 py-2.5 text-sm font-medium text-stone-50 hover:bg-sage-700 shrink-0 cursor-pointer"
-        >
-          {showAddForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-          {showAddForm ? "Close" : "Add Supplemental Lesson"}
-        </button>
+        <div className="flex flex-wrap gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setShowImportModal(true);
+              setImportError(null);
+            }}
+            className="inline-flex items-center gap-2 rounded-xl bg-white border border-stone-200 px-3.5 py-2.5 text-sm font-medium text-sage-900 hover:bg-sage-100 cursor-pointer"
+          >
+            <Upload className="h-4 w-4 text-sage-800" />
+            Import Scope &amp; Sequence
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowAddForm((prev) => !prev)}
+            className="inline-flex items-center gap-2 rounded-xl bg-sage-800 px-4 py-2.5 text-sm font-medium text-stone-50 hover:bg-sage-700 cursor-pointer"
+          >
+            {showAddForm ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+            {showAddForm ? "Close" : "Add Lesson"}
+          </button>
+        </div>
       </div>
 
       {message && (
@@ -598,6 +763,172 @@ export function CurriculumView({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {filtered.map(renderLessonCard)}
+        </div>
+      )}
+
+      {/* Bulk Scope & Sequence Importer Modal */}
+      {showImportModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#26133B]/45 backdrop-blur-xs p-4">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white border border-stone-200 border-t-4 border-t-[#EDD015] p-5 sm:p-6 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold text-sage-900">
+                  Import Scope &amp; Sequence
+                </h2>
+                <p className="text-xs text-sage-700/85 mt-0.5">
+                  Upload a CSV file or paste directly from Excel, Google Sheets, or a plain bullet list. Duplicates are skipped automatically.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowImportModal(false)}
+                className="rounded-lg p-1 text-sage-700 hover:bg-stone-100 cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+              <div>
+                <label className="block text-[10px] font-semibold uppercase text-sage-700 mb-1">
+                  Default Program
+                </label>
+                <select
+                  value={importProgramId}
+                  onChange={(e) => setImportProgramId(e.target.value)}
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-2.5 py-2 text-xs"
+                >
+                  <option value="">All Programs</option>
+                  {programs.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-semibold uppercase text-sage-700 mb-1">
+                  Library Layer
+                </label>
+                <select
+                  value={importLayer}
+                  onChange={(e) => setImportLayer(e.target.value)}
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-2.5 py-2 text-xs"
+                >
+                  <option value="FORBES_SHARED">Forbes Shared Library</option>
+                  <option value="STANDARD_AMI">AMI Album</option>
+                  <option value="STANDARD_NAMC">NAMC Album</option>
+                  <option value="CUSTOM_STUDENT">Custom Supplemental</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-semibold uppercase text-sage-700 mb-1">
+                  Default Area
+                </label>
+                <select
+                  value={importDefaultArea}
+                  onChange={(e) => setImportDefaultArea(e.target.value)}
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-2.5 py-2 text-xs"
+                >
+                  <option>Practical Life</option>
+                  <option>Sensorial</option>
+                  <option>Mathematics</option>
+                  <option>Language</option>
+                  <option>Culture</option>
+                  <option>Grace &amp; Courtesy</option>
+                  <option>Motor &amp; Movement</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-semibold uppercase text-sage-700 mb-1">
+                  Default Album
+                </label>
+                <input
+                  type="text"
+                  value={importDefaultAlbum}
+                  onChange={(e) => setImportDefaultAlbum(e.target.value)}
+                  placeholder="Optional binder name"
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-2.5 py-2 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-sage-800">
+                  Upload .CSV File or Paste Below
+                </label>
+                <label className="inline-flex items-center gap-1.5 rounded-lg bg-sage-100 px-3 py-1.5 text-xs font-semibold text-sage-800 hover:bg-sage-800 hover:text-white transition-colors cursor-pointer">
+                  <Upload className="h-3.5 w-3.5" />
+                  Choose CSV File
+                  <input
+                    type="file"
+                    accept=".csv,text/csv,text/plain"
+                    className="hidden"
+                    onChange={(e) => void handleCsvFilePicked(e.target.files?.[0] ?? null)}
+                  />
+                </label>
+              </div>
+              <textarea
+                rows={7}
+                value={importText}
+                onChange={(e) => setImportText(e.target.value)}
+                placeholder={`Paste CSV, Excel/Sheets rows, or 1 lesson per line:\n\nTitle,Area,Album\nRed Rods,Sensorial,Primary Visual\nNumber Rods,Mathematics,Primary Numbers 1-10`}
+                className="w-full rounded-xl bg-stone-50 border border-stone-200 p-3 text-xs font-mono"
+              />
+            </div>
+
+            {parsedImportItems.length > 0 && (
+              <div className="rounded-xl bg-stone-50 border border-stone-200 p-3 space-y-2">
+                <p className="text-xs font-semibold text-sage-900">
+                  Preview ({parsedImportItems.length} lesson{parsedImportItems.length === 1 ? "" : "s"} detected)
+                </p>
+                <div className="max-h-40 overflow-y-auto divide-y divide-stone-200/70 text-xs">
+                  {parsedImportItems.slice(0, 8).map((row, idx) => (
+                    <div key={idx} className="py-1.5 flex items-center justify-between gap-2">
+                      <span className="font-medium text-sage-900 truncate">{row.title}</span>
+                      <span className="text-sage-700 shrink-0">
+                        {row.area}
+                        {row.album ? ` · ${row.album}` : ""}
+                      </span>
+                    </div>
+                  ))}
+                  {parsedImportItems.length > 8 && (
+                    <p className="pt-1.5 text-[11px] text-sage-700/80">
+                      …and {parsedImportItems.length - 8} more
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {importError && (
+              <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+                {importError}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowImportModal(false)}
+                className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-semibold text-sage-800 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={parsedImportItems.length === 0 || importing}
+                onClick={() => void handleConfirmImport()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-sage-800 px-4 py-2 text-xs font-semibold text-white hover:bg-sage-700 disabled:opacity-40 cursor-pointer"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                {importing
+                  ? "Importing..."
+                  : `Import ${parsedImportItems.length} Lesson${parsedImportItems.length === 1 ? "" : "s"}`}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

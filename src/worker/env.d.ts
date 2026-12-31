@@ -5,4 +5,7 @@
 interface Env {
   RESEND_API_KEY?: string;
   EMAIL_FROM?: string;
+  AI?: {
+    run: (model: string, input: Record<string, unknown>) => Promise<unknown>;
+  };
 }
