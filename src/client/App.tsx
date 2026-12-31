@@ -59,6 +59,7 @@ const NAV_ITEMS: Array<{
   shortLabel: string;
   icon: typeof Home;
   mobile: boolean;
+  adminOnly?: boolean;
 }> = [
   { key: "hub", label: "Classroom Hub", shortLabel: "Hub", icon: Home, mobile: true },
   { key: "students", label: "Students", shortLabel: "Students", icon: Users, mobile: true },
@@ -97,10 +98,10 @@ const NAV_ITEMS: Array<{
     icon: HelpCircle,
     mobile: false,
   },
-  { key: "admissions", label: "Admissions (Phase 3)", shortLabel: "Admissions", icon: UserPlus, mobile: false },
-  { key: "billing", label: "Billing (Phase 4)", shortLabel: "Billing", icon: CreditCard, mobile: false },
-  { key: "activity", label: "Lead Activity", shortLabel: "Activity", icon: Activity, mobile: false },
-  { key: "settings", label: "Settings & Classrooms", shortLabel: "Settings", icon: Settings, mobile: false },
+  { key: "admissions", label: "Admissions (Phase 3)", shortLabel: "Admissions", icon: UserPlus, mobile: false, adminOnly: true },
+  { key: "billing", label: "Billing (Phase 4)", shortLabel: "Billing", icon: CreditCard, mobile: false, adminOnly: true },
+  { key: "activity", label: "Lead Activity", shortLabel: "Activity", icon: Activity, mobile: false, adminOnly: true },
+  { key: "settings", label: "Settings & Classrooms", shortLabel: "Settings", icon: Settings, mobile: false, adminOnly: true },
 ];
 
 export default function App() {
@@ -346,7 +347,10 @@ export default function App() {
   const visibleNavItems =
     authUser.role === "ADMIN"
       ? NAV_ITEMS
-      : NAV_ITEMS.filter((item) => item.key !== "settings" && item.key !== "activity");
+      : NAV_ITEMS.filter((item) => !item.adminOnly);
+
+  const classroomNavItems = visibleNavItems.filter((item) => !item.adminOnly);
+  const adminNavItems = visibleNavItems.filter((item) => item.adminOnly);
 
   function openStudent(id: string) {
     setSelectedStudentId(id);
@@ -417,8 +421,8 @@ export default function App() {
           </select>
         </div>
 
-        <nav className="flex-1 space-y-1" aria-label="Primary navigation">
-          {visibleNavItems.map((item) => {
+        <nav className="flex-1 space-y-1 overflow-y-auto" aria-label="Primary navigation">
+          {classroomNavItems.map((item) => {
             const Icon = item.icon;
             const isActive = item.key === activeNav;
             return (
@@ -446,6 +450,37 @@ export default function App() {
               </button>
             );
           })}
+
+          {authUser.role === "ADMIN" && adminNavItems.length > 0 && (
+            <div className="pt-4 mt-4 border-t border-stone-200 space-y-1">
+              <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-sage-700/70">
+                School Administration
+              </p>
+              {adminNavItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = item.key === activeNav;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      setActiveNav(item.key);
+                      setViewMode("guide");
+                      setSelectedStudentId(null);
+                    }}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors cursor-pointer ${
+                      isActive
+                        ? "bg-sage-800 text-stone-50 shadow-xs"
+                        : "text-sage-900/80 hover:bg-stone-100 hover:text-sage-900"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </nav>
 
         <div className="mt-6 rounded-xl bg-sage-100/70 p-3 text-xs text-sage-800 border border-sage-800/10 space-y-2">
@@ -694,6 +729,7 @@ export default function App() {
               domains={bootstrap?.domains ?? []}
               onNewObservation={() => openNewObservationModal(null)}
               onOpenStudent={openStudent}
+              onObservationUpdated={() => void loadAll(selectedClassroomId, { silent: true })}
             />
           ) : activeNav === "curriculum" ? (
             <CurriculumView
@@ -734,7 +770,7 @@ export default function App() {
                 setViewMode("guide");
               }}
             />
-          ) : activeNav === "admissions" ? (
+          ) : activeNav === "admissions" && authUser.role === "ADMIN" ? (
             <section className="rounded-2xl bg-white border border-stone-200 p-6 sm:p-8 space-y-3">
               <p className="text-xs font-semibold uppercase tracking-wider text-sage-700">
                 Phase 3 · Replacing Cordelia Admissions
@@ -746,7 +782,7 @@ export default function App() {
                 Public inquiry and application forms, relationship-centered discernment stages, tour scheduling, waitlist tracking, e-signed enrollment contracts, and one-click promotion straight into classrooms and SIS.
               </p>
             </section>
-          ) : (
+          ) : activeNav === "billing" && authUser.role === "ADMIN" ? (
             <section className="rounded-2xl bg-white border border-stone-200 p-6 sm:p-8 space-y-3">
               <p className="text-xs font-semibold uppercase tracking-wider text-sage-700">
                 Phase 4 · Replacing Cordelia Billing
@@ -758,6 +794,20 @@ export default function App() {
                 Program tuition plans, sibling discounts, Stripe ACH/card auto-pay, automated Extended Day drop-in invoicing, transparent family ledger, and year-end Tax/Dependent Care FSA statements.
               </p>
             </section>
+          ) : (
+            <ClassroomHub
+              bootstrap={bootstrap}
+              students={students}
+              observations={observations}
+              selectedClassroomId={selectedClassroomId}
+              selectedClassroomName={selectedClassroomName}
+              medRefreshTrigger={medRefreshTrigger}
+              onNewObservation={() => openNewObservationModal(null)}
+              onOpenObservations={() => setActiveNav("observations")}
+              onOpenStudent={openStudent}
+              onDataChanged={() => void loadAll(selectedClassroomId, { silent: true })}
+              onMedicationChanged={() => setMedRefreshTrigger((n) => n + 1)}
+            />
           )}
         </main>
       </div>

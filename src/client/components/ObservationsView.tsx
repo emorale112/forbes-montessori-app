@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { PenSquare, Search, X } from "lucide-react";
-import type { ObservationItem, StudentSummary } from "../types.ts";
+import { Lock, PenSquare, Search, Send, X } from "lucide-react";
+import type { ObservationItem, ObservationVisibility, StudentSummary } from "../types.ts";
 
 interface ObservationsViewProps {
   students: StudentSummary[];
@@ -8,6 +8,7 @@ interface ObservationsViewProps {
   domains: string[];
   onNewObservation: () => void;
   onOpenStudent: (id: string) => void;
+  onObservationUpdated?: () => void;
 }
 
 const PAGE_SIZE = 20;
@@ -18,12 +19,30 @@ export function ObservationsView({
   domains,
   onNewObservation,
   onOpenStudent,
+  onObservationUpdated,
 }: ObservationsViewProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterDomain, setFilterDomain] = useState<string>("");
   const [filterStudentId, setFilterStudentId] = useState<string>("");
   const [filterVisibility, setFilterVisibility] = useState<string>("");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [updatingObsId, setUpdatingObsId] = useState<string | null>(null);
+
+  async function handleSetVisibility(obsId: string, nextVisibility: ObservationVisibility) {
+    setUpdatingObsId(obsId);
+    try {
+      const res = await fetch(`/api/observations/${encodeURIComponent(obsId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ visibility: nextVisibility }),
+      });
+      if (res.ok) {
+        onObservationUpdated?.();
+      }
+    } finally {
+      setUpdatingObsId(null);
+    }
+  }
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
@@ -212,7 +231,7 @@ export function ObservationsView({
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                       obs.visibility === "PUBLISHED"
@@ -228,6 +247,27 @@ export function ObservationsView({
                       ? "Draft"
                       : "Internal"}
                   </span>
+                  {obs.visibility !== "PUBLISHED" ? (
+                    <button
+                      type="button"
+                      disabled={updatingObsId === obs.id}
+                      onClick={() => void handleSetVisibility(obs.id, "PUBLISHED")}
+                      className="inline-flex items-center gap-1 rounded-full bg-[#5D1694] px-2.5 py-0.5 text-[10px] font-semibold text-white hover:bg-[#481278] disabled:opacity-50 cursor-pointer"
+                    >
+                      <Send className="h-2.5 w-2.5" />
+                      {updatingObsId === obs.id ? "Saving..." : "Publish to Parents"}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={updatingObsId === obs.id}
+                      onClick={() => void handleSetVisibility(obs.id, "INTERNAL")}
+                      className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-0.5 text-[10px] font-medium text-sage-700 hover:bg-stone-100 disabled:opacity-50 cursor-pointer"
+                    >
+                      <Lock className="h-2.5 w-2.5" />
+                      Make Internal
+                    </button>
+                  )}
                   <span className="text-sage-700/70">
                     {new Date(obs.observedAt).toLocaleDateString("en-US", {
                       month: "short",

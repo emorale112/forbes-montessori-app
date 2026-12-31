@@ -99,6 +99,21 @@ export interface StudentSummary {
   progressCounts: ProgressCounts;
 }
 
+export interface StudentEnrollmentItem {
+  id: string;
+  studentId: string;
+  schoolYear: string;
+  classroomId: string | null;
+  classroomName: string;
+  programId: string | null;
+  programName: string;
+  startDate: string | null;
+  endDate: string | null;
+  status: string;
+  notes: string | null;
+  createdAt: string;
+}
+
 export interface StudentProgressItem {
   curriculumItemId: string;
   status: LessonStatus;

@@ -111,6 +111,26 @@ export const students = sqliteTable("students", {
   updatedAt: text("updated_at").notNull(),
 });
 
+export const studentEnrollments = sqliteTable("student_enrollments", {
+  id: text("id").primaryKey(),
+  studentId: text("student_id")
+    .notNull()
+    .references(() => students.id, { onDelete: "cascade" }),
+  schoolYear: text("school_year").notNull(),
+  classroomId: text("classroom_id").references(() => classrooms.id, {
+    onDelete: "set null",
+  }),
+  programId: text("program_id").references(() => programs.id, {
+    onDelete: "set null",
+  }),
+  startDate: text("start_date"),
+  endDate: text("end_date"),
+  /** ACTIVE | COMPLETED | PROMOTED | WITHDRAWN */
+  status: text("status").notNull().default("ACTIVE"),
+  notes: text("notes"),
+  createdAt: text("created_at").notNull(),
+});
+
 // ---------------------------------------------------------------------------
 // 3-Layer Montessori Curriculum Engine (AMI + NAMC + Forbes Shared Library)
 // ---------------------------------------------------------------------------

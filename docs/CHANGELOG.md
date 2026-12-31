@@ -4,7 +4,18 @@
 
 ---
 
-## 2026-12-31 — Expanded 6-Template Newsletter Studio, Photo Galleries & Draft Editing *(latest)*
+## 2026-12-31 — Role-Based Admin Sidebar, Safe Internal Observation Default & Longitudinal Student Archiving *(latest)*
+- **Changed (Role-Based Sidebar):** Grouped **Admissions (Phase 3)**, **Billing (Phase 4)**, **Lead Activity**, and **Settings & Classrooms** under an **`ADMIN`-only "School Administration"** section in the sidebar so `GUIDE` accounts stay focused exclusively on classroom tools.
+- **Changed (Privacy Default):** `New Observation` now defaults to **`Internal Guide Note Only`** (never published to parents automatically), paired with 1-tap **`Publish to Parents`** / **`Make Internal`** buttons on every observation in **Observations** and the **Student Breakdown Timeline**.
+- **Added (Longitudinal Student Archiving 0–12 Years):**
+  - New `student_enrollments` table and **School-Year Enrollment History** card with **`+ Promote / Add School Year`** so children move cleanly between classrooms across years while keeping one permanent history.
+  - Non-destructive lifecycle actions (**`Mark Alumni`**, **`Mark Withdrawn`**, **`Archive`**, **`Reactivate`**) plus an **`Active Roster` / `Archived & Alumni`** toggle in **Students**. Archived students automatically hide from daily attendance and medication alarms.
+  - One-click **`Download Complete Record` (`CSV` and `JSON`)** exports on every Student Breakdown Page (staff-only, `403` for `PARENT`) containing demographics, enrollment history, lesson mastery, TEKS coverage, observations, attendance summary, care logs, and medication audit logs.
+  - Admin-only **`Download Full School Backup (JSON)`** inside **Settings & Classrooms** (`GET /api/admin/backup.json`, `403` for `GUIDE`/`PARENT`).
+
+---
+
+## 2026-12-31 — Expanded 6-Template Newsletter Studio, Photo Galleries & Draft Editing (`0f0ee1b`)
 - **Added:** **3 additional Forbes Academy newsletter templates** (6 total: *Forbes Classic Monthly*, *Work-Cycle Spotlight*, *Celebration & Events*, *Nature & Outdoor*, *Toddler Cozy Notes*, and *Head of School Letter*) with visual color swatch cards.
 - **Added:** Rich newsletter customization blocks: **Subtitle/Tagline**, **Montessori Pull-Quote & Attribution**, inline **Classroom Photo Gallery** (up to 4 private R2 photos), **Highlighted Reminder / Action Box**, **Edit existing drafts/newsletters**, and per-newsletter **Print / PDF**.
 - **Security:** Extended `GET /api/media/:id/file` so `PARENT` logins can view newsletter gallery images *only* when referenced inside a `PUBLISHED` newsletter for their child's classroom or Whole School.

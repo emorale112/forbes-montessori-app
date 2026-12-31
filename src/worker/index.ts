@@ -1491,6 +1491,7 @@ app.get("/api/students", async (c) => {
   }
 
   const classroomId = c.req.query("classroomId")?.trim();
+  const statusFilter = (c.req.query("status")?.trim() || "ACTIVE").toUpperCase();
   const q = c.req.query("q")?.trim().toLowerCase();
 
   const [rawStudentRows, householdRows, classroomRows, programRows, progressRows] = await Promise.all([
@@ -1509,10 +1510,18 @@ app.get("/api/students", async (c) => {
     db.select().from(studentLessonProgress),
   ]);
 
-  const studentRows =
-    currentUser.role === "PARENT" && classroomId
-      ? rawStudentRows.filter((s) => s.classroomId === classroomId)
-      : rawStudentRows;
+  const studentRows = rawStudentRows.filter((s) => {
+    if (currentUser.role === "PARENT" && classroomId && s.classroomId !== classroomId) {
+      return false;
+    }
+    if (statusFilter === "ARCHIVED") {
+      return s.enrollmentStatus !== "ACTIVE";
+    }
+    if (statusFilter === "ALL") {
+      return true;
+    }
+    return s.enrollmentStatus === "ACTIVE";
+  });
 
   const householdMap = new Map(householdRows.map((h) => [h.id, h]));
   const classroomMap = new Map(classroomRows.map((cls) => [cls.id, cls]));

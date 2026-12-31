@@ -49,6 +49,19 @@ const SCHEMA_STATEMENTS = [
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS student_enrollments (
+    id TEXT PRIMARY KEY NOT NULL,
+    student_id TEXT NOT NULL REFERENCES students(id) ON DELETE cascade,
+    school_year TEXT NOT NULL,
+    classroom_id TEXT REFERENCES classrooms(id) ON DELETE set null,
+    program_id TEXT REFERENCES programs(id) ON DELETE set null,
+    start_date TEXT,
+    end_date TEXT,
+    status TEXT NOT NULL DEFAULT 'ACTIVE',
+    notes TEXT,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_student_enrollments_student ON student_enrollments(student_id)`,
   `CREATE TABLE IF NOT EXISTS curriculum_items (
     id TEXT PRIMARY KEY NOT NULL,
     program_id TEXT REFERENCES programs(id) ON DELETE set null,

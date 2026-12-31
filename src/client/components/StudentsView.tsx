@@ -1,16 +1,22 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  Archive,
   ArrowLeft,
   BookOpen,
   CheckCircle2,
+  Download,
   FileText,
+  GraduationCap,
+  Lock,
   Pencil,
   PenSquare,
   Pill,
   Plus,
   Printer,
+  RotateCcw,
   Search,
+  Send,
   Sparkles,
   Trash2,
   UserPlus,
@@ -23,7 +29,9 @@ import type {
   HouseholdSummary,
   LessonStatus,
   MedicationScheduleItem,
+  ObservationVisibility,
   StudentDetailResponse,
+  StudentEnrollmentItem,
   StudentSummary,
 } from "../types.ts";
 
@@ -128,15 +136,52 @@ export function StudentsView({
   const [savingMed, setSavingMed] = useState(false);
   const [medError, setMedError] = useState<string | null>(null);
 
+  // Longitudinal Archiving & Enrollment History State
+  const [rosterFilter, setRosterFilter] = useState<"ACTIVE" | "ARCHIVED">("ACTIVE");
+  const [archivedStudents, setArchivedStudents] = useState<StudentSummary[]>([]);
+  const [loadingArchived, setLoadingArchived] = useState(false);
+  const [enrollments, setEnrollments] = useState<StudentEnrollmentItem[]>([]);
+  const [showPromoteForm, setShowPromoteForm] = useState(false);
+  const [promoteYear, setPromoteYear] = useState("2026-2027");
+  const [promoteClassroomId, setPromoteClassroomId] = useState("");
+  const [promoteStartDate, setPromoteStartDate] = useState("");
+  const [promoteNotes, setPromoteNotes] = useState("");
+  const [promoteSetCurrent, setPromoteSetCurrent] = useState(true);
+  const [savingEnrollment, setSavingEnrollment] = useState(false);
+  const [enrollmentError, setEnrollmentError] = useState<string | null>(null);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [updatingObsId, setUpdatingObsId] = useState<string | null>(null);
+
+  async function fetchArchivedStudents() {
+    setLoadingArchived(true);
+    try {
+      const res = await fetch("/api/students?status=ARCHIVED");
+      if (res.ok) {
+        const data = (await res.json()) as { students: StudentSummary[] };
+        setArchivedStudents(data.students);
+      }
+    } finally {
+      setLoadingArchived(false);
+    }
+  }
+
+  useEffect(() => {
+    if (rosterFilter === "ARCHIVED" && !selectedStudentId) {
+      void fetchArchivedStudents();
+    }
+  }, [rosterFilter, selectedStudentId]);
+
+  const activeRosterSource = rosterFilter === "ARCHIVED" ? archivedStudents : students;
+
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return students;
-    return students.filter((s) =>
-      `${s.firstName} ${s.lastName} ${s.preferredName} ${s.householdName} ${s.classroomName} ${s.allergyMedicalAlerts ?? ""}`
+    if (!q) return activeRosterSource;
+    return activeRosterSource.filter((s) =>
+      `${s.firstName} ${s.lastName} ${s.preferredName} ${s.householdName} ${s.classroomName} ${s.enrollmentStatus} ${s.allergyMedicalAlerts ?? ""}`
         .toLowerCase()
         .includes(q)
     );
-  }, [students, searchQuery]);
+  }, [activeRosterSource, searchQuery]);
 
   async function openAddStudentModal() {
     setShowAddModal(true);
@@ -220,6 +265,18 @@ export function StudentsView({
     }
   }
 
+  async function fetchEnrollments(id: string) {
+    try {
+      const res = await fetch(`/api/students/${encodeURIComponent(id)}/enrollments`);
+      if (res.ok) {
+        const data = (await res.json()) as { enrollments: StudentEnrollmentItem[] };
+        setEnrollments(data.enrollments);
+      }
+    } catch {
+      // ignore transient error
+    }
+  }
+
   async function fetchDetail(id: string, options?: { silent?: boolean }) {
     if (!options?.silent) setLoadingDetail(true);
     setDetailError(null);
@@ -227,6 +284,7 @@ export function StudentsView({
       const [res] = await Promise.all([
         fetch(`/api/students/${encodeURIComponent(id)}`),
         fetchMedications(id),
+        fetchEnrollments(id),
       ]);
       if (!res.ok) throw new Error(`Unable to load student (${res.status})`);
       const data = (await res.json()) as StudentDetailResponse;
@@ -235,6 +293,83 @@ export function StudentsView({
       setDetailError(err instanceof Error ? err.message : "Failed to load student profile");
     } finally {
       if (!options?.silent) setLoadingDetail(false);
+    }
+  }
+
+  async function handleAddEnrollment(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedStudentId) return;
+    setEnrollmentError(null);
+    setSavingEnrollment(true);
+    try {
+      const res = await fetch(`/api/students/${encodeURIComponent(selectedStudentId)}/enrollments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          schoolYear: promoteYear.trim(),
+          classroomId: promoteClassroomId || null,
+          startDate: promoteStartDate || null,
+          notes: promoteNotes.trim() || null,
+          status: "ACTIVE",
+          setAsCurrentClassroom: promoteSetCurrent,
+        }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Could not record school year.");
+      setShowPromoteForm(false);
+      setPromoteNotes("");
+      setStatusMessage(`Recorded school year ${promoteYear.trim()}`);
+      setTimeout(() => setStatusMessage(null), 3000);
+      await fetchDetail(selectedStudentId, { silent: true });
+      onDataChanged();
+      if (rosterFilter === "ARCHIVED") void fetchArchivedStudents();
+    } catch (err) {
+      setEnrollmentError(err instanceof Error ? err.message : "Could not record school year.");
+    } finally {
+      setSavingEnrollment(false);
+    }
+  }
+
+  async function handleUpdateStudentStatus(nextStatus: "ACTIVE" | "ALUMNI" | "WITHDRAWN" | "ARCHIVED") {
+    if (!selectedStudentId) return;
+    setUpdatingStatus(true);
+    try {
+      const res = await fetch(`/api/students/${encodeURIComponent(selectedStudentId)}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enrollmentStatus: nextStatus }),
+      });
+      if (res.ok) {
+        setStatusMessage(
+          nextStatus === "ACTIVE"
+            ? "Student reactivated to active classroom roster."
+            : `Student marked as ${nextStatus}. All longitudinal records remain archived.`
+        );
+        setTimeout(() => setStatusMessage(null), 4000);
+        await fetchDetail(selectedStudentId, { silent: true });
+        onDataChanged();
+        void fetchArchivedStudents();
+      }
+    } finally {
+      setUpdatingStatus(false);
+    }
+  }
+
+  async function handleSetObsVisibility(obsId: string, nextVisibility: ObservationVisibility) {
+    if (!selectedStudentId) return;
+    setUpdatingObsId(obsId);
+    try {
+      const res = await fetch(`/api/observations/${encodeURIComponent(obsId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ visibility: nextVisibility }),
+      });
+      if (res.ok) {
+        await fetchDetail(selectedStudentId, { silent: true });
+        onDataChanged();
+      }
+    } finally {
+      setUpdatingObsId(null);
     }
   }
 
@@ -607,6 +742,11 @@ export function StudentsView({
                         <span className="rounded-full bg-sage-100 text-sage-800 px-2.5 py-0.5 text-xs font-medium">
                           {detail.student.classroomName} · {detail.student.curriculumFramework}
                         </span>
+                        {detail.student.enrollmentStatus !== "ACTIVE" && (
+                          <span className="rounded-full bg-[#EDD015]/40 text-[#26133B] border border-[#E0C304] px-2.5 py-0.5 text-xs font-semibold">
+                            {detail.student.enrollmentStatus} · Archived
+                          </span>
+                        )}
                         {detail.student.dateOfBirth && (
                           <span className="text-xs text-sage-700/80">
                             {calculateAge(detail.student.dateOfBirth)}
@@ -653,6 +793,22 @@ export function StudentsView({
                         <FileText className="h-3.5 w-3.5" />
                         Conference Report
                       </button>
+                      <a
+                        href={`/api/students/${encodeURIComponent(detail.student.id)}/archive.csv`}
+                        download
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#5D1694]/25 bg-[#F8F4FC] px-3 py-1.5 text-xs font-semibold text-[#481278] hover:bg-[#5D1694] hover:text-white transition-colors"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        CSV
+                      </a>
+                      <a
+                        href={`/api/students/${encodeURIComponent(detail.student.id)}/archive.json`}
+                        download
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-sage-800 hover:bg-stone-50"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        JSON
+                      </a>
                       <button
                         type="button"
                         onClick={startEditStudent}
@@ -1067,6 +1223,212 @@ export function StudentsView({
               )}
             </section>
 
+            {/* School-Year Enrollment History & Lifecycle Archiving */}
+            <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-4 no-print">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <GraduationCap className="h-4 w-4 text-[#5D1694]" />
+                  <div>
+                    <h2 className="text-sm font-semibold text-sage-900">
+                      School-Year Enrollment History &amp; Archiving
+                    </h2>
+                    <p className="text-xs text-sage-700/75">
+                      Promote between classrooms across years or archive safely — 100% of records stay preserved forever.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPromoteClassroomId(detail.student.classroomId ?? classrooms[0]?.id ?? "");
+                    setShowPromoteForm((v) => !v);
+                    setEnrollmentError(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#5D1694] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#481278] cursor-pointer"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Promote / Add School Year
+                </button>
+              </div>
+
+              {showPromoteForm && (
+                <form
+                  onSubmit={(e) => void handleAddEnrollment(e)}
+                  className="rounded-xl bg-[#F8F4FC] border border-[#5D1694]/20 p-4 space-y-3"
+                >
+                  {enrollmentError && (
+                    <p className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                      {enrollmentError}
+                    </p>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-sage-800 mb-1">
+                        School Year
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={promoteYear}
+                        onChange={(e) => setPromoteYear(e.target.value)}
+                        placeholder="2026-2027"
+                        className="w-full rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-sage-800 mb-1">
+                        Classroom
+                      </label>
+                      <select
+                        value={promoteClassroomId}
+                        onChange={(e) => setPromoteClassroomId(e.target.value)}
+                        className="w-full rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
+                      >
+                        <option value="">Unassigned</option>
+                        {classrooms.map((cls) => (
+                          <option key={cls.id} value={cls.id}>
+                            {cls.name} ({cls.curriculumFramework})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-sage-800 mb-1">
+                        Start Date (optional)
+                      </label>
+                      <input
+                        type="date"
+                        value={promoteStartDate}
+                        onChange={(e) => setPromoteStartDate(e.target.value)}
+                        className="w-full rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
+                      />
+                    </div>
+                  </div>
+                  <input
+                    type="text"
+                    value={promoteNotes}
+                    onChange={(e) => setPromoteNotes(e.target.value)}
+                    placeholder="Optional transition notes (e.g. Moving up from Toddler to Primary)"
+                    className="w-full rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="inline-flex items-center gap-2 text-xs text-sage-800 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={promoteSetCurrent}
+                        onChange={(e) => setPromoteSetCurrent(e.target.checked)}
+                        className="rounded border-stone-300"
+                      />
+                      Move student into this classroom now &amp; mark prior year promoted
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowPromoteForm(false)}
+                        className="rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-sage-800 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={savingEnrollment}
+                        className="rounded-xl bg-[#5D1694] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#481278] disabled:opacity-50 cursor-pointer"
+                      >
+                        {savingEnrollment ? "Saving..." : "Save School Year"}
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              )}
+
+              {enrollments.length === 0 ? (
+                <p className="text-xs text-sage-700/75 bg-stone-50 border border-stone-200 rounded-xl px-3.5 py-2.5">
+                  No historical school-year records logged yet. Current placement: <strong>{detail.student.classroomName}</strong>.
+                </p>
+              ) : (
+                <div className="divide-y divide-stone-100 border border-stone-200 rounded-xl overflow-hidden">
+                  {enrollments.map((enr) => (
+                    <div key={enr.id} className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs bg-white">
+                      <div>
+                        <span className="font-semibold text-sage-900">{enr.schoolYear}</span>
+                        <span className="mx-2 text-stone-300">·</span>
+                        <span className="text-sage-800">{enr.classroomName}</span>
+                        <span className="text-sage-700/70 ml-1">({enr.programName})</span>
+                        {enr.notes && <p className="text-[11px] text-sage-700/80 mt-0.5">{enr.notes}</p>}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {(enr.startDate || enr.endDate) && (
+                          <span className="text-[11px] text-sage-700/70">
+                            {enr.startDate ?? "—"} → {enr.endDate ?? "Present"}
+                          </span>
+                        )}
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            enr.status === "ACTIVE"
+                              ? "bg-emerald-50 text-emerald-700"
+                              : enr.status === "PROMOTED" || enr.status === "COMPLETED"
+                              ? "bg-[#F8F4FC] text-[#481278]"
+                              : "bg-stone-100 text-sage-700"
+                          }`}
+                        >
+                          {enr.status}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Non-destructive Lifecycle Actions */}
+              <div className="pt-2 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] text-sage-700/80 flex items-center gap-1.5">
+                  <Archive className="h-3.5 w-3.5 text-sage-700/70" />
+                  Lifecycle Status: <strong className="text-sage-900">{detail.student.enrollmentStatus}</strong>
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {detail.student.enrollmentStatus === "ACTIVE" ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={updatingStatus}
+                        onClick={() => void handleUpdateStudentStatus("ALUMNI")}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#5D1694]/25 bg-[#F8F4FC] px-2.5 py-1 text-[11px] font-semibold text-[#481278] hover:bg-[#5D1694] hover:text-white transition-colors disabled:opacity-50 cursor-pointer"
+                      >
+                        <GraduationCap className="h-3 w-3" />
+                        Mark Alumni
+                      </button>
+                      <button
+                        type="button"
+                        disabled={updatingStatus}
+                        onClick={() => void handleUpdateStudentStatus("WITHDRAWN")}
+                        className="rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-medium text-sage-800 hover:bg-stone-100 disabled:opacity-50 cursor-pointer"
+                      >
+                        Mark Withdrawn
+                      </button>
+                      <button
+                        type="button"
+                        disabled={updatingStatus}
+                        onClick={() => void handleUpdateStudentStatus("ARCHIVED")}
+                        className="rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-1 text-[11px] font-medium text-sage-800 hover:bg-stone-200 disabled:opacity-50 cursor-pointer"
+                      >
+                        Archive
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={updatingStatus}
+                      onClick={() => void handleUpdateStudentStatus("ACTIVE")}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Reactivate to Active Roster
+                    </button>
+                  )}
+                </div>
+              </div>
+            </section>
+
             {/* Student Multi-Space Observation Timeline */}
             <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1125,12 +1487,35 @@ export function StudentsView({
                             </span>
                           )}
                         </div>
-                        <span className="text-sage-700/70">
-                          {new Date(obs.observedAt).toLocaleDateString("en-US", {
-                            month: "short",
-                            day: "numeric",
-                          })}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {obs.visibility !== "PUBLISHED" ? (
+                            <button
+                              type="button"
+                              disabled={updatingObsId === obs.id}
+                              onClick={() => void handleSetObsVisibility(obs.id, "PUBLISHED")}
+                              className="no-print inline-flex items-center gap-1 rounded-full bg-[#5D1694] px-2.5 py-0.5 text-[10px] font-semibold text-white hover:bg-[#481278] disabled:opacity-50 cursor-pointer"
+                            >
+                              <Send className="h-2.5 w-2.5" />
+                              {updatingObsId === obs.id ? "Saving..." : "Publish to Parents"}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={updatingObsId === obs.id}
+                              onClick={() => void handleSetObsVisibility(obs.id, "INTERNAL")}
+                              className="no-print inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-0.5 text-[10px] font-medium text-sage-700 hover:bg-stone-100 disabled:opacity-50 cursor-pointer"
+                            >
+                              <Lock className="h-2.5 w-2.5" />
+                              Make Internal
+                            </button>
+                          )}
+                          <span className="text-sage-700/70">
+                            {new Date(obs.observedAt).toLocaleDateString("en-US", {
+                              month: "short",
+                              day: "numeric",
+                            })}
+                          </span>
+                        </div>
                       </div>
                       <p className="text-sm text-sage-900/85 leading-relaxed">{obs.body}</p>
                       {(obs.media ?? []).length > 0 && (
@@ -1290,20 +1675,61 @@ export function StudentsView({
         </div>
       </div>
 
-      {filteredStudents.length === 0 ? (
-        <div className="rounded-2xl bg-white border border-stone-200 p-10 text-center space-y-3">
-          <p className="text-base font-semibold text-sage-900">No students added yet</p>
-          <p className="text-sm text-sage-700/80 max-w-md mx-auto">
-            Click <strong>Add Student</strong> to enter your Forbes Academy students and families directly into your private Cloudflare database.
-          </p>
+      {/* Active vs Archived & Alumni Toggle */}
+      <div className="flex items-center gap-2">
+        <div className="inline-flex rounded-xl bg-stone-100 p-1 border border-stone-200">
           <button
             type="button"
-            onClick={() => void openAddStudentModal()}
-            className="inline-flex items-center gap-2 rounded-xl bg-sage-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sage-700 cursor-pointer"
+            onClick={() => setRosterFilter("ACTIVE")}
+            className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              rosterFilter === "ACTIVE"
+                ? "bg-white text-sage-900 shadow-xs"
+                : "text-sage-700/75 hover:text-sage-900"
+            }`}
           >
-            <UserPlus className="h-4 w-4" />
-            Add Your First Student
+            Active Roster ({students.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setRosterFilter("ARCHIVED")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              rosterFilter === "ARCHIVED"
+                ? "bg-white text-sage-900 shadow-xs"
+                : "text-sage-700/75 hover:text-sage-900"
+            }`}
+          >
+            <Archive className="h-3.5 w-3.5" />
+            Archived &amp; Alumni
+          </button>
+        </div>
+      </div>
+
+      {loadingArchived && rosterFilter === "ARCHIVED" ? (
+        <div className="rounded-2xl bg-white border border-stone-200 p-8 text-center text-sm text-sage-700">
+          Loading archived &amp; alumni student records...
+        </div>
+      ) : filteredStudents.length === 0 ? (
+        <div className="rounded-2xl bg-white border border-stone-200 p-10 text-center space-y-3">
+          <p className="text-base font-semibold text-sage-900">
+            {rosterFilter === "ARCHIVED"
+              ? "No archived or alumni students yet"
+              : "No students added yet"}
+          </p>
+          <p className="text-sm text-sage-700/80 max-w-md mx-auto">
+            {rosterFilter === "ARCHIVED"
+              ? "When a child graduates or withdraws, mark them as Alumni or Archived from their Student Breakdown Page to keep their records safe forever."
+              : "Click Add Student to enter your Forbes Academy students and families directly into your private Cloudflare database."}
+          </p>
+          {rosterFilter === "ACTIVE" && (
+            <button
+              type="button"
+              onClick={() => void openAddStudentModal()}
+              className="inline-flex items-center gap-2 rounded-xl bg-sage-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sage-700 cursor-pointer"
+            >
+              <UserPlus className="h-4 w-4" />
+              Add Your First Student
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -1328,6 +1754,11 @@ export function StudentsView({
                       {stu.lastName[0]}
                     </div>
                     <div className="min-w-0">
+                      {stu.enrollmentStatus !== "ACTIVE" && (
+                        <span className="inline-block mb-1 rounded-full bg-[#EDD015]/35 text-[#26133B] px-2 py-0.5 text-[10px] font-semibold">
+                          {stu.enrollmentStatus}
+                        </span>
+                      )}
                       <p className="font-semibold text-sage-900 truncate">
                         {stu.firstName} {stu.lastName}
                       </p>

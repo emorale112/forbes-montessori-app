@@ -19,12 +19,15 @@ import {
   messageReads,
   messages,
   newsletters,
+  OBSERVATION_VISIBILITIES,
   observations,
   observationStudents,
+  programs,
   signupClaims,
   signupEvents,
   signupSlots,
   staffLoginLogs,
+  studentEnrollments,
   studentLessonProgress,
   studentMedications,
   students,
@@ -33,6 +36,7 @@ import {
   type FeedbackCategory,
   type FeedbackStatus,
   type MedicationLogStatus,
+  type ObservationVisibility,
   type UserRole,
 } from "../db/schema.ts";
 import { centralIsoDate } from "./auth.ts";
@@ -81,7 +85,7 @@ phase2.get("/dashboard/daily", async (c) => {
     nnRows,
     nnLogRows,
     todoRows,
-    studentRows,
+    rawStudentRows,
     progressRows,
     curRows,
     attendanceRows,
@@ -123,6 +127,8 @@ phase2.get("/dashboard/daily", async (c) => {
     db.select().from(observations).orderBy(desc(observations.observedAt)),
     db.select().from(observationStudents),
   ]);
+
+  const studentRows = rawStudentRows.filter((s) => s.enrollmentStatus === "ACTIVE");
 
   const nnLogMap = new Map(nnLogRows.map((l) => [l.itemId, l]));
   const studentMap = new Map(studentRows.map((s) => [s.id, s]));
@@ -1488,7 +1494,7 @@ phase2.get("/medications/today", async (c) => {
   const items = medRows
     .filter((med) => {
       const stu = studentMap.get(med.studentId);
-      if (!stu) return false;
+      if (!stu || stu.enrollmentStatus !== "ACTIVE") return false;
       if (classroomId && stu.classroomId !== classroomId) return false;
       return isScheduledForDate(med.daysOfWeek, date);
     })
@@ -2266,6 +2272,798 @@ phase2.patch("/feedback/:id", async (c) => {
 
   return c.json({
     feedback: { ...existing, status: nextStatus, adminNotes: nextNotes, updatedAt: now },
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Observation Visibility Update (1-Tap Publish / Move to Internal)
+// ---------------------------------------------------------------------------
+
+phase2.patch("/observations/:id", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  const id = c.req.param("id");
+  const body = await c.req.json<{ visibility?: string }>();
+  const rawVis = (body.visibility ?? "").toUpperCase();
+  if (!(OBSERVATION_VISIBILITIES as readonly string[]).includes(rawVis)) {
+    return c.json(
+      { error: `Invalid visibility. Expected one of: ${OBSERVATION_VISIBILITIES.join(", ")}` },
+      400
+    );
+  }
+  const visibility = rawVis as ObservationVisibility;
+
+  const db = drizzle(c.env.DB);
+  const [existing] = await db
+    .select({ id: observations.id })
+    .from(observations)
+    .where(eq(observations.id, id))
+    .limit(1);
+  if (!existing) {
+    return c.json({ error: "Observation not found" }, 404);
+  }
+
+  const now = new Date().toISOString();
+  await db
+    .update(observations)
+    .set({ visibility, updatedAt: now })
+    .where(eq(observations.id, id));
+
+  return c.json({ observation: { id, visibility, updatedAt: now } });
+});
+
+// ---------------------------------------------------------------------------
+// Longitudinal Student Lifecycle, Enrollment History & Archives (Staff Only)
+// ---------------------------------------------------------------------------
+
+const ALLOWED_STUDENT_STATUSES = ["ACTIVE", "ALUMNI", "WITHDRAWN", "ARCHIVED"] as const;
+type StudentLifecycleStatus = (typeof ALLOWED_STUDENT_STATUSES)[number];
+
+function slugifyFilename(input: string): string {
+  return (
+    input
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "student"
+  );
+}
+
+function csvCell(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  const str = String(value).replace(/\r?\n/g, " ");
+  if (str.includes(",") || str.includes('"') || str.includes("\n")) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+phase2.patch("/students/:id/status", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  const studentId = c.req.param("id");
+  const body = await c.req.json<{
+    enrollmentStatus?: string;
+    endDate?: string;
+    note?: string;
+  }>();
+
+  const rawStatus = (body.enrollmentStatus ?? "").toUpperCase();
+  if (!(ALLOWED_STUDENT_STATUSES as readonly string[]).includes(rawStatus)) {
+    return c.json(
+      { error: `Invalid enrollmentStatus. Expected one of: ${ALLOWED_STUDENT_STATUSES.join(", ")}` },
+      400
+    );
+  }
+  const enrollmentStatus = rawStatus as StudentLifecycleStatus;
+
+  const db = drizzle(c.env.DB);
+  const [existing] = await db
+    .select()
+    .from(students)
+    .where(eq(students.id, studentId))
+    .limit(1);
+  if (!existing) {
+    return c.json({ error: "Student not found" }, 404);
+  }
+
+  const now = new Date().toISOString();
+  const effectiveEndDate = body.endDate?.trim() || todayIsoDate();
+
+  await db
+    .update(students)
+    .set({ enrollmentStatus, updatedAt: now })
+    .where(eq(students.id, studentId));
+
+  if (enrollmentStatus !== "ACTIVE") {
+    const activeEnrollments = await db
+      .select()
+      .from(studentEnrollments)
+      .where(
+        and(eq(studentEnrollments.studentId, studentId), eq(studentEnrollments.status, "ACTIVE"))
+      );
+    const nextEnrollmentStatus = enrollmentStatus === "ALUMNI" ? "COMPLETED" : "WITHDRAWN";
+    for (const row of activeEnrollments) {
+      const nextNotes = body.note?.trim()
+        ? row.notes
+          ? `${row.notes} | ${body.note.trim()}`
+          : body.note.trim()
+        : row.notes;
+      await db
+        .update(studentEnrollments)
+        .set({
+          endDate: row.endDate || effectiveEndDate,
+          status: nextEnrollmentStatus,
+          notes: nextNotes,
+        })
+        .where(eq(studentEnrollments.id, row.id));
+    }
+  }
+
+  return c.json({ student: { id: studentId, enrollmentStatus } });
+});
+
+phase2.get("/students/:id/enrollments", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  const studentId = c.req.param("id");
+  const db = drizzle(c.env.DB);
+  const [existing] = await db
+    .select({ id: students.id })
+    .from(students)
+    .where(eq(students.id, studentId))
+    .limit(1);
+  if (!existing) {
+    return c.json({ error: "Student not found" }, 404);
+  }
+
+  const [rows, clsRows, progRows] = await Promise.all([
+    db
+      .select()
+      .from(studentEnrollments)
+      .where(eq(studentEnrollments.studentId, studentId))
+      .orderBy(desc(studentEnrollments.schoolYear), desc(studentEnrollments.createdAt)),
+    db.select().from(classrooms),
+    db.select().from(programs),
+  ]);
+
+  const clsMap = new Map(clsRows.map((cls) => [cls.id, cls]));
+  const progMap = new Map(progRows.map((p) => [p.id, p]));
+
+  const enrollments = rows.map((row) => {
+    const cls = row.classroomId ? clsMap.get(row.classroomId) ?? null : null;
+    const progId = row.programId ?? cls?.programId ?? null;
+    const prog = progId ? progMap.get(progId) ?? null : null;
+    return {
+      id: row.id,
+      studentId: row.studentId,
+      schoolYear: row.schoolYear,
+      classroomId: row.classroomId,
+      classroomName: cls?.name ?? "Unassigned",
+      programId: progId,
+      programName: prog?.name ?? "Unassigned",
+      startDate: row.startDate,
+      endDate: row.endDate,
+      status: row.status,
+      notes: row.notes,
+      createdAt: row.createdAt,
+    };
+  });
+
+  return c.json({ enrollments });
+});
+
+phase2.post("/students/:id/enrollments", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+
+  const studentId = c.req.param("id");
+  const body = await c.req.json<{
+    schoolYear?: string;
+    classroomId?: string | null;
+    startDate?: string | null;
+    endDate?: string | null;
+    status?: string;
+    notes?: string | null;
+    setAsCurrentClassroom?: boolean;
+  }>();
+
+  const schoolYear = body.schoolYear?.trim();
+  if (!schoolYear) {
+    return c.json({ error: "School year is required (e.g. 2026-2027)." }, 400);
+  }
+
+  const db = drizzle(c.env.DB);
+  const [stu] = await db
+    .select()
+    .from(students)
+    .where(eq(students.id, studentId))
+    .limit(1);
+  if (!stu) {
+    return c.json({ error: "Student not found" }, 404);
+  }
+
+  const classroomId = body.classroomId?.trim() || null;
+  let programId: string | null = null;
+  let classroomName = "Unassigned";
+  let programName = "Unassigned";
+
+  if (classroomId) {
+    const [cls] = await db
+      .select()
+      .from(classrooms)
+      .where(eq(classrooms.id, classroomId))
+      .limit(1);
+    if (cls) {
+      programId = cls.programId;
+      classroomName = cls.name;
+      const [prog] = await db
+        .select()
+        .from(programs)
+        .where(eq(programs.id, cls.programId))
+        .limit(1);
+      if (prog) programName = prog.name;
+    }
+  }
+
+  const allowedEnrollmentStatuses = ["ACTIVE", "COMPLETED", "PROMOTED", "WITHDRAWN"];
+  const rawStatus = (body.status ?? "ACTIVE").toUpperCase();
+  const status = allowedEnrollmentStatuses.includes(rawStatus) ? rawStatus : "ACTIVE";
+  const now = new Date().toISOString();
+  const shouldUpdateCurrent = body.setAsCurrentClassroom !== false && Boolean(classroomId);
+
+  if (shouldUpdateCurrent) {
+    const priorActives = await db
+      .select()
+      .from(studentEnrollments)
+      .where(
+        and(eq(studentEnrollments.studentId, studentId), eq(studentEnrollments.status, "ACTIVE"))
+      );
+    for (const row of priorActives) {
+      await db
+        .update(studentEnrollments)
+        .set({ status: "PROMOTED", endDate: row.endDate || body.startDate?.trim() || todayIsoDate() })
+        .where(eq(studentEnrollments.id, row.id));
+    }
+
+    await db
+      .update(students)
+      .set({
+        classroomId,
+        enrollmentStatus: status === "ACTIVE" ? "ACTIVE" : stu.enrollmentStatus,
+        updatedAt: now,
+      })
+      .where(eq(students.id, studentId));
+  }
+
+  const id = createId("enr");
+  const record = {
+    id,
+    studentId,
+    schoolYear,
+    classroomId,
+    programId,
+    startDate: body.startDate?.trim() || null,
+    endDate: body.endDate?.trim() || null,
+    status,
+    notes: body.notes?.trim() || null,
+    createdAt: now,
+  };
+
+  await db.insert(studentEnrollments).values(record);
+
+  return c.json(
+    {
+      enrollment: {
+        ...record,
+        classroomName,
+        programName,
+      },
+    },
+    201
+  );
+});
+
+async function buildStudentArchivePayload(d1: D1Database, studentId: string) {
+  const db = drizzle(d1);
+  const [stu] = await db.select().from(students).where(eq(students.id, studentId)).limit(1);
+  if (!stu) return null;
+
+  const [
+    householdRows,
+    clsRows,
+    progRows,
+    enrollmentRows,
+    progressRows,
+    curRows,
+    teksRows,
+    teksLinkRows,
+    obsLinks,
+    allObs,
+    allMedia,
+    attRows,
+    careRows,
+    medRows,
+    medLogRows,
+  ] = await Promise.all([
+    db.select().from(households).where(eq(households.id, stu.householdId)).limit(1),
+    db.select().from(classrooms),
+    db.select().from(programs),
+    db
+      .select()
+      .from(studentEnrollments)
+      .where(eq(studentEnrollments.studentId, studentId))
+      .orderBy(desc(studentEnrollments.schoolYear), desc(studentEnrollments.createdAt)),
+    db.select().from(studentLessonProgress).where(eq(studentLessonProgress.studentId, studentId)),
+    db.select().from(curriculumItems),
+    db.select().from(teksStandards),
+    db.select().from(lessonTeksLinks),
+    db.select().from(observationStudents).where(eq(observationStudents.studentId, studentId)),
+    db.select().from(observations).orderBy(desc(observations.observedAt)),
+    db.select().from(mediaAssets),
+    db
+      .select()
+      .from(attendanceLogs)
+      .where(eq(attendanceLogs.studentId, studentId))
+      .orderBy(desc(attendanceLogs.date)),
+    db
+      .select()
+      .from(careLogs)
+      .where(eq(careLogs.studentId, studentId))
+      .orderBy(desc(careLogs.loggedAt)),
+    db.select().from(studentMedications).where(eq(studentMedications.studentId, studentId)),
+    db.select().from(medicationLogs).orderBy(desc(medicationLogs.date)),
+  ]);
+
+  const clsMap = new Map(clsRows.map((c) => [c.id, c]));
+  const progMap = new Map(progRows.map((p) => [p.id, p]));
+  const curMap = new Map(curRows.map((item) => [item.id, item]));
+  const teksMap = new Map(teksRows.map((t) => [t.id, t]));
+  const household = householdRows[0] ?? null;
+  const currentClassroom = stu.classroomId ? clsMap.get(stu.classroomId) ?? null : null;
+  const currentProgram = currentClassroom ? progMap.get(currentClassroom.programId) ?? null : null;
+
+  const teksByLesson = new Map<string, Array<{ code: string; subject: string; gradeBand: string; description: string }>>();
+  for (const link of teksLinkRows) {
+    const t = teksMap.get(link.teksStandardId);
+    if (!t) continue;
+    const list = teksByLesson.get(link.curriculumItemId) ?? [];
+    list.push({ code: t.code, subject: t.subject, gradeBand: t.gradeBand, description: t.description });
+    teksByLesson.set(link.curriculumItemId, list);
+  }
+
+  const lessonMastery = progressRows.map((p) => {
+    const lesson = curMap.get(p.curriculumItemId);
+    return {
+      curriculumItemId: p.curriculumItemId,
+      area: lesson?.area ?? "Unassigned",
+      album: lesson?.album ?? null,
+      title: lesson?.title ?? p.curriculumItemId,
+      layer: lesson?.layer ?? null,
+      status: p.status,
+      lastPresentedAt: p.lastPresentedAt,
+      masteredAt: p.masteredAt,
+      guideNotes: p.guideNotes,
+      teks: teksByLesson.get(p.curriculumItemId) ?? [],
+      updatedAt: p.updatedAt,
+    };
+  });
+
+  // Aggregate TEKS coverage
+  const teksStatusMap = new Map<
+    string,
+    { code: string; subject: string; gradeBand: string; strand: string | null; description: string; status: string; lessons: string[] }
+  >();
+  for (const p of progressRows) {
+    const lesson = curMap.get(p.curriculumItemId);
+    const linked = teksByLesson.get(p.curriculumItemId) ?? [];
+    for (const t of linked) {
+      const existing = teksStatusMap.get(t.code) ?? {
+        code: t.code,
+        subject: t.subject,
+        gradeBand: t.gradeBand,
+        strand: teksRows.find((x) => x.code === t.code)?.strand ?? null,
+        description: t.description,
+        status: "PLANNED",
+        lessons: [],
+      };
+      if (lesson) existing.lessons.push(`${lesson.title} (${p.status})`);
+      if (p.status === "MASTERED") existing.status = "MASTERED";
+      else if (existing.status !== "MASTERED" && (p.status === "PRESENTED" || p.status === "PRACTICED")) {
+        existing.status = "IN_PROGRESS";
+      }
+      teksStatusMap.set(t.code, existing);
+    }
+  }
+
+  const obsIdSet = new Set(obsLinks.map((l) => l.observationId));
+  const mediaByObs = new Map<string, Array<{ id: string; mediaType: string; mimeType: string; caption: string | null; r2Key: string; createdAt: string }>>();
+  for (const m of allMedia) {
+    if (!m.observationId || !obsIdSet.has(m.observationId)) continue;
+    const list = mediaByObs.get(m.observationId) ?? [];
+    list.push({
+      id: m.id,
+      mediaType: m.mediaType,
+      mimeType: m.mimeType,
+      caption: m.caption,
+      r2Key: m.r2Key,
+      createdAt: m.createdAt,
+    });
+    mediaByObs.set(m.observationId, list);
+  }
+
+  const studentObservations = allObs
+    .filter((o) => obsIdSet.has(o.id))
+    .map((o) => {
+      const lesson = o.curriculumItemId ? curMap.get(o.curriculumItemId) : null;
+      const cls = o.classroomId ? clsMap.get(o.classroomId) : null;
+      return {
+        id: o.id,
+        observedAt: o.observedAt,
+        classroom: cls?.name ?? null,
+        lessonTitle: lesson?.title ?? null,
+        domains: safeJsonParse<string[]>(o.domainsJson, []),
+        visibility: o.visibility,
+        body: o.body,
+        authorId: o.authorId,
+        media: mediaByObs.get(o.id) ?? [],
+      };
+    });
+
+  const medIdSet = new Set(medRows.map((m) => m.id));
+  const medMap = new Map(medRows.map((m) => [m.id, m]));
+  const medicationAuditLogs = medLogRows
+    .filter((l) => medIdSet.has(l.medicationId))
+    .map((l) => ({
+      date: l.date,
+      medicationName: medMap.get(l.medicationId)?.medicationName ?? l.medicationId,
+      dosage: medMap.get(l.medicationId)?.dosage ?? "",
+      status: l.status,
+      administeredByName: l.administeredByName,
+      administeredAt: l.administeredAt,
+      notes: l.notes,
+    }));
+
+  const attendanceSummary = attRows.reduce(
+    (acc, row) => {
+      acc.totalDays += 1;
+      if (row.status === "PRESENT") acc.present += 1;
+      else if (row.status === "ABSENT") acc.absent += 1;
+      else if (row.status === "LATE") acc.late += 1;
+      else if (row.status === "EXTENDED_DAY") acc.extendedDay += 1;
+      return acc;
+    },
+    { totalDays: 0, present: 0, absent: 0, late: 0, extendedDay: 0 }
+  );
+
+  return {
+    exportedAt: new Date().toISOString(),
+    school: "Forbes Academy Montessori",
+    student: {
+      id: stu.id,
+      firstName: stu.firstName,
+      lastName: stu.lastName,
+      preferredName: stu.preferredName ?? stu.firstName,
+      dateOfBirth: stu.dateOfBirth,
+      enrollmentStatus: stu.enrollmentStatus,
+      currentClassroom: currentClassroom?.name ?? "Unassigned",
+      currentProgram: currentProgram?.name ?? "Unassigned",
+      allergyMedicalAlerts: stu.allergyMedicalAlerts,
+      customFields: safeJsonParse<Record<string, string>>(stu.customFieldsJson, {}),
+      household: household
+        ? {
+            familyName: household.familyName,
+            primaryEmail: household.primaryEmail,
+            primaryPhone: household.primaryPhone,
+          }
+        : null,
+      createdAt: stu.createdAt,
+      updatedAt: stu.updatedAt,
+    },
+    enrollmentHistory: enrollmentRows.map((row) => {
+      const cls = row.classroomId ? clsMap.get(row.classroomId) ?? null : null;
+      const progId = row.programId ?? cls?.programId ?? null;
+      const prog = progId ? progMap.get(progId) ?? null : null;
+      return {
+        schoolYear: row.schoolYear,
+        classroom: cls?.name ?? "Unassigned",
+        program: prog?.name ?? "Unassigned",
+        startDate: row.startDate,
+        endDate: row.endDate,
+        status: row.status,
+        notes: row.notes,
+      };
+    }),
+    lessonMastery,
+    teksCoverage: Array.from(teksStatusMap.values()),
+    observations: studentObservations,
+    attendanceSummary,
+    attendanceRecords: attRows.map((a) => ({
+      date: a.date,
+      status: a.status,
+      checkedInAt: a.checkedInAt,
+      checkedOutAt: a.checkedOutAt,
+      notes: a.notes,
+    })),
+    careLogs: careRows.map((cRow) => ({
+      date: cRow.date,
+      category: cRow.category,
+      summary: cRow.summary,
+      loggedBy: cRow.loggedBy,
+      loggedAt: cRow.loggedAt,
+    })),
+    medications: medRows.map((m) => ({
+      medicationName: m.medicationName,
+      dosage: m.dosage,
+      scheduledTime: m.scheduledTime,
+      daysOfWeek: m.daysOfWeek,
+      instructions: m.instructions,
+      active: m.active,
+    })),
+    medicationAuditLogs,
+  };
+}
+
+phase2.get("/students/:id/archive.json", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+  const archive = await buildStudentArchivePayload(c.env.DB, c.req.param("id"));
+  if (!archive) {
+    return c.json({ error: "Student not found" }, 404);
+  }
+  const slug = slugifyFilename(`${archive.student.firstName}-${archive.student.lastName}`);
+  return new Response(JSON.stringify(archive, null, 2), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="${slug}-complete-archive.json"`,
+    },
+  });
+});
+
+phase2.get("/students/:id/archive.csv", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+  const archive = await buildStudentArchivePayload(c.env.DB, c.req.param("id"));
+  if (!archive) {
+    return c.json({ error: "Student not found" }, 404);
+  }
+
+  const lines: string[] = [];
+  const pushRow = (cols: unknown[]) => lines.push(cols.map(csvCell).join(","));
+
+  pushRow(["Forbes Academy Montessori — Complete Longitudinal Student Archive"]);
+  pushRow(["Exported At", archive.exportedAt]);
+  pushRow([]);
+
+  pushRow(["SECTION: STUDENT PROFILE"]);
+  pushRow(["Student ID", "First Name", "Last Name", "Preferred Name", "DOB", "Status", "Current Classroom", "Current Program", "Family", "Email", "Phone", "Allergy/Medical Alerts"]);
+  pushRow([
+    archive.student.id,
+    archive.student.firstName,
+    archive.student.lastName,
+    archive.student.preferredName,
+    archive.student.dateOfBirth ?? "",
+    archive.student.enrollmentStatus,
+    archive.student.currentClassroom,
+    archive.student.currentProgram,
+    archive.student.household?.familyName ?? "",
+    archive.student.household?.primaryEmail ?? "",
+    archive.student.household?.primaryPhone ?? "",
+    archive.student.allergyMedicalAlerts ?? "",
+  ]);
+  pushRow([]);
+
+  pushRow(["SECTION: SCHOOL-YEAR ENROLLMENT HISTORY"]);
+  pushRow(["School Year", "Classroom", "Program", "Start Date", "End Date", "Status", "Notes"]);
+  for (const e of archive.enrollmentHistory) {
+    pushRow([e.schoolYear, e.classroom, e.program, e.startDate ?? "", e.endDate ?? "", e.status, e.notes ?? ""]);
+  }
+  pushRow([]);
+
+  pushRow(["SECTION: MONTESSORI LESSON MASTERY"]);
+  pushRow(["Area", "Album", "Lesson Title", "Status", "Last Presented", "Mastered Date", "TEKS Codes", "Guide Notes"]);
+  for (const l of archive.lessonMastery) {
+    pushRow([
+      l.area,
+      l.album ?? "",
+      l.title,
+      l.status,
+      l.lastPresentedAt ?? "",
+      l.masteredAt ?? "",
+      l.teks.map((t) => t.code).join("; "),
+      l.guideNotes ?? "",
+    ]);
+  }
+  pushRow([]);
+
+  pushRow(["SECTION: TEXAS TEKS COVERAGE"]);
+  pushRow(["Code", "Subject", "Grade Band", "Status", "Description", "Linked Lessons"]);
+  for (const t of archive.teksCoverage) {
+    pushRow([t.code, t.subject, t.gradeBand, t.status, t.description, t.lessons.join("; ")]);
+  }
+  pushRow([]);
+
+  pushRow(["SECTION: OBSERVATIONS"]);
+  pushRow(["Date", "Classroom", "Visibility", "Lesson", "Domains", "Observation Text", "Media Count"]);
+  for (const o of archive.observations) {
+    pushRow([
+      o.observedAt,
+      o.classroom ?? "",
+      o.visibility,
+      o.lessonTitle ?? "General Observation",
+      o.domains.join("; "),
+      o.body,
+      o.media.length,
+    ]);
+  }
+  pushRow([]);
+
+  pushRow(["SECTION: ATTENDANCE SUMMARY"]);
+  pushRow(["Total Days", "Present", "Absent", "Late", "Extended Day"]);
+  pushRow([
+    archive.attendanceSummary.totalDays,
+    archive.attendanceSummary.present,
+    archive.attendanceSummary.absent,
+    archive.attendanceSummary.late,
+    archive.attendanceSummary.extendedDay,
+  ]);
+  pushRow([]);
+
+  pushRow(["SECTION: CARE LOGS"]);
+  pushRow(["Date", "Category", "Summary", "Logged By", "Logged At"]);
+  for (const r of archive.careLogs) {
+    pushRow([r.date, r.category, r.summary, r.loggedBy, r.loggedAt]);
+  }
+  pushRow([]);
+
+  pushRow(["SECTION: MEDICATION AUDIT LOGS"]);
+  pushRow(["Date", "Medication", "Dosage", "Status", "Administered By", "Administered At", "Notes"]);
+  for (const m of archive.medicationAuditLogs) {
+    pushRow([m.date, m.medicationName, m.dosage, m.status, m.administeredByName, m.administeredAt, m.notes ?? ""]);
+  }
+
+  const slug = slugifyFilename(`${archive.student.firstName}-${archive.student.lastName}`);
+  return new Response(lines.join("\n"), {
+    status: 200,
+    headers: {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="${slug}-complete-archive.csv"`,
+    },
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Admin-Only Full School JSON Backup Snapshot
+// ---------------------------------------------------------------------------
+
+phase2.get("/admin/backup.json", async (c) => {
+  if (c.get("user").role !== "ADMIN") {
+    return c.json({ error: "Admin access required" }, 403);
+  }
+
+  const db = drizzle(c.env.DB);
+  const [
+    programRows,
+    classroomRows,
+    householdRows,
+    studentRows,
+    enrollmentRows,
+    curriculumRows,
+    teksRows,
+    teksLinkRows,
+    progressRows,
+    obsRows,
+    obsStudentRows,
+    mediaRows,
+    attendanceRows,
+    careRows,
+    medRows,
+    medLogRows,
+    newsletterRows,
+    signupEventRows,
+    signupSlotRows,
+    signupClaimRows,
+    messageRows,
+    feedbackRows,
+    safeUsers,
+  ] = await Promise.all([
+    db.select().from(programs),
+    db.select().from(classrooms),
+    db.select().from(households),
+    db.select().from(students),
+    db.select().from(studentEnrollments),
+    db.select().from(curriculumItems),
+    db.select().from(teksStandards),
+    db.select().from(lessonTeksLinks),
+    db.select().from(studentLessonProgress),
+    db.select().from(observations),
+    db.select().from(observationStudents),
+    db.select().from(mediaAssets),
+    db.select().from(attendanceLogs),
+    db.select().from(careLogs),
+    db.select().from(studentMedications),
+    db.select().from(medicationLogs),
+    db.select().from(newsletters),
+    db.select().from(signupEvents),
+    db.select().from(signupSlots),
+    db.select().from(signupClaims),
+    db.select().from(messages),
+    db.select().from(appFeedback),
+    db
+      .select({
+        id: users.id,
+        email: users.email,
+        fullName: users.fullName,
+        role: users.role,
+        householdId: users.householdId,
+        defaultClassroomId: users.defaultClassroomId,
+        active: users.active,
+        createdAt: users.createdAt,
+        updatedAt: users.updatedAt,
+      })
+      .from(users),
+  ]);
+
+  const dateStr = todayIsoDate();
+  const payload = {
+    school: "Forbes Academy Montessori",
+    exportedAt: new Date().toISOString(),
+    exportedBy: c.get("user").email,
+    schemaVersion: 1,
+    counts: {
+      programs: programRows.length,
+      classrooms: classroomRows.length,
+      households: householdRows.length,
+      students: studentRows.length,
+      studentEnrollments: enrollmentRows.length,
+      curriculumItems: curriculumRows.length,
+      teksStandards: teksRows.length,
+      observations: obsRows.length,
+      mediaAssets: mediaRows.length,
+      messages: messageRows.length,
+    },
+    tables: {
+      programs: programRows,
+      classrooms: classroomRows,
+      households: householdRows,
+      students: studentRows,
+      student_enrollments: enrollmentRows,
+      curriculum_items: curriculumRows,
+      teks_standards: teksRows,
+      lesson_teks_links: teksLinkRows,
+      student_lesson_progress: progressRows,
+      observations: obsRows,
+      observation_students: obsStudentRows,
+      media_assets: mediaRows,
+      attendance_logs: attendanceRows,
+      care_logs: careRows,
+      student_medications: medRows,
+      medication_logs: medLogRows,
+      newsletters: newsletterRows,
+      signup_events: signupEventRows,
+      signup_slots: signupSlotRows,
+      signup_claims: signupClaimRows,
+      messages: messageRows,
+      app_feedback: feedbackRows,
+      users: safeUsers,
+    },
+  };
+
+  return new Response(JSON.stringify(payload, null, 2), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="forbes-academy-backup-${dateStr}.json"`,
+    },
   });
 });
 

@@ -438,8 +438,27 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Expanded 6-Template Newsletter Studio, Photo Galleries & Draft Editing",
+    title: "Role-Based Admin Sidebar, Private Observation Default & Student Archiving",
     commit: "latest",
+    items: [
+      {
+        type: "Changed",
+        text: "Moved Admissions (Phase 3), Billing (Phase 4), Lead Activity, and Settings into an ADMIN-only School Administration sidebar section so Guides stay focused on classroom tools.",
+      },
+      {
+        type: "Changed",
+        text: "New observations now default to Internal Guide Note Only for privacy, with 1-tap Publish to Parents / Make Internal buttons on every observation card.",
+      },
+      {
+        type: "Added",
+        text: "Full-cycle Student Archiving: School-Year Enrollment History (+ Promote), Active vs. Archived & Alumni toggle, non-destructive Mark Alumni / Withdraw / Archive actions, Complete Student Record CSV/JSON downloads, and Admin Full School Backup JSON.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Expanded 6-Template Newsletter Studio, Photo Galleries & Draft Editing",
+    commit: "0f0ee1b",
     items: [
       {
         type: "Added",

@@ -65,7 +65,7 @@ export function NewObservationModal({
   const [selectedStudentIds, setSelectedStudentIds] = useState<string[]>([]);
   const [selectedDomains, setSelectedDomains] = useState<string[]>([]);
   const [lessonId, setLessonId] = useState<string>("");
-  const [visibility, setVisibility] = useState<ObservationVisibility>("PUBLISHED");
+  const [visibility, setVisibility] = useState<ObservationVisibility>("INTERNAL");
   const [body, setBody] = useState("");
   const [stagedMedia, setStagedMedia] = useState<StagedMedia[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -114,6 +114,7 @@ export function NewObservationModal({
     setBody("");
     setSelectedDomains([]);
     setLessonId("");
+    setVisibility("INTERNAL");
     setSelectedStudentIds(keepStudentId ? [keepStudentId] : []);
     setShowHandwritingPad(false);
   }
@@ -499,9 +500,9 @@ export function NewObservationModal({
                   onChange={(e) => setVisibility(e.target.value as ObservationVisibility)}
                   className="w-full rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
                 >
+                  <option value="INTERNAL">Internal Guide Note Only (Default — Private)</option>
                   <option value="DRAFT_PARENTS">Draft for Parents (Lead Review)</option>
                   <option value="PUBLISHED">Published to Parent Portal</option>
-                  <option value="INTERNAL">Internal Guide Note Only</option>
                 </select>
               </div>
             </div>

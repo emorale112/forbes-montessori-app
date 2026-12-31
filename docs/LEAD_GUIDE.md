@@ -121,6 +121,12 @@ Medication tracking is **100% staff-only** (never visible to parents or in Quick
   - **Automatic Texas TEKS Alignment Report** — translates Montessori progress into TEA Pre-K Guidelines and K–6 TEKS standards automatically.
   - Multi-space Observation Timeline (shows both lesson-linked and general observations, plus a **`+ New Observation`** button that opens the composer pre-tagged for that child).
 - **Printable Conference & TEKS Report:** Tap **Conference Report** on a student profile to generate an editable narrative draft from recorded observations and mastery, then click **Print / PDF**.
+- **Full-Cycle Archiving & School-Year History (0–12 Years):**
+  - Toggle between **Active Roster** and **Archived & Alumni** at the top of **Students**.
+  - On any child's profile, use **Promote / Add School Year** to log their classroom transition each year without losing prior years' lessons or observations.
+  - Use **Mark Alumni**, **Mark Withdrawn**, or **Archive** instead of deleting records—archived children leave daily attendance and medication alarms while staying searchable and downloadable forever.
+  - Tap **CSV** or **JSON** at the top of any child's profile to download their complete longitudinal record (demographics, enrollment history, lesson mastery, TEKS coverage, observations, attendance summary, care logs, and medication logs).
+- **School-Wide Admin Backup:** Administrators can download a full school JSON backup anytime inside **Settings & Classrooms → School Data Backup & Archiving** (alongside Cloudflare D1's built-in 30-day Time Travel recovery).
 
 ---
 
@@ -144,10 +150,11 @@ Document classroom moments effortlessly:
   - Open the handwriting pad to write directly with an **Apple Pencil** or stylus.
   - **Automatic Palm Rejection:** Touching the pad with an Apple Pencil automatically locks into **Pencil Only** mode so resting your hand won't draw stray lines (and wide palm contacts are ignored in finger mode).
   - Tap **Convert to Text** to transcribe your handwriting into the observation box (powered privately by Cloudflare Workers AI), or attach the handwritten note as an image.
-- **Visibility Controls:**
-  - `Internal Guide Note` — staff only, never visible to families.
+- **Visibility Controls (Safe Private Default):**
+  - New observations **default to `Internal Guide Note Only`** so nothing is shared with families by accident.
   - `Draft for Parents` — saved for Lead review before publishing.
-  - `Published` — immediately visible inside the tagged families' Parent Portal.
+  - `Published` — visible inside the tagged families' Parent Portal.
+  - Use the 1-tap **`Publish to Parents`** button (or **`Make Internal`**) right on any observation card in **Observations** or on a child's **Observations Timeline** whenever you're ready.
 
 ---
 
