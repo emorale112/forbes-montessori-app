@@ -4,7 +4,14 @@
 
 ---
 
-## 2026-12-31 — App-Wide Editorial Studio Visual Cohesion *(latest)*
+## 2026-12-31 — Full Editorial Studio Transformation Across Every Tab *(latest)*
+- **Changed:** Expanded the **Editorial Studio** canvas to a wider airy layout (`max-w-7xl`) with crisp white sidebar chrome, circular purple avatar badge, and larger **`Newsreader`** serif page titles across every screen.
+- **Added:** Soft-tinted **Editorial Summary Strips** (only visible when Editorial Studio is ON) on **Students** (*Active Students, Mastered Lessons, Birthdays, Allergy Watch*), **Observations** (*Total Notes, Shared, Private/Drafts, Photos/Video*), and **Curriculum** (*Lessons in View, Albums, Texas TEKS Aligned*).
+- **Changed:** Upgraded **Community & Comms** to clean underline tabs with tinted left-accent headers across Direct Messages, Newsletter Studio, and Parent Signups, plus matching tinted bands in **Settings & Classrooms**.
+
+---
+
+## 2026-12-31 — App-Wide Editorial Studio Visual Cohesion (`ca6614f`)
 - **Changed:** Extended the toggleable **Editorial Studio** aesthetic cohesively across the entire portal (still 100% reversible to **Forbes Classic** in **Settings & Classrooms**):
   - **Sidebar & Navigation:** Crisp white shell, **`Newsreader`** serif brand title, and soft-lavender active nav pills (`#F5F3FF`).
   - **Curriculum & Albums:** Color-coded tinted left-accent headers on every Album accordion (*Practical Life* purple, *Sensorial* blue, *Mathematics* gold, *Language* berry, *Culture* sage).

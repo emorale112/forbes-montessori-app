@@ -498,7 +498,13 @@ export default function App() {
           )}
         </nav>
 
-        <div className="mt-6 rounded-xl bg-sage-100/70 p-3 text-xs text-sage-800 border border-sage-800/10 space-y-2">
+        <div
+          className={`mt-6 rounded-xl p-3 text-xs border space-y-2 ${
+            uiTheme === "editorial"
+              ? "bg-[#FCFCFD] text-[#111827] border-[#EAECEF]"
+              : "bg-sage-100/70 text-sage-800 border-sage-800/10"
+          }`}
+        >
           <button
             type="button"
             onClick={() => setCaptureMode(true)}
@@ -510,13 +516,24 @@ export default function App() {
           <button
             type="button"
             onClick={() => setFeedbackModalOpen(true)}
-            className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-white border border-sage-800/15 px-2.5 py-1.5 text-[11px] font-semibold text-[#481278] hover:bg-[#F8F4FC] cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-white border border-stone-200 px-2.5 py-1.5 text-[11px] font-semibold text-[#481278] hover:bg-[#F8F4FC] cursor-pointer"
           >
             <MessageSquarePlus className="h-3.5 w-3.5" />
             Leave Feedback
           </button>
           <div className="flex items-center gap-2 font-medium pt-1">
-            <ShieldCheck className="h-4 w-4 text-sage-800 shrink-0" />
+            {uiTheme === "editorial" ? (
+              <span className="h-7 w-7 rounded-full bg-[#6D28D9] text-white text-[10px] font-bold flex items-center justify-center shrink-0">
+                {authUser.fullName
+                  .trim()
+                  .split(/\s+/)
+                  .slice(0, 2)
+                  .map((p) => p[0]?.toUpperCase() ?? "")
+                  .join("") || "FA"}
+              </span>
+            ) : (
+              <ShieldCheck className="h-4 w-4 text-sage-800 shrink-0" />
+            )}
             <span className="truncate">{authUser.fullName}</span>
           </div>
           <p className="text-[11px] text-sage-700/90 truncate">
@@ -672,7 +689,7 @@ export default function App() {
           </div>
         </header>
 
-        <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <main className={`${uiTheme === "editorial" ? "max-w-7xl" : "max-w-5xl"} mx-auto px-4 sm:px-6 lg:px-8 py-6`}>
           <MedicationAlarmBanner
             selectedClassroomId={selectedClassroomId}
             refreshTrigger={medRefreshTrigger}

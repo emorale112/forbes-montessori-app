@@ -145,6 +145,32 @@ export function ObservationsView({
         </button>
       </div>
 
+      {/* Editorial Studio Summary Strip */}
+      <div className="editorial-only grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="rounded-2xl bg-[#F5F3FF] border border-[#DDD6FE] px-4 py-3.5">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#6D28D9]">Total Notes</p>
+          <p className="font-editorial text-2xl font-bold text-[#111827] mt-0.5">{observations.length}</p>
+        </div>
+        <div className="rounded-2xl bg-[#F0FDF4] border border-[#BBF7D0] px-4 py-3.5">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#15803D]">Shared w/ Parents</p>
+          <p className="font-editorial text-2xl font-bold text-[#111827] mt-0.5">
+            {observations.filter((o) => o.visibility === "PUBLISHED").length}
+          </p>
+        </div>
+        <div className="rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] px-4 py-3.5">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#1D4ED8]">Private / Drafts</p>
+          <p className="font-editorial text-2xl font-bold text-[#111827] mt-0.5">
+            {observations.filter((o) => o.visibility !== "PUBLISHED").length}
+          </p>
+        </div>
+        <div className="rounded-2xl bg-[#FEF9E7] border border-[#FDE68A] px-4 py-3.5">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#B45309]">With Photos / Video</p>
+          <p className="font-editorial text-2xl font-bold text-[#111827] mt-0.5">
+            {observations.filter((o) => (o.media ?? []).length > 0).length}
+          </p>
+        </div>
+      </div>
+
       {/* Calm Search + 3 Plain-English Tabs + Quiet "More" Toggle */}
       <section className="space-y-3">
         <div className="flex items-center gap-2">

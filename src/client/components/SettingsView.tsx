@@ -380,7 +380,7 @@ export function SettingsView({
     <div className="space-y-8">
       {/* Appearance & Layout Theme Toggle */}
       {onToggleUiTheme && (
-        <section className="rounded-2xl bg-white border border-stone-200 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <section className="editorial-band-purple rounded-2xl bg-white border border-stone-200 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="space-y-1">
             <h2 className="text-base font-semibold text-sage-900 flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-[#5D1694]" />
@@ -965,7 +965,7 @@ export function SettingsView({
 
       {/* School Data Backup & Archiving (ADMIN ONLY) */}
       {isAdmin && (
-        <section className="rounded-2xl bg-white border border-stone-200 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <section className="editorial-band-blue rounded-2xl bg-white border border-stone-200 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-sage-900 flex items-center gap-2">
               <Database className="h-4 w-4 text-[#5D1694]" />

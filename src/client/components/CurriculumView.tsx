@@ -969,6 +969,24 @@ export function CurriculumView({
         </div>
       )}
 
+      {/* Editorial Studio Summary Strip */}
+      <div className="editorial-only grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="rounded-2xl bg-[#F5F3FF] border border-[#DDD6FE] px-4 py-3.5">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#6D28D9]">Lessons in View</p>
+          <p className="font-editorial text-2xl font-bold text-[#111827] mt-0.5">{filtered.length}</p>
+        </div>
+        <div className="rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] px-4 py-3.5">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#1D4ED8]">Albums</p>
+          <p className="font-editorial text-2xl font-bold text-[#111827] mt-0.5">{groupedAlbums.length}</p>
+        </div>
+        <div className="rounded-2xl bg-[#FEF9E7] border border-[#FDE68A] px-4 py-3.5">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#B45309]">Texas TEKS Aligned</p>
+          <p className="font-editorial text-2xl font-bold text-[#111827] mt-0.5">
+            {filtered.filter((i) => i.teks.length > 0).length}
+          </p>
+        </div>
+      </div>
+
       {showAddForm && (
         <form
           onSubmit={(e) => void handleAddLesson(e)}

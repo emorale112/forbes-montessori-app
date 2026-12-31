@@ -1980,6 +1980,32 @@ export function StudentsView({
         </div>
       </div>
 
+      {/* Editorial Studio Summary Strip */}
+      <div className="editorial-only grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="rounded-2xl bg-[#F5F3FF] border border-[#DDD6FE] px-4 py-3.5">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#6D28D9]">Active Students</p>
+          <p className="font-editorial text-2xl font-bold text-[#111827] mt-0.5">{students.length}</p>
+        </div>
+        <div className="rounded-2xl bg-[#EFF6FF] border border-[#BFDBFE] px-4 py-3.5">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#1D4ED8]">Lessons Mastered</p>
+          <p className="font-editorial text-2xl font-bold text-[#111827] mt-0.5">
+            {students.reduce((sum, s) => sum + s.progressCounts.mastered, 0)}
+          </p>
+        </div>
+        <div className="rounded-2xl bg-[#FEF9E7] border border-[#FDE68A] px-4 py-3.5">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#B45309]">Birthdays (7d)</p>
+          <p className="font-editorial text-2xl font-bold text-[#111827] mt-0.5">
+            {students.filter((s) => getStudentBirthdayInfo(s.dateOfBirth) !== null).length}
+          </p>
+        </div>
+        <div className="rounded-2xl bg-[#F0FDF4] border border-[#BBF7D0] px-4 py-3.5">
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#15803D]">Allergy Watch</p>
+          <p className="font-editorial text-2xl font-bold text-[#111827] mt-0.5">
+            {students.filter((s) => Boolean(s.allergyMedicalAlerts?.trim())).length}
+          </p>
+        </div>
+      </div>
+
       {/* Calm Active/Archived Tabs + Inline Sort + Quiet "More" Toggle */}
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">

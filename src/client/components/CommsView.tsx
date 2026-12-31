@@ -588,14 +588,14 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-1 border-b border-stone-200 pb-0.5">
         <button
           type="button"
           onClick={() => setTab("messages")}
-          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold border cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
             tab === "messages"
-              ? "bg-sage-800 text-white border-sage-800"
-              : "bg-white text-sage-800 border-stone-200 hover:bg-stone-50"
+              ? "border-[#6D28D9] text-[#111827]"
+              : "border-transparent text-sage-700/80 hover:text-sage-900"
           }`}
         >
           <MessageSquare className="h-3.5 w-3.5" />
@@ -609,10 +609,10 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
         <button
           type="button"
           onClick={() => setTab("newsletters")}
-          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold border cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
             tab === "newsletters"
-              ? "bg-sage-800 text-white border-sage-800"
-              : "bg-white text-sage-800 border-stone-200 hover:bg-stone-50"
+              ? "border-[#6D28D9] text-[#111827]"
+              : "border-transparent text-sage-700/80 hover:text-sage-900"
           }`}
         >
           <Newspaper className="h-3.5 w-3.5" />
@@ -621,10 +621,10 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
         <button
           type="button"
           onClick={() => setTab("signups")}
-          className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold border cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
             tab === "signups"
-              ? "bg-sage-800 text-white border-sage-800"
-              : "bg-white text-sage-800 border-stone-200 hover:bg-stone-50"
+              ? "border-[#6D28D9] text-[#111827]"
+              : "border-transparent text-sage-700/80 hover:text-sage-900"
           }`}
         >
           <CalendarPlus className="h-3.5 w-3.5" />
@@ -642,10 +642,11 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
       {/* TAB 1: DIRECT MESSAGING */}
       {tab === "messages" && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="rounded-2xl bg-white border border-stone-200 p-3 space-y-1.5 max-h-[460px] overflow-y-auto">
-            <p className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-sage-700/80">
+          <div className="rounded-2xl bg-white border border-stone-200 overflow-hidden max-h-[460px] flex flex-col">
+            <p className="editorial-band-purple px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-sage-700/90 border-b border-stone-100">
               Families
             </p>
+            <div className="p-2.5 space-y-1.5 overflow-y-auto flex-1">
             {threads.length === 0 ? (
               <p className="px-2 text-xs text-sage-700/70">No families yet.</p>
             ) : (
@@ -678,6 +679,7 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
                 </button>
               ))
             )}
+            </div>
           </div>
 
           <div className="md:col-span-2 rounded-2xl bg-white border border-stone-200 flex flex-col h-[460px]">
@@ -745,8 +747,8 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
       {/* TAB 2: NEWSLETTER STUDIO */}
       {tab === "newsletters" && (
         <div className="space-y-5">
-          <div className="rounded-2xl bg-white border border-stone-200 p-5 space-y-4 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="rounded-2xl bg-white border border-stone-200 overflow-hidden shadow-xs">
+            <div className="editorial-band-purple px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-stone-100">
               <div>
                 <h2 className="text-base font-semibold text-sage-900">
                   {editingNlId ? "Editing Saved Newsletter" : "Forbes Academy Newsletter Studio"}
@@ -775,6 +777,7 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
                 </button>
               </div>
             </div>
+            <div className="p-5 space-y-4">
 
             {/* 6 Visual Template Cards with Color Swatches */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -1140,6 +1143,7 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
                 {editingNlId ? "Save & Publish" : "Publish to Parent Portal"}
               </button>
             </div>
+            </div>
           </div>
 
           <div className="space-y-4">
@@ -1192,14 +1196,15 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
         <div className="space-y-5">
           <form
             onSubmit={(e) => void handleCreateSignupEvent(e)}
-            className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3 shadow-xs"
+            className="rounded-2xl bg-white border border-stone-200 overflow-hidden shadow-xs"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="editorial-band-gold px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-stone-100">
               <h2 className="text-sm font-semibold text-sage-900">Create Parent Signup Event</h2>
               <span className="text-[11px] text-sage-700/80">
                 Auto-sends confirmation emails via Resend when families claim or cancel
               </span>
             </div>
+            <div className="p-5 space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <input
                 type="text"
@@ -1372,6 +1377,7 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
               >
                 Create Signup Event
               </button>
+            </div>
             </div>
           </form>
 

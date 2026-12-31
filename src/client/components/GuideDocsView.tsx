@@ -438,8 +438,19 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "App-Wide Editorial Studio Visual Cohesion",
+    title: "Full Editorial Studio Transformation Across Every Tab",
     commit: "latest",
+    items: [
+      {
+        type: "Changed",
+        text: "Wider Editorial canvas, larger serif page headings, circular sidebar user avatar, tinted summary KPI strips on Students/Observations/Curriculum, underline tabs & tinted bands in Comms, and matching Settings cards.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "App-Wide Editorial Studio Visual Cohesion",
+    commit: "ca6614f",
     items: [
       {
         type: "Changed",
