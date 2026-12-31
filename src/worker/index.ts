@@ -1396,21 +1396,25 @@ app.get("/api/media/:id/file", async (c) => {
     }
 
     if (!asset.observationId) {
-      // Allow viewing published newsletter header banners scoped to the family's classrooms
+      // Allow viewing published newsletter header banners OR inline gallery photos scoped to the family's classrooms
       const pubNewsletters = await db
         .select({
           classroomId: newsletters.classroomId,
           status: newsletters.status,
           bannerMediaId: newsletters.bannerMediaId,
+          blocksJson: newsletters.blocksJson,
         })
         .from(newsletters)
-        .where(
-          and(
-            eq(newsletters.bannerMediaId, asset.id),
-            eq(newsletters.status, "PUBLISHED")
-          )
-        );
-      if (pubNewsletters.length === 0) {
+        .where(eq(newsletters.status, "PUBLISHED"));
+
+      const matchingNewsletters = pubNewsletters.filter((n) => {
+        if (n.bannerMediaId === asset.id) return true;
+        if (!n.blocksJson) return false;
+        const parsed = safeJsonParse<{ galleryMediaIds?: string[] }>(n.blocksJson, {});
+        return Array.isArray(parsed.galleryMediaIds) && parsed.galleryMediaIds.includes(asset.id);
+      });
+
+      if (matchingNewsletters.length === 0) {
         return c.json({ error: "Access denied" }, 403);
       }
       const familyStudents = await db
@@ -1420,7 +1424,7 @@ app.get("/api/media/:id/file", async (c) => {
       const familyClassrooms = new Set(
         familyStudents.map((s) => s.classroomId).filter((id): id is string => Boolean(id))
       );
-      const allowedBanner = pubNewsletters.some(
+      const allowedBanner = matchingNewsletters.some(
         (n) => !n.classroomId || familyClassrooms.has(n.classroomId)
       );
       if (!allowedBanner) {

@@ -4,7 +4,14 @@
 
 ---
 
-## 2026-12-31 — Lead Feedback Button, Branded Newsletter Studio & Collapsible Classroom-Aware Curriculum *(latest)*
+## 2026-12-31 — Expanded 6-Template Newsletter Studio, Photo Galleries & Draft Editing *(latest)*
+- **Added:** **3 additional Forbes Academy newsletter templates** (6 total: *Forbes Classic Monthly*, *Work-Cycle Spotlight*, *Celebration & Events*, *Nature & Outdoor*, *Toddler Cozy Notes*, and *Head of School Letter*) with visual color swatch cards.
+- **Added:** Rich newsletter customization blocks: **Subtitle/Tagline**, **Montessori Pull-Quote & Attribution**, inline **Classroom Photo Gallery** (up to 4 private R2 photos), **Highlighted Reminder / Action Box**, **Edit existing drafts/newsletters**, and per-newsletter **Print / PDF**.
+- **Security:** Extended `GET /api/media/:id/file` so `PARENT` logins can view newsletter gallery images *only* when referenced inside a `PUBLISHED` newsletter for their child's classroom or Whole School.
+
+---
+
+## 2026-12-31 — Lead Feedback Button, Branded Newsletter Studio & Collapsible Classroom-Aware Curriculum (`cc345d1`)
 - **Added:** **`Leave Feedback`** button (`FeedbackModal.tsx`, staff-only, `403` for `PARENT`) accessible from anywhere in the portal—Leads log `Bug / Glitch`, `Idea`, `Nice to Have`, or `Question` entries automatically tagged with the screen they're on. Admins review all submissions with `OPEN / IN_REVIEW / DONE` status updates and reply notes.
 - **Added:** Rich **Forbes Academy Newsletter Studio** (`NewsletterCard.tsx` + upgraded `CommsView.tsx` & `ParentPortalView.tsx`) with **3 preinstalled branded templates** (*Forbes Classic Monthly*, *Work-Cycle Spotlight*, *Celebration & Events*), structured sections (Welcome, Highlights, Upcoming Dates, Montessori at Home Tip, Sign-Off), optional **uploaded header banner / Canva graphic** (private R2), and a **Live Preview** toggle.
 - **Changed:** **Curriculum & Albums** now **automatically filters to the active classroom's developmental level** (with a clear banner and 1-tap *Show All Levels* + Program dropdown) and defaults to **collapsible Album Accordions** with *Expand All / Collapse All* controls and compact lesson rows.

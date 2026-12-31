@@ -723,21 +723,35 @@ const ALLOWED_NEWSLETTER_TEMPLATES = [
   "forbes_classic",
   "montessori_spotlight",
   "celebration_gold",
+  "nature_garden",
+  "toddler_cozy",
+  "editorial_letter",
 ] as const;
 
 interface NewsletterBlocksPayload {
+  subtitle?: string;
   welcome?: string;
+  quote?: string;
+  quoteAuthor?: string;
   highlights?: string[];
   dates?: Array<{ date: string; label: string }>;
   homeTip?: string;
+  calloutTitle?: string;
+  calloutBody?: string;
   footer?: string;
+  galleryMediaIds?: string[];
+  galleryUrls?: string[];
 }
 
 function summarizeBlocksToBody(blocks: NewsletterBlocksPayload | null, fallbackBody: string): string {
   if (fallbackBody.trim()) return fallbackBody.trim();
   if (!blocks) return "";
   const parts: string[] = [];
+  if (blocks.subtitle?.trim()) parts.push(blocks.subtitle.trim());
   if (blocks.welcome?.trim()) parts.push(blocks.welcome.trim());
+  if (blocks.quote?.trim()) {
+    parts.push(`"${blocks.quote.trim()}"${blocks.quoteAuthor?.trim() ? ` — ${blocks.quoteAuthor.trim()}` : ""}`);
+  }
   if ((blocks.highlights ?? []).length > 0) {
     parts.push("Highlights:\n" + (blocks.highlights ?? []).map((h) => `• ${h}`).join("\n"));
   }
@@ -745,6 +759,9 @@ function summarizeBlocksToBody(blocks: NewsletterBlocksPayload | null, fallbackB
     parts.push("Upcoming Dates:\n" + (blocks.dates ?? []).map((d) => `• ${d.date}: ${d.label}`).join("\n"));
   }
   if (blocks.homeTip?.trim()) parts.push(`Montessori at Home: ${blocks.homeTip.trim()}`);
+  if (blocks.calloutBody?.trim()) {
+    parts.push(`${blocks.calloutTitle?.trim() || "Reminder"}: ${blocks.calloutBody.trim()}`);
+  }
   if (blocks.footer?.trim()) parts.push(blocks.footer.trim());
   return parts.join("\n\n");
 }
@@ -772,21 +789,32 @@ phase2.get("/newsletters", async (c) => {
   }
 
   return c.json({
-    newsletters: visible.map((n) => ({
-      id: n.id,
-      classroomId: n.classroomId,
-      classroomName: n.classroomId ? clsMap.get(n.classroomId)?.name ?? "Classroom" : "Whole School",
-      title: n.title,
-      monthLabel: n.monthLabel,
-      body: n.body,
-      templateKey: n.templateKey || "forbes_classic",
-      bannerMediaId: n.bannerMediaId ?? null,
-      bannerUrl: n.bannerMediaId ? `/api/media/${n.bannerMediaId}/file` : null,
-      blocks: safeJsonParse<NewsletterBlocksPayload | null>(n.blocksJson, null),
-      status: n.status,
-      publishedAt: n.publishedAt,
-      createdAt: n.createdAt,
-    })),
+    newsletters: visible.map((n) => {
+      const parsedBlocks = safeJsonParse<NewsletterBlocksPayload | null>(n.blocksJson, null);
+      const enrichedBlocks = parsedBlocks
+        ? {
+            ...parsedBlocks,
+            galleryUrls: Array.isArray(parsedBlocks.galleryMediaIds)
+              ? parsedBlocks.galleryMediaIds.map((id) => `/api/media/${id}/file`)
+              : [],
+          }
+        : null;
+      return {
+        id: n.id,
+        classroomId: n.classroomId,
+        classroomName: n.classroomId ? clsMap.get(n.classroomId)?.name ?? "Classroom" : "Whole School",
+        title: n.title,
+        monthLabel: n.monthLabel,
+        body: n.body,
+        templateKey: n.templateKey || "forbes_classic",
+        bannerMediaId: n.bannerMediaId ?? null,
+        bannerUrl: n.bannerMediaId ? `/api/media/${n.bannerMediaId}/file` : null,
+        blocks: enrichedBlocks,
+        status: n.status,
+        publishedAt: n.publishedAt,
+        createdAt: n.createdAt,
+      };
+    }),
   });
 });
 
@@ -806,7 +834,17 @@ phase2.post("/newsletters", async (c) => {
     status?: string;
   }>();
 
-  const plainBody = summarizeBlocksToBody(body.blocks ?? null, body.body ?? "");
+  const cleanBlocks = body.blocks
+    ? {
+        ...body.blocks,
+        galleryMediaIds: Array.isArray(body.blocks.galleryMediaIds)
+          ? body.blocks.galleryMediaIds.slice(0, 4)
+          : [],
+      }
+    : null;
+  if (cleanBlocks) delete cleanBlocks.galleryUrls;
+
+  const plainBody = summarizeBlocksToBody(cleanBlocks, body.body ?? "");
   if (!body.title?.trim() || !plainBody) {
     return c.json({ error: "Title and at least one newsletter section are required." }, 400);
   }
@@ -829,7 +867,7 @@ phase2.post("/newsletters", async (c) => {
     body: plainBody,
     templateKey,
     bannerMediaId: body.bannerMediaId?.trim() || null,
-    blocksJson: body.blocks ? JSON.stringify(body.blocks) : null,
+    blocksJson: cleanBlocks ? JSON.stringify(cleanBlocks) : null,
     status,
     authorId: user.id,
     publishedAt: status === "PUBLISHED" ? now : null,
@@ -851,6 +889,8 @@ phase2.patch("/newsletters/:id", async (c) => {
 
   const body = await c.req.json<{
     title?: string;
+    monthLabel?: string;
+    classroomId?: string | null;
     body?: string;
     templateKey?: string;
     bannerMediaId?: string | null;
@@ -865,31 +905,52 @@ phase2.patch("/newsletters/:id", async (c) => {
     )
       ? body.templateKey
       : existing.templateKey;
+
+  let nextBlocksJson = existing.blocksJson;
+  let nextBody = existing.body;
+  if (body.blocks !== undefined) {
+    if (body.blocks) {
+      const cleanBlocks = {
+        ...body.blocks,
+        galleryMediaIds: Array.isArray(body.blocks.galleryMediaIds)
+          ? body.blocks.galleryMediaIds.slice(0, 4)
+          : [],
+      };
+      delete cleanBlocks.galleryUrls;
+      nextBlocksJson = JSON.stringify(cleanBlocks);
+      nextBody = summarizeBlocksToBody(cleanBlocks, body.body ?? "") || existing.body;
+    } else {
+      nextBlocksJson = null;
+    }
+  } else if (body.body !== undefined && body.body.trim()) {
+    nextBody = body.body.trim();
+  }
+
   const now = new Date().toISOString();
 
   await db
     .update(newsletters)
     .set({
       title: body.title?.trim() || existing.title,
-      body: body.body !== undefined ? body.body.trim() || existing.body : existing.body,
+      monthLabel: body.monthLabel?.trim() || existing.monthLabel,
+      classroomId:
+        body.classroomId !== undefined
+          ? body.classroomId?.trim() || null
+          : existing.classroomId,
+      body: nextBody,
       templateKey: nextTemplate,
       bannerMediaId:
         body.bannerMediaId !== undefined
           ? body.bannerMediaId?.trim() || null
           : existing.bannerMediaId,
-      blocksJson:
-        body.blocks !== undefined
-          ? body.blocks
-            ? JSON.stringify(body.blocks)
-            : null
-          : existing.blocksJson,
+      blocksJson: nextBlocksJson,
       status: nextStatus,
       publishedAt: nextStatus === "PUBLISHED" ? existing.publishedAt ?? now : null,
       updatedAt: now,
     })
     .where(eq(newsletters.id, id));
 
-  return c.json({ id, status: nextStatus });
+  return c.json({ id, status: nextStatus, templateKey: nextTemplate });
 });
 
 // ---------------------------------------------------------------------------

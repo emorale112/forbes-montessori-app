@@ -502,6 +502,7 @@ export function ParentPortalView({ students }: ParentPortalViewProps) {
                   templateKey={nl.templateKey}
                   bannerUrl={nl.bannerUrl}
                   blocks={nl.blocks}
+                  allowPrint
                 />
               ))
             )}

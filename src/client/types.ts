@@ -315,14 +315,24 @@ export interface MessageThreadSummary {
 export type NewsletterTemplateKey =
   | "forbes_classic"
   | "montessori_spotlight"
-  | "celebration_gold";
+  | "celebration_gold"
+  | "nature_garden"
+  | "toddler_cozy"
+  | "editorial_letter";
 
 export interface NewsletterBlocks {
+  subtitle?: string;
   welcome?: string;
+  quote?: string;
+  quoteAuthor?: string;
   highlights?: string[];
   dates?: Array<{ date: string; label: string }>;
   homeTip?: string;
+  calloutTitle?: string;
+  calloutBody?: string;
   footer?: string;
+  galleryMediaIds?: string[];
+  galleryUrls?: string[];
 }
 
 export interface NewsletterItem {

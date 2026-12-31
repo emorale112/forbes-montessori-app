@@ -410,9 +410,9 @@ const GUIDE_SECTIONS: GuideSection[] = [
           "Message families cleanly inside household threads with a Quiet Hours reminder (Mon–Fri 5:30 PM – 7:30 AM & Weekends). Both staff and parent portals auto-refresh every 15 seconds and show gold unread badges so replies are never missed.",
       },
       {
-        heading: "Forbes Academy Newsletter Studio",
+        heading: "Forbes Academy Newsletter Studio (6 Templates)",
         detail:
-          "Pick from 3 preinstalled Forbes Academy templates, fill in Welcome, Highlights, Upcoming Dates, and Home Tip blocks, optionally upload a header photo/Canva graphic, and click Live Preview before publishing to one room or the Whole School.",
+          "Pick from 6 branded templates, add subtitles, Montessori pull-quotes, up to 4 classroom photos, Highlights, Upcoming Dates, Home Tips, Reminder boxes, or a custom header graphic. Preview live, edit saved drafts, and print to PDF.",
       },
       {
         heading: "Integrated Parent Signups",
@@ -438,8 +438,23 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Lead Feedback Button, Branded Newsletter Studio & Collapsible Classroom-Aware Curriculum",
+    title: "Expanded 6-Template Newsletter Studio, Photo Galleries & Draft Editing",
     commit: "latest",
+    items: [
+      {
+        type: "Added",
+        text: "Expanded Newsletter Studio to 6 Forbes Academy templates (added Nature & Outdoor, Toddler Cozy Notes, and Head of School Letter) with visual color swatches.",
+      },
+      {
+        type: "Added",
+        text: "Added Subtitle, Montessori Pull-Quote, inline 4-photo R2 Gallery, Reminder/Action callout box, Edit existing drafts/newsletters, and Print / PDF button.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Lead Feedback Button, Branded Newsletter Studio & Collapsible Classroom-Aware Curriculum",
+    commit: "cc345d1",
     items: [
       {
         type: "Added",

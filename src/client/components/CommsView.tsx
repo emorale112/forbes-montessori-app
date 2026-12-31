@@ -43,24 +43,33 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
 
   // Newsletters state (Rich Studio)
   const [newsletters, setNewsletters] = useState<NewsletterItem[]>([]);
+  const [editingNlId, setEditingNlId] = useState<string | null>(null);
   const [nlTemplateKey, setNlTemplateKey] = useState<NewsletterTemplateKey>("forbes_classic");
   const [nlTitle, setNlTitle] = useState("");
+  const [nlSubtitle, setNlSubtitle] = useState("");
   const [nlMonth, setNlMonth] = useState(
     new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" })
   );
   const [nlClassroomId, setNlClassroomId] = useState("");
   const [nlWelcome, setNlWelcome] = useState("");
+  const [nlQuote, setNlQuote] = useState("");
+  const [nlQuoteAuthor, setNlQuoteAuthor] = useState("");
   const [nlHighlights, setNlHighlights] = useState<string[]>([""]);
   const [nlDates, setNlDates] = useState<Array<{ date: string; label: string }>>([
     { date: "", label: "" },
   ]);
   const [nlHomeTip, setNlHomeTip] = useState("");
+  const [nlCalloutTitle, setNlCalloutTitle] = useState("");
+  const [nlCalloutBody, setNlCalloutBody] = useState("");
   const [nlFooter, setNlFooter] = useState("With warmth,\nYour Forbes Academy Montessori Team");
   const [nlBannerMediaId, setNlBannerMediaId] = useState<string | null>(null);
   const [nlBannerUrl, setNlBannerUrl] = useState<string | null>(null);
+  const [nlGallery, setNlGallery] = useState<Array<{ id: string; url: string }>>([]);
   const [uploadingBanner, setUploadingBanner] = useState(false);
+  const [uploadingGallery, setUploadingGallery] = useState(false);
   const [nlPreview, setNlPreview] = useState(false);
   const bannerInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
 
   // Signups state
   const [events, setEvents] = useState<SignupEventItem[]>([]);
@@ -164,12 +173,34 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
     }
   }
 
+  function resetNewsletterEditor() {
+    setEditingNlId(null);
+    setNlTitle("");
+    setNlSubtitle("");
+    setNlWelcome("");
+    setNlQuote("");
+    setNlQuoteAuthor("");
+    setNlHighlights([""]);
+    setNlDates([{ date: "", label: "" }]);
+    setNlHomeTip("");
+    setNlCalloutTitle("");
+    setNlCalloutBody("");
+    setNlFooter("With warmth,\nYour Forbes Academy Montessori Team");
+    setNlBannerMediaId(null);
+    setNlBannerUrl(null);
+    setNlGallery([]);
+    setNlPreview(false);
+  }
+
   function applyNewsletterTemplate(key: NewsletterTemplateKey) {
     const tpl = NEWSLETTER_TEMPLATES.find((t) => t.key === key);
     if (!tpl) return;
     setNlTemplateKey(key);
     if (!nlTitle.trim()) setNlTitle(tpl.starterTitle);
+    setNlSubtitle(tpl.starterBlocks.subtitle ?? "");
     setNlWelcome(tpl.starterBlocks.welcome ?? "");
+    setNlQuote(tpl.starterBlocks.quote ?? "");
+    setNlQuoteAuthor(tpl.starterBlocks.quoteAuthor ?? "");
     setNlHighlights(
       tpl.starterBlocks.highlights?.length ? [...tpl.starterBlocks.highlights] : [""]
     );
@@ -179,7 +210,35 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
         : [{ date: "", label: "" }]
     );
     setNlHomeTip(tpl.starterBlocks.homeTip ?? "");
+    setNlCalloutTitle(tpl.starterBlocks.calloutTitle ?? "");
+    setNlCalloutBody(tpl.starterBlocks.calloutBody ?? "");
     setNlFooter(tpl.starterBlocks.footer ?? "");
+  }
+
+  function loadNewsletterIntoEditor(nl: NewsletterItem) {
+    setEditingNlId(nl.id);
+    setNlTemplateKey(nl.templateKey ?? "forbes_classic");
+    setNlTitle(nl.title);
+    setNlMonth(nl.monthLabel);
+    setNlClassroomId(nl.classroomId ?? "");
+    setNlBannerMediaId(nl.bannerMediaId ?? null);
+    setNlBannerUrl(nl.bannerUrl ?? null);
+    const b = nl.blocks;
+    setNlSubtitle(b?.subtitle ?? "");
+    setNlWelcome(b?.welcome ?? (!b ? nl.body : ""));
+    setNlQuote(b?.quote ?? "");
+    setNlQuoteAuthor(b?.quoteAuthor ?? "");
+    setNlHighlights(b?.highlights?.length ? [...b.highlights] : [""]);
+    setNlDates(b?.dates?.length ? b.dates.map((d) => ({ ...d })) : [{ date: "", label: "" }]);
+    setNlHomeTip(b?.homeTip ?? "");
+    setNlCalloutTitle(b?.calloutTitle ?? "");
+    setNlCalloutBody(b?.calloutBody ?? "");
+    setNlFooter(b?.footer ?? "");
+    const ids = b?.galleryMediaIds ?? [];
+    const urls = b?.galleryUrls ?? [];
+    setNlGallery(ids.map((id, i) => ({ id, url: urls[i] ?? `/api/media/${id}/file` })));
+    setNlPreview(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function handleBannerUpload(file: File | undefined) {
@@ -209,53 +268,112 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
     }
   }
 
+  async function handleGalleryUpload(fileList: FileList | null) {
+    if (!fileList) return;
+    const remainingSlots = Math.max(0, 4 - nlGallery.length);
+    if (remainingSlots === 0) {
+      flash("You can add up to 4 inline gallery photos per newsletter.");
+      return;
+    }
+    const files = Array.from(fileList)
+      .filter((f) => f.type.startsWith("image/"))
+      .slice(0, remainingSlots);
+    if (files.length === 0) return;
+
+    setUploadingGallery(true);
+    try {
+      const added: Array<{ id: string; url: string }> = [];
+      for (const file of files) {
+        const fd = new FormData();
+        fd.append("file", file);
+        const res = await fetch("/api/media/upload", { method: "POST", body: fd });
+        const data = (await res.json()) as {
+          media?: { id: string; url: string };
+          error?: string;
+        };
+        if (res.ok && data.media) {
+          added.push({ id: data.media.id, url: data.media.url });
+        }
+      }
+      if (added.length > 0) {
+        setNlGallery((prev) => [...prev, ...added].slice(0, 4));
+        flash(`Added ${added.length} classroom photo${added.length === 1 ? "" : "s"} to gallery!`);
+      }
+    } finally {
+      setUploadingGallery(false);
+      if (galleryInputRef.current) galleryInputRef.current.value = "";
+    }
+  }
+
   function currentNewsletterBlocks(): NewsletterBlocks {
     return {
+      subtitle: nlSubtitle.trim(),
       welcome: nlWelcome.trim(),
+      quote: nlQuote.trim(),
+      quoteAuthor: nlQuoteAuthor.trim(),
       highlights: nlHighlights.map((h) => h.trim()).filter(Boolean),
       dates: nlDates
         .map((d) => ({ date: d.date.trim(), label: d.label.trim() }))
         .filter((d) => d.date || d.label),
       homeTip: nlHomeTip.trim(),
+      calloutTitle: nlCalloutTitle.trim(),
+      calloutBody: nlCalloutBody.trim(),
       footer: nlFooter.trim(),
+      galleryMediaIds: nlGallery.map((g) => g.id),
+      galleryUrls: nlGallery.map((g) => g.url),
     };
   }
 
-  async function handleCreateNewsletter(status: "DRAFT" | "PUBLISHED") {
+  async function handleSaveNewsletter(status: "DRAFT" | "PUBLISHED") {
     const blocks = currentNewsletterBlocks();
     const hasContent =
       Boolean(blocks.welcome) ||
+      Boolean(blocks.quote) ||
       (blocks.highlights?.length ?? 0) > 0 ||
       (blocks.dates?.length ?? 0) > 0 ||
-      Boolean(blocks.homeTip);
+      (blocks.galleryMediaIds?.length ?? 0) > 0 ||
+      Boolean(blocks.homeTip) ||
+      Boolean(blocks.calloutBody);
     if (!nlTitle.trim() || !hasContent) {
       flash("Add a newsletter title and at least one section before saving.");
       return;
     }
-    const res = await fetch("/api/newsletters", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title: nlTitle.trim(),
-        monthLabel: nlMonth.trim(),
-        classroomId: nlClassroomId || null,
-        templateKey: nlTemplateKey,
-        bannerMediaId: nlBannerMediaId,
-        blocks,
-        status,
-      }),
-    });
+
+    const payload = {
+      title: nlTitle.trim(),
+      monthLabel: nlMonth.trim(),
+      classroomId: nlClassroomId || null,
+      templateKey: nlTemplateKey,
+      bannerMediaId: nlBannerMediaId,
+      blocks,
+      status,
+    };
+
+    const res = editingNlId
+      ? await fetch(`/api/newsletters/${encodeURIComponent(editingNlId)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        })
+      : await fetch("/api/newsletters", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+
     if (res.ok) {
-      setNlTitle("");
-      setNlWelcome("");
-      setNlHighlights([""]);
-      setNlDates([{ date: "", label: "" }]);
-      setNlHomeTip("");
-      setNlBannerMediaId(null);
-      setNlBannerUrl(null);
-      setNlPreview(false);
+      const wasEdit = Boolean(editingNlId);
+      resetNewsletterEditor();
       await loadNewsletters();
-      flash(status === "PUBLISHED" ? "Newsletter published to Parent Portal!" : "Saved newsletter draft.");
+      flash(
+        status === "PUBLISHED"
+          ? wasEdit
+            ? "Newsletter updated & published!"
+            : "Newsletter published to Parent Portal!"
+          : wasEdit
+          ? "Saved changes to newsletter draft."
+          : "Saved newsletter draft."
+      );
     }
   }
 
@@ -473,39 +591,59 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-semibold text-sage-900">
-                  Forbes Academy Newsletter Studio
+                  {editingNlId ? "Editing Saved Newsletter" : "Forbes Academy Newsletter Studio"}
                 </h2>
                 <p className="text-xs text-sage-700/80">
-                  Pick a preinstalled template, upload an optional header image or graphic, and preview before publishing.
+                  Pick one of 6 Forbes Academy templates, customize sections &amp; photos, and preview before publishing.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setNlPreview((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#5D1694]/25 bg-[#F8F4FC] px-3 py-2 text-xs font-semibold text-[#481278] hover:bg-[#5D1694] hover:text-white transition-colors cursor-pointer"
-              >
-                {nlPreview ? <Pencil className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                {nlPreview ? "Back to Editor" : "Live Preview"}
-              </button>
+              <div className="flex items-center gap-2">
+                {editingNlId && (
+                  <button
+                    type="button"
+                    onClick={resetNewsletterEditor}
+                    className="rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-sage-800 hover:bg-stone-50 cursor-pointer"
+                  >
+                    Cancel Edit
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setNlPreview((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#5D1694]/25 bg-[#F8F4FC] px-3 py-2 text-xs font-semibold text-[#481278] hover:bg-[#5D1694] hover:text-white transition-colors cursor-pointer"
+                >
+                  {nlPreview ? <Pencil className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  {nlPreview ? "Back to Editor" : "Live Preview"}
+                </button>
+              </div>
             </div>
 
-            {/* Template Picker */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            {/* 6 Visual Template Cards with Color Swatches */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
               {NEWSLETTER_TEMPLATES.map((tpl) => (
                 <button
                   key={tpl.key}
                   type="button"
                   onClick={() => applyNewsletterTemplate(tpl.key)}
-                  className={`text-left rounded-xl border p-3 transition-all cursor-pointer ${
+                  className={`text-left rounded-xl border p-3 transition-all cursor-pointer flex items-start gap-2.5 ${
                     nlTemplateKey === tpl.key
                       ? "border-[#5D1694] bg-[#F8F4FC] ring-2 ring-[#5D1694]/20"
                       : "border-stone-200 bg-stone-50 hover:bg-white"
                   }`}
                 >
-                  <p className="text-xs font-bold text-[#26133B]">{tpl.label}</p>
-                  <p className="text-[11px] text-sage-700/85 mt-0.5 leading-snug">
-                    {tpl.description}
-                  </p>
+                  <span
+                    className="h-8 w-8 rounded-lg border border-black/10 shrink-0 overflow-hidden flex flex-col"
+                    aria-hidden="true"
+                  >
+                    <span className="flex-1 w-full" style={{ backgroundColor: tpl.swatchPrimary }} />
+                    <span className="h-2 w-full" style={{ backgroundColor: tpl.swatchAccent }} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#26133B] truncate">{tpl.label}</p>
+                    <p className="text-[11px] text-sage-700/85 mt-0.5 leading-snug line-clamp-2">
+                      {tpl.description}
+                    </p>
+                  </div>
                 </button>
               ))}
             </div>
@@ -544,6 +682,13 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
                     className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
                   />
                 </div>
+                <input
+                  type="text"
+                  value={nlSubtitle}
+                  onChange={(e) => setNlSubtitle(e.target.value)}
+                  placeholder="Subtitle / issue tagline (optional)"
+                  className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                />
 
                 <div className="flex flex-wrap items-center gap-3">
                   <select
@@ -612,6 +757,72 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
                     placeholder="Warm opening note for families..."
                     className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
                   />
+                </div>
+
+                {/* Montessori Pull-Quote */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <input
+                    type="text"
+                    value={nlQuote}
+                    onChange={(e) => setNlQuote(e.target.value)}
+                    placeholder="Optional Montessori quote..."
+                    className="sm:col-span-2 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm italic"
+                  />
+                  <input
+                    type="text"
+                    value={nlQuoteAuthor}
+                    onChange={(e) => setNlQuoteAuthor(e.target.value)}
+                    placeholder="Author (e.g., Maria Montessori)"
+                    className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                  />
+                </div>
+
+                {/* Inline Classroom Photo Gallery (up to 4 private R2 photos) */}
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-[11px] font-semibold uppercase tracking-wide text-sage-700">
+                      Inline Photo Gallery ({nlGallery.length}/4 · Private R2)
+                    </label>
+                    <input
+                      ref={galleryInputRef}
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="hidden"
+                      onChange={(e) => void handleGalleryUpload(e.target.files)}
+                    />
+                    <button
+                      type="button"
+                      disabled={uploadingGallery || nlGallery.length >= 4}
+                      onClick={() => galleryInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-stone-50 border border-stone-300 px-2.5 py-1.5 text-xs font-semibold text-sage-800 hover:bg-sage-100 disabled:opacity-50 cursor-pointer"
+                    >
+                      <ImagePlus className="h-3.5 w-3.5 text-[#5D1694]" />
+                      {uploadingGallery ? "Uploading..." : "+ Add Gallery Photos"}
+                    </button>
+                  </div>
+                  {nlGallery.length > 0 && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {nlGallery.map((img) => (
+                        <div
+                          key={img.id}
+                          className="relative rounded-xl overflow-hidden border border-stone-200 h-24 bg-stone-100"
+                        >
+                          <img src={img.url} alt="Newsletter gallery" className="w-full h-full object-cover" />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setNlGallery((prev) => prev.filter((item) => item.id !== img.id))
+                            }
+                            aria-label="Remove gallery photo"
+                            className="absolute top-1 right-1 rounded-full bg-black/70 p-1 text-white hover:bg-black cursor-pointer"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Highlights bullets */}
@@ -734,23 +945,41 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
                     />
                   </div>
                 </div>
+
+                {/* Highlighted Reminder / Callout Box */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <input
+                    type="text"
+                    value={nlCalloutTitle}
+                    onChange={(e) => setNlCalloutTitle(e.target.value)}
+                    placeholder="Callout heading (e.g., Reminder)"
+                    className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="text"
+                    value={nlCalloutBody}
+                    onChange={(e) => setNlCalloutBody(e.target.value)}
+                    placeholder="Optional highlighted reminder or action note..."
+                    className="sm:col-span-2 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                  />
+                </div>
               </div>
             )}
 
             <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-stone-100">
               <button
                 type="button"
-                onClick={() => void handleCreateNewsletter("DRAFT")}
+                onClick={() => void handleSaveNewsletter("DRAFT")}
                 className="rounded-xl border border-stone-200 px-4 py-2 text-xs font-semibold text-sage-900 hover:bg-stone-50 cursor-pointer"
               >
-                Save Draft
+                {editingNlId ? "Save Changes as Draft" : "Save Draft"}
               </button>
               <button
                 type="button"
-                onClick={() => void handleCreateNewsletter("PUBLISHED")}
+                onClick={() => void handleSaveNewsletter("PUBLISHED")}
                 className="rounded-xl bg-[#5D1694] px-4 py-2 text-xs font-semibold text-white hover:bg-[#481278] cursor-pointer"
               >
-                Publish to Parent Portal
+                {editingNlId ? "Save & Publish" : "Publish to Parent Portal"}
               </button>
             </div>
           </div>
@@ -766,8 +995,9 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
                 templateKey={nl.templateKey}
                 bannerUrl={nl.bannerUrl}
                 blocks={nl.blocks}
+                allowPrint
                 statusBadge={
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                         nl.status === "PUBLISHED"
@@ -777,6 +1007,13 @@ export function CommsView({ classrooms, onUnreadChanged }: CommsViewProps) {
                     >
                       {nl.status}
                     </span>
+                    <button
+                      type="button"
+                      onClick={() => loadNewsletterIntoEditor(nl)}
+                      className="rounded-lg bg-white/90 border border-black/10 px-2.5 py-1 text-[11px] font-semibold text-[#26133B] hover:bg-white cursor-pointer"
+                    >
+                      Edit
+                    </button>
                     <button
                       type="button"
                       onClick={() => void toggleNewsletterPublish(nl)}
