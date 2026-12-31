@@ -1643,13 +1643,17 @@ phase2.post("/medications/:id/log", async (c) => {
 // Admin Only: Daily Staff Sign-In & Usage Activity Report
 // ---------------------------------------------------------------------------
 
-phase2.get("/admin/staff-activity", async (c) => {
-  if (c.get("user").role !== "ADMIN") {
-    return c.json({ error: "Admin access required" }, 403);
+function csvEscape(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  const str = String(value);
+  if (str.includes(",") || str.includes('"') || str.includes("\n") || str.includes("\r")) {
+    return `"${str.replace(/"/g, '""')}"`;
   }
+  return str;
+}
 
-  const db = drizzle(c.env.DB);
-  const targetDate = c.req.query("date")?.trim() || centralIsoDate();
+async function computeStaffActivity(d1: D1Database, targetDate: string) {
+  const db = drizzle(d1);
 
   // Build YYYY-MM-DD set for last 7 days (Central Time)
   const last7Dates = new Set<string>();
@@ -1933,12 +1937,101 @@ phase2.get("/admin/staff-activity", async (c) => {
     loggedInAt: l.loggedInAt,
   }));
 
-  return c.json({
+  return {
     date: targetDate,
     schoolTotals,
     staff,
     liveFeed: events.slice(0, 40),
     recentLogins,
+  };
+}
+
+phase2.get("/admin/staff-activity", async (c) => {
+  if (c.get("user").role !== "ADMIN") {
+    return c.json({ error: "Admin access required" }, 403);
+  }
+  const targetDate = c.req.query("date")?.trim() || centralIsoDate();
+  const report = await computeStaffActivity(c.env.DB, targetDate);
+  return c.json(report);
+});
+
+phase2.get("/admin/staff-activity.csv", async (c) => {
+  if (c.get("user").role !== "ADMIN") {
+    return c.json({ error: "Admin access required" }, 403);
+  }
+  const targetDate = c.req.query("date")?.trim() || centralIsoDate();
+  const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(targetDate) ? targetDate : centralIsoDate();
+  const report = await computeStaffActivity(c.env.DB, safeDate);
+
+  const headers = [
+    "Date (CT)",
+    "Staff Name",
+    "Email",
+    "Role",
+    "Home Classroom",
+    "Signed In Today",
+    "First Sign-In (CT)",
+    "Sign-In Count",
+    "Days Active (Last 7d)",
+    "Observations Today",
+    "Published Observations",
+    "Draft Observations",
+    "Media Uploaded",
+    "Non-Negotiables Completed",
+    "Attendance Checked",
+    "Classroom Students",
+    "Lesson Updates",
+    "Care Logs",
+    "Medications Logged",
+    "Parent Messages Sent",
+  ];
+
+  const fmtCt = (iso: string | null) =>
+    iso
+      ? new Date(iso).toLocaleTimeString("en-US", {
+          timeZone: "America/Chicago",
+          hour: "numeric",
+          minute: "2-digit",
+        })
+      : "";
+
+  const lines = [headers.map(csvEscape).join(",")];
+  for (const s of report.staff) {
+    lines.push(
+      [
+        safeDate,
+        s.fullName,
+        s.email,
+        s.role,
+        s.defaultClassroomName,
+        s.loggedInToday ? "Yes" : "No",
+        fmtCt(s.firstLoginToday),
+        s.loginCountToday,
+        s.daysLoggedInLast7,
+        s.observationsToday,
+        s.publishedToday,
+        s.draftsToday,
+        s.mediaToday,
+        s.nonNegotiablesToday,
+        s.classroomAttendanceCount,
+        s.classroomStudentCount,
+        s.classroomLessonUpdatesToday,
+        s.careLogsToday,
+        s.medicationsLoggedToday,
+        s.messagesToday,
+      ]
+        .map(csvEscape)
+        .join(",")
+    );
+  }
+
+  return new Response(lines.join("\r\n") + "\r\n", {
+    status: 200,
+    headers: {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="forbes-lead-activity-${safeDate}.csv"`,
+      "Cache-Control": "no-store",
+    },
   });
 });
 

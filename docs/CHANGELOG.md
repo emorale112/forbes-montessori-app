@@ -4,7 +4,14 @@
 
 ---
 
-## 2026-12-31 — Live Two-Way Messaging Auto-Refresh & Unread Badges *(latest)*
+## 2026-12-31 — Lead Activity Manual Refresh, CSV/PDF Reports & Digest Roadmap *(latest)*
+- **Changed:** Switched the Admin **Lead Activity** dashboard from 30-second auto-refresh to calm manual refresh (with last-updated CT timestamp).
+- **Added:** Downloadable **CSV report** (`GET /api/admin/staff-activity.csv?date=`, `ADMIN`-only, `403` for `GUIDE`/`PARENT`) and **Print / PDF** export right inside the Lead Activity header.
+- **Logged for Later:** Automated **next-morning Admin Digest email** summarizing the previous school day (to pair with the deferred Resend email key + Cloudflare Workers Cron trigger).
+
+---
+
+## 2026-12-31 — Live Two-Way Messaging Auto-Refresh & Unread Badges (`6d01943`)
 - **Added:** `message_reads` D1 table plus `GET /api/messages/unread` and `POST /api/messages/mark-read` endpoints strictly scoped to each user's role/household.
 - **Added:** Gold **unread message badges** on the **Community & Comms** sidebar/mobile nav items, per-family thread list, and Parent Portal **Messages** tab.
 - **Added:** **15-second live auto-refresh** on both staff **Direct Messages** and Parent Portal **Messages**, plus automatic mark-read sync when a thread is opened or replied to.

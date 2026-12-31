@@ -438,8 +438,27 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Live Two-Way Messaging Auto-Refresh & Unread Badges",
+    title: "Lead Activity Manual Refresh, CSV/PDF Reports & Digest Roadmap",
     commit: "latest",
+    items: [
+      {
+        type: "Changed",
+        text: "Switched Lead Activity from 30s auto-refresh to calm manual refresh.",
+      },
+      {
+        type: "Added",
+        text: "Download CSV and Print / PDF report exports for any selected school day (ADMIN only).",
+      },
+      {
+        type: "Added",
+        text: "Logged future next-morning Admin Digest email (paired with Resend + Workers Cron) on the roadmap.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Live Two-Way Messaging Auto-Refresh & Unread Badges",
+    commit: "6d01943",
     items: [
       {
         type: "Added",

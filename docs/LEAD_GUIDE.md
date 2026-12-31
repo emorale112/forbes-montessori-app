@@ -187,9 +187,10 @@ Every new feature, adjustment, and bug fix is logged inside:
 
 ---
 
-## 10. Admin Tools: Live Lead Activity Dashboard
+## 10. Admin Tools: Lead Activity Report
 
-Administrators (`ADMIN` role only—hidden from `GUIDE` and `PARENT` accounts) have a dedicated **Lead Activity (Live)** view in the sidebar (and pulse icon in the portrait iPad top bar). It auto-refreshes every 30 seconds and shows:
+Administrators (`ADMIN` role only—hidden from `GUIDE` and `PARENT` accounts) have a dedicated **Lead Activity** view in the sidebar (and pulse icon in the portrait iPad top bar). Refresh manually anytime and export reports for any school day:
 - School-wide daily KPIs (Leads Signed In, Observations & Media, Drafts Waiting, Lesson Updates, Attendance/Care/Meds, Parent Messages).
 - Per-lead utilization cards with morning sign-in time (Central Time) and 7-day active streak.
-- A live, filterable Activity Stream and date picker to review any prior school day.
+- **Download CSV** & **Print / PDF** report buttons for the selected date (plus a filterable Activity Stream).
+- *Logged for later:* Automated next-morning Admin Digest email summarizing the previous day (paired with Resend email setup).

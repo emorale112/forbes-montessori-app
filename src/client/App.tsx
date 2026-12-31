@@ -97,7 +97,7 @@ const NAV_ITEMS: Array<{
   },
   { key: "admissions", label: "Admissions (Phase 3)", shortLabel: "Admissions", icon: UserPlus, mobile: false },
   { key: "billing", label: "Billing (Phase 4)", shortLabel: "Billing", icon: CreditCard, mobile: false },
-  { key: "activity", label: "Lead Activity (Live)", shortLabel: "Activity", icon: Activity, mobile: false },
+  { key: "activity", label: "Lead Activity", shortLabel: "Activity", icon: Activity, mobile: false },
   { key: "settings", label: "Settings & Classrooms", shortLabel: "Settings", icon: Settings, mobile: false },
 ];
 

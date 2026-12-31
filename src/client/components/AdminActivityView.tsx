@@ -6,10 +6,12 @@ import {
   CalendarDays,
   CheckSquare,
   ClipboardCheck,
+  Download,
   LogIn,
   Mail,
   PenSquare,
   Pill,
+  Printer,
   RefreshCw,
   Users,
 } from "lucide-react";
@@ -116,14 +118,6 @@ export function AdminActivityView() {
     void loadActivity(false);
   }, [loadActivity]);
 
-  // Live auto-refresh every 30 seconds
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      void loadActivity(true);
-    }, 30_000);
-    return () => window.clearInterval(id);
-  }, [loadActivity]);
-
   const filteredFeed = useMemo(() => {
     const events = data?.liveFeed ?? [];
     return events.filter((ev) => {
@@ -138,14 +132,13 @@ export function AdminActivityView() {
 
   return (
     <div className="space-y-6">
-      {/* Branded Live Header */}
+      {/* Branded Report Header */}
       <section className="rounded-2xl bg-[#5D1694] text-white p-5 sm:p-6 border-b-4 border-b-[#EDD015] shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/20 border border-emerald-300/40 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-100">
-                <span className="h-2 w-2 rounded-full bg-emerald-300 animate-pulse" />
-                Live · Auto-refreshes every 30s
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 border border-white/25 px-2.5 py-0.5 text-[11px] font-semibold text-[#FDF7CC]">
+                Admin Report · Manual Refresh
               </span>
               {lastUpdated && (
                 <span className="text-[11px] text-white/75">
@@ -155,14 +148,14 @@ export function AdminActivityView() {
             </div>
             <h1 className="mt-2 text-2xl sm:text-3xl font-semibold tracking-tight flex items-center gap-2">
               <Activity className="h-6 w-6 text-[#EDD015]" />
-              Live Lead Activity Dashboard
+              Lead Activity Report
             </h1>
             <p className="mt-1 text-sm text-white/85">
               Admin-only view of daily classroom use, child documentation, safety logs, and parent outreach.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="no-print flex flex-wrap items-center gap-2 shrink-0">
             <label className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 border border-white/25 px-3 py-2 text-xs font-medium">
               <CalendarDays className="h-3.5 w-3.5 text-[#EDD015]" />
               <input
@@ -181,6 +174,21 @@ export function AdminActivityView() {
             >
               <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
               Refresh
+            </button>
+            <a
+              href={`/api/admin/staff-activity.csv?date=${encodeURIComponent(date)}`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white text-[#26133B] px-3.5 py-2 text-xs font-semibold hover:bg-stone-100"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Download CSV
+            </a>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 border border-white/25 px-3 py-2 text-xs font-semibold text-white hover:bg-white/25 cursor-pointer"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Print / PDF
             </button>
           </div>
         </div>
@@ -438,6 +446,10 @@ export function AdminActivityView() {
               </div>
             )}
           </section>
+
+          <p className="no-print text-center text-xs text-sage-700/75 pb-2">
+            Roadmap note: Once email delivery (Resend) is enabled, we&apos;ll also add an automated next-morning Admin Digest email summarizing the previous school day.
+          </p>
         </>
       )}
     </div>
