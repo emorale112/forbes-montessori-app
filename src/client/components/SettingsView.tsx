@@ -64,6 +64,8 @@ export function SettingsView({
   const [newRatio, setNewRatio] = useState("");
 
   const [saving, setSaving] = useState(false);
+  const [confirmDeleteClassroomId, setConfirmDeleteClassroomId] = useState<string | null>(null);
+  const [deletingClassroomId, setDeletingClassroomId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "ok" | "error"; text: string } | null>(null);
 
   // User management state (ADMIN only)
@@ -199,6 +201,33 @@ export function SettingsView({
       });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleDeleteClassroom(cls: Classroom) {
+    setDeletingClassroomId(cls.id);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/classrooms/${encodeURIComponent(cls.id)}`, {
+        method: "DELETE",
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        throw new Error(data.error ?? "Could not delete classroom.");
+      }
+      setConfirmDeleteClassroomId(null);
+      setFeedback({
+        type: "ok",
+        text: `Deleted "${cls.name}". Any assigned students are now marked Unassigned and remain safely preserved.`,
+      });
+      onUpdated();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err instanceof Error ? err.message : "Could not delete classroom.",
+      });
+    } finally {
+      setDeletingClassroomId(null);
     }
   }
 
@@ -673,14 +702,48 @@ export function SettingsView({
                   </p>
                 </div>
                 {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => startEdit(cls)}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-medium text-sage-900 hover:bg-sage-100 transition-colors shrink-0 cursor-pointer"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                    Edit
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmDeleteClassroomId(null);
+                        startEdit(cls);
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-medium text-sage-900 hover:bg-sage-100 transition-colors cursor-pointer"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Edit
+                    </button>
+                    {confirmDeleteClassroomId === cls.id ? (
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={deletingClassroomId === cls.id}
+                          onClick={() => void handleDeleteClassroom(cls)}
+                          className="rounded-xl bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+                        >
+                          {deletingClassroomId === cls.id ? "Deleting..." : "Confirm Delete"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteClassroomId(null)}
+                          className="rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs font-medium text-sage-800 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteClassroomId(cls.id)}
+                        aria-label={`Delete ${cls.name}`}
+                        title="Delete classroom"
+                        className="inline-flex items-center justify-center rounded-xl border border-red-200 bg-red-50 p-2 text-red-700 hover:bg-red-100 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             );

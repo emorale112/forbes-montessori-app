@@ -4,7 +4,12 @@
 
 ---
 
-## 2026-12-31 — Full Editorial Studio Transformation Across Every Tab *(latest)*
+## 2026-12-31 — Safe Admin Classroom Deletion *(latest)*
+- **Added:** Admin-only **Delete** button (2-step confirm) on every classroom card in **Settings & Classrooms** (`DELETE /api/classrooms/:id`, `403` for `GUIDE`/`PARENT`). Safely unassigns linked students, observations, newsletters, signups, enrollments, and staff home-classroom defaults so zero data is ever lost.
+
+---
+
+## 2026-12-31 — Full Editorial Studio Transformation Across Every Tab (`c0f3fb8`)
 - **Changed:** Expanded the **Editorial Studio** canvas to a wider airy layout (`max-w-7xl`) with crisp white sidebar chrome, circular purple avatar badge, and larger **`Newsreader`** serif page titles across every screen.
 - **Added:** Soft-tinted **Editorial Summary Strips** (only visible when Editorial Studio is ON) on **Students** (*Active Students, Mastered Lessons, Birthdays, Allergy Watch*), **Observations** (*Total Notes, Shared, Private/Drafts, Photos/Video*), and **Curriculum** (*Lessons in View, Albums, Texas TEKS Aligned*).
 - **Changed:** Upgraded **Community & Comms** to clean underline tabs with tinted left-accent headers across Direct Messages, Newsletter Studio, and Parent Signups, plus matching tinted bands in **Settings & Classrooms**.

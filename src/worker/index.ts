@@ -981,6 +981,38 @@ app.patch("/api/classrooms/:id", async (c) => {
   return c.json({ classroom: updated });
 });
 
+app.delete("/api/classrooms/:id", async (c) => {
+  if (c.get("user").role !== "ADMIN") {
+    return c.json({ error: "Admin access required" }, 403);
+  }
+
+  const classroomId = c.req.param("id");
+  const db = drizzle(c.env.DB);
+  const [existing] = await db
+    .select({ id: classrooms.id, name: classrooms.name })
+    .from(classrooms)
+    .where(eq(classrooms.id, classroomId))
+    .limit(1);
+  if (!existing) {
+    return c.json({ error: "Classroom not found" }, 404);
+  }
+
+  // Safely unassign references before deleting so zero student/observation/newsletter data is ever lost
+  await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE students SET classroom_id = NULL WHERE classroom_id = ?").bind(classroomId),
+    c.env.DB.prepare("UPDATE users SET default_classroom_id = NULL WHERE default_classroom_id = ?").bind(classroomId),
+    c.env.DB.prepare("UPDATE observations SET classroom_id = NULL WHERE classroom_id = ?").bind(classroomId),
+    c.env.DB.prepare("UPDATE newsletters SET classroom_id = NULL WHERE classroom_id = ?").bind(classroomId),
+    c.env.DB.prepare("UPDATE signup_events SET classroom_id = NULL WHERE classroom_id = ?").bind(classroomId),
+    c.env.DB.prepare("UPDATE student_enrollments SET classroom_id = NULL WHERE classroom_id = ?").bind(classroomId),
+    c.env.DB.prepare("DELETE FROM daily_non_negotiables WHERE classroom_id = ?").bind(classroomId),
+    c.env.DB.prepare("DELETE FROM guide_todos WHERE classroom_id = ?").bind(classroomId),
+    c.env.DB.prepare("DELETE FROM classrooms WHERE id = ?").bind(classroomId),
+  ]);
+
+  return c.json({ ok: true, deletedId: classroomId });
+});
+
 // ---------------------------------------------------------------------------
 // Households & Manual Student Management (Phase 1 SIS CRUD)
 // ---------------------------------------------------------------------------

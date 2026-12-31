@@ -438,8 +438,19 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Full Editorial Studio Transformation Across Every Tab",
+    title: "Safe Admin Classroom Deletion",
     commit: "latest",
+    items: [
+      {
+        type: "Added",
+        text: "Admin-only 2-step Delete button on classroom cards in Settings & Classrooms. Safely unassigns linked students, observations, newsletters, and signups so no records are ever lost.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Full Editorial Studio Transformation Across Every Tab",
+    commit: "c0f3fb8",
     items: [
       {
         type: "Changed",
