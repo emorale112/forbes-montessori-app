@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import {
   Activity,
   CheckCircle2,
-  Clock,
   Copy,
   Mail,
   Pencil,
@@ -20,7 +19,6 @@ import type {
   HouseholdSummary,
   ManagedUser,
   Program,
-  StaffActivityResponse,
   UserRole,
 } from "../types.ts";
 
@@ -29,6 +27,7 @@ interface SettingsViewProps {
   classrooms: Classroom[];
   programs: Program[];
   onUpdated: () => void;
+  onOpenActivity?: () => void;
 }
 
 const FRAMEWORKS = ["AMI", "NAMC", "HYBRID"] as const;
@@ -38,6 +37,7 @@ export function SettingsView({
   classrooms,
   programs,
   onUpdated,
+  onOpenActivity,
 }: SettingsViewProps) {
   const isAdmin = currentUser.role === "ADMIN";
 
@@ -68,7 +68,6 @@ export function SettingsView({
   const [userRole, setUserRole] = useState<UserRole>("GUIDE");
   const [userHouseholdId, setUserHouseholdId] = useState("");
   const [userDefaultClassroomId, setUserDefaultClassroomId] = useState("");
-  const [activity, setActivity] = useState<StaffActivityResponse | null>(null);
   const [userFeedback, setUserFeedback] = useState<{ type: "ok" | "error"; text: string } | null>(
     null
   );
@@ -92,24 +91,16 @@ export function SettingsView({
 
   async function loadUsers() {
     if (!isAdmin) return;
-    const [usersRes, activityRes] = await Promise.all([
-      fetch("/api/users"),
-      fetch("/api/admin/staff-activity"),
-    ]);
-    if (usersRes.ok) {
-      const data = (await usersRes.json()) as {
-        users: ManagedUser[];
-        households: HouseholdSummary[];
-      };
-      setManagedUsers(data.users);
-      setHouseholds(data.households);
-      if (!userHouseholdId && data.households[0]) {
-        setUserHouseholdId(data.households[0].id);
-      }
-    }
-    if (activityRes.ok) {
-      const actData = (await activityRes.json()) as StaffActivityResponse;
-      setActivity(actData);
+    const res = await fetch("/api/users");
+    if (!res.ok) return;
+    const data = (await res.json()) as {
+      users: ManagedUser[];
+      households: HouseholdSummary[];
+    };
+    setManagedUsers(data.users);
+    setHouseholds(data.households);
+    if (!userHouseholdId && data.households[0]) {
+      setUserHouseholdId(data.households[0].id);
     }
   }
 
@@ -904,106 +895,25 @@ export function SettingsView({
           </div>
         </section>
       )}
-      {/* Daily Staff Sign-In & Usage Activity (ADMIN ONLY) */}
-      {isAdmin && (
-        <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div>
-              <h2 className="text-lg font-semibold text-sage-900 flex items-center gap-2">
-                <Activity className="h-5 w-5 text-[#5D1694]" />
-                Daily Staff Sign-In &amp; Activity
-              </h2>
-              <p className="text-xs text-sage-700/80 mt-0.5">
-                <strong>GUIDE</strong> accounts expire nightly at <strong>midnight Central Time</strong> for fresh morning sign-ins. <strong>ADMIN</strong> &amp; <strong>PARENT</strong> stay signed in for 7 days.
-              </p>
-            </div>
-            <span className="rounded-full bg-[#F8F4FC] border border-[#5D1694]/20 px-3 py-1 text-xs font-semibold text-[#481278] shrink-0">
-              {activity?.date ?? "Today"} (CT)
-            </span>
+      {/* Live Lead Activity Dashboard Shortcut (ADMIN ONLY) */}
+      {isAdmin && onOpenActivity && (
+        <section className="rounded-2xl bg-[#F8F4FC] border border-[#5D1694]/25 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-[#26133B] flex items-center gap-2">
+              <Activity className="h-4 w-4 text-[#5D1694]" />
+              Live Lead Activity Dashboard
+            </h2>
+            <p className="text-xs text-sage-700/85 mt-0.5">
+              See real-time sign-ins, observations, lessons, attendance, care logs, medications, and parent messages across every classroom.
+            </p>
           </div>
-
-          {(activity?.staff ?? []).length === 0 ? (
-            <p className="text-xs text-sage-700/75">No active staff accounts yet.</p>
-          ) : (
-            <div className="space-y-2.5">
-              {(activity?.staff ?? []).map((member) => (
-                <div
-                  key={member.id}
-                  className="rounded-xl bg-stone-50 border border-stone-200 p-3.5 flex flex-col md:flex-row md:items-center md:justify-between gap-3"
-                >
-                  <div className="space-y-0.5 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-sage-900">{member.fullName}</span>
-                      <span className="rounded-full bg-white border border-stone-200 px-2 py-0.5 text-[10px] font-semibold text-sage-700">
-                        {member.role}
-                      </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                          member.loggedInToday
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-amber-100 text-amber-900"
-                        }`}
-                      >
-                        {member.loggedInToday && member.firstLoginToday
-                          ? `Signed in ${new Date(member.firstLoginToday).toLocaleTimeString("en-US", {
-                              timeZone: "America/Chicago",
-                              hour: "numeric",
-                              minute: "2-digit",
-                            })}`
-                          : "Not signed in yet"}
-                      </span>
-                    </div>
-                    <p className="text-xs text-sage-700/80">
-                      Home Classroom: <strong>{member.defaultClassroomName}</strong>
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-sage-800 shrink-0">
-                    <span className="rounded-lg bg-white border border-stone-200 px-2.5 py-1">
-                      {member.daysLoggedInLast7}/7 days
-                    </span>
-                    <span className="rounded-lg bg-white border border-stone-200 px-2.5 py-1">
-                      {member.observationsToday} obs today
-                    </span>
-                    <span className="rounded-lg bg-white border border-stone-200 px-2.5 py-1">
-                      {member.nonNegotiablesToday} checks today
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {(activity?.recentLogins ?? []).length > 0 && (
-            <div className="pt-2 border-t border-stone-100 space-y-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-sage-700 flex items-center gap-1.5">
-                <Clock className="h-3.5 w-3.5" />
-                Recent Staff Sign-Ins
-              </p>
-              <div className="max-h-48 overflow-y-auto divide-y divide-stone-100 rounded-xl border border-stone-200 bg-white">
-                {(activity?.recentLogins ?? []).map((entry) => (
-                  <div
-                    key={entry.id}
-                    className="px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2"
-                  >
-                    <div>
-                      <span className="font-semibold text-sage-900">{entry.userName}</span>{" "}
-                      <span className="text-sage-700/80">({entry.userRole} · {entry.classroomName})</span>
-                    </div>
-                    <span className="text-[11px] text-sage-700">
-                      {new Date(entry.loggedInAt).toLocaleString("en-US", {
-                        timeZone: "America/Chicago",
-                        month: "short",
-                        day: "numeric",
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })}{" "}
-                      CT
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={onOpenActivity}
+            className="rounded-xl bg-[#5D1694] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#481278] shrink-0 cursor-pointer"
+          >
+            Open Live Dashboard →
+          </button>
         </section>
       )}
 

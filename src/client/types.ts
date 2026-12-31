@@ -377,6 +377,33 @@ export interface MedicationScheduleItem {
 
 // Admin Only: Daily Staff Sign-In & Usage Activity
 
+export interface SchoolActivityTotals {
+  activeGuides: number;
+  guidesSignedInToday: number;
+  observationsToday: number;
+  publishedObservationsToday: number;
+  draftObservationsWaiting: number;
+  mediaUploadedToday: number;
+  lessonUpdatesToday: number;
+  attendanceCheckedToday: number;
+  totalStudents: number;
+  careLogsToday: number;
+  medicationsLoggedToday: number;
+  medicationsScheduledToday: number;
+  parentMessagesToday: number;
+}
+
+export interface LiveActivityEvent {
+  id: string;
+  type: "LOGIN" | "OBSERVATION" | "CHECKLIST" | "CARE_LOG" | "MEDICATION" | "MESSAGE";
+  actorId: string;
+  actorName: string;
+  classroomName: string;
+  summary: string;
+  badge: string;
+  timestamp: string;
+}
+
 export interface StaffActivitySummary {
   id: string;
   fullName: string;
@@ -390,12 +417,23 @@ export interface StaffActivitySummary {
   loginCountToday: number;
   daysLoggedInLast7: number;
   observationsToday: number;
+  publishedToday: number;
+  draftsToday: number;
+  mediaToday: number;
   nonNegotiablesToday: number;
+  careLogsToday: number;
+  medicationsLoggedToday: number;
+  messagesToday: number;
+  classroomStudentCount: number;
+  classroomAttendanceCount: number;
+  classroomLessonUpdatesToday: number;
 }
 
 export interface StaffActivityResponse {
   date: string;
+  schoolTotals: SchoolActivityTotals;
   staff: StaffActivitySummary[];
+  liveFeed: LiveActivityEvent[];
   recentLogins: Array<{
     id: string;
     userId: string;

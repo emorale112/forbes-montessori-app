@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  Activity,
   BookOpen,
   Camera,
   CheckCircle2,
@@ -15,6 +16,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
+import { AdminActivityView } from "./components/AdminActivityView.tsx";
 import { AuthGate } from "./components/AuthGate.tsx";
 import { ClassroomHub } from "./components/ClassroomHub.tsx";
 import { StudentsView } from "./components/StudentsView.tsx";
@@ -46,6 +48,7 @@ type NavKey =
   | "help"
   | "admissions"
   | "billing"
+  | "activity"
   | "settings";
 
 const NAV_ITEMS: Array<{
@@ -94,6 +97,7 @@ const NAV_ITEMS: Array<{
   },
   { key: "admissions", label: "Admissions (Phase 3)", shortLabel: "Admissions", icon: UserPlus, mobile: false },
   { key: "billing", label: "Billing (Phase 4)", shortLabel: "Billing", icon: CreditCard, mobile: false },
+  { key: "activity", label: "Lead Activity (Live)", shortLabel: "Activity", icon: Activity, mobile: false },
   { key: "settings", label: "Settings & Classrooms", shortLabel: "Settings", icon: Settings, mobile: false },
 ];
 
@@ -316,7 +320,7 @@ export default function App() {
   const visibleNavItems =
     authUser.role === "ADMIN"
       ? NAV_ITEMS
-      : NAV_ITEMS.filter((item) => item.key !== "settings");
+      : NAV_ITEMS.filter((item) => item.key !== "settings" && item.key !== "activity");
 
   function openStudent(id: string) {
     setSelectedStudentId(id);
@@ -479,22 +483,40 @@ export default function App() {
               <HelpCircle className="h-4 w-4" />
             </button>
             {authUser.role === "ADMIN" && (
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveNav("settings");
-                  setViewMode("guide");
-                  setSelectedStudentId(null);
-                }}
-                aria-label="Open Settings & Classrooms"
-                className={`rounded-lg p-1.5 border transition-colors cursor-pointer ${
-                  activeNav === "settings"
-                    ? "bg-sage-800 text-stone-50 border-sage-800"
-                    : "bg-stone-50 text-sage-800 border-stone-200"
-                }`}
-              >
-                <Settings className="h-4 w-4" />
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveNav("activity");
+                    setViewMode("guide");
+                    setSelectedStudentId(null);
+                  }}
+                  aria-label="Open Lead Activity Dashboard"
+                  className={`rounded-lg p-1.5 border transition-colors cursor-pointer ${
+                    activeNav === "activity"
+                      ? "bg-sage-800 text-stone-50 border-sage-800"
+                      : "bg-stone-50 text-sage-800 border-stone-200"
+                  }`}
+                >
+                  <Activity className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveNav("settings");
+                    setViewMode("guide");
+                    setSelectedStudentId(null);
+                  }}
+                  aria-label="Open Settings & Classrooms"
+                  className={`rounded-lg p-1.5 border transition-colors cursor-pointer ${
+                    activeNav === "settings"
+                      ? "bg-sage-800 text-stone-50 border-sage-800"
+                      : "bg-stone-50 text-sage-800 border-stone-200"
+                  }`}
+                >
+                  <Settings className="h-4 w-4" />
+                </button>
+              </>
             )}
           </div>
 
@@ -641,12 +663,18 @@ export default function App() {
                 if (nav !== "students") setSelectedStudentId(null);
               }}
             />
+          ) : activeNav === "activity" && authUser.role === "ADMIN" ? (
+            <AdminActivityView />
           ) : activeNav === "settings" && authUser.role === "ADMIN" ? (
             <SettingsView
               currentUser={authUser}
               classrooms={bootstrap?.classrooms ?? []}
               programs={bootstrap?.programs ?? []}
               onUpdated={() => void loadAll(selectedClassroomId, { silent: true })}
+              onOpenActivity={() => {
+                setActiveNav("activity");
+                setViewMode("guide");
+              }}
             />
           ) : activeNav === "admissions" ? (
             <section className="rounded-2xl bg-white border border-stone-200 p-6 sm:p-8 space-y-3">

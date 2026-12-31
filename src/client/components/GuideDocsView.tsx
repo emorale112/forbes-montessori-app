@@ -438,8 +438,23 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Cleaner Student Chips, Standard Textarea Focus, Auto Palm Rejection & OCR Fix",
+    title: "Admin-Only Live Lead Activity Dashboard",
     commit: "latest",
+    items: [
+      {
+        type: "Added",
+        text: "Dedicated Lead Activity (Live) dashboard (ADMIN only, auto-refreshes every 30s) with date picker, school-wide KPIs, per-lead daily utilization cards, and a filterable activity stream.",
+      },
+      {
+        type: "Changed",
+        text: "Simplified Settings with a compact Open Live Dashboard shortcut.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Cleaner Student Chips, Standard Textarea Focus, Auto Palm Rejection & OCR Fix",
+    commit: "14b111e",
     items: [
       {
         type: "Fixed",

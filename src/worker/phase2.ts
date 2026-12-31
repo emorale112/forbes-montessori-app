@@ -11,6 +11,7 @@ import {
   guideTodos,
   households,
   lessonTeksLinks,
+  mediaAssets,
   medicationLogs,
   messages,
   newsletters,
@@ -1577,7 +1578,22 @@ phase2.get("/admin/staff-activity", async (c) => {
     last7Dates.add(centralIsoDate(d));
   }
 
-  const [staffRows, clsRows, loginRows, obsRows, nnLogRows] = await Promise.all([
+  const [
+    staffRows,
+    clsRows,
+    studentRows,
+    loginRows,
+    obsRows,
+    mediaRows,
+    progressRows,
+    nnRows,
+    nnLogRows,
+    attRows,
+    careRows,
+    activeMedRows,
+    medLogRows,
+    msgRows,
+  ] = await Promise.all([
     db
       .select({
         id: users.id,
@@ -1591,12 +1607,42 @@ phase2.get("/admin/staff-activity", async (c) => {
       .where(and(eq(users.active, true), or(eq(users.role, "GUIDE"), eq(users.role, "ADMIN"))))
       .orderBy(asc(users.role), asc(users.fullName)),
     db.select().from(classrooms),
+    db.select().from(students),
     db.select().from(staffLoginLogs).orderBy(desc(staffLoginLogs.loggedInAt)),
-    db.select().from(observations),
+    db.select().from(observations).orderBy(desc(observations.createdAt)),
+    db.select().from(mediaAssets),
+    db.select().from(studentLessonProgress),
+    db.select().from(dailyNonNegotiables),
     db.select().from(dailyNonNegotiableLogs).where(eq(dailyNonNegotiableLogs.date, targetDate)),
+    db.select().from(attendanceLogs).where(eq(attendanceLogs.date, targetDate)),
+    db.select().from(careLogs).where(eq(careLogs.date, targetDate)),
+    db.select().from(studentMedications).where(eq(studentMedications.active, true)),
+    db.select().from(medicationLogs).where(eq(medicationLogs.date, targetDate)),
+    db.select().from(messages).orderBy(desc(messages.createdAt)),
   ]);
 
   const clsMap = new Map(clsRows.map((cls) => [cls.id, cls]));
+  const studentMap = new Map(studentRows.map((s) => [s.id, s]));
+  const userMap = new Map(staffRows.map((u) => [u.id, u]));
+  const nnMap = new Map(nnRows.map((n) => [n.id, n]));
+  const medMap = new Map(activeMedRows.map((m) => [m.id, m]));
+
+  const isTargetDateIso = (iso: string | null | undefined) => {
+    if (!iso) return false;
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return false;
+    return centralIsoDate(d) === targetDate;
+  };
+
+  const obsTodayAll = obsRows.filter((o) => isTargetDateIso(o.createdAt));
+  const mediaTodayAll = mediaRows.filter((m) => isTargetDateIso(m.createdAt));
+  const progressTodayAll = progressRows.filter((p) => isTargetDateIso(p.updatedAt));
+  const msgTodayStaff = msgRows.filter(
+    (m) => (m.senderRole === "GUIDE" || m.senderRole === "ADMIN") && isTargetDateIso(m.createdAt)
+  );
+  const medsScheduledToday = activeMedRows.filter((m) =>
+    isScheduledForDate(m.daysOfWeek, targetDate)
+  );
 
   const staff = staffRows.map((member) => {
     const memberLoginsToday = loginRows.filter(
@@ -1612,13 +1658,28 @@ phase2.get("/admin/staff-activity", async (c) => {
       : null;
     const lastToday = memberLoginsToday.length ? memberLoginsToday[0].loggedInAt : null;
 
-    const obsToday = obsRows.filter((o) => {
-      if (o.authorId !== member.id) return false;
-      const obsDate = centralIsoDate(new Date(o.createdAt));
-      return obsDate === targetDate;
-    }).length;
+    const memberObs = obsTodayAll.filter((o) => o.authorId === member.id);
+    const publishedToday = memberObs.filter((o) => o.visibility === "PUBLISHED").length;
+    const draftsToday = memberObs.filter((o) => o.visibility === "DRAFT_PARENTS").length;
 
+    const mediaToday = mediaTodayAll.filter(
+      (m) => m.uploadedBy === member.id || m.uploadedBy === member.fullName
+    ).length;
     const nnToday = nnLogRows.filter((n) => n.completedBy === member.id).length;
+    const careToday = careRows.filter(
+      (r) => r.loggedBy === member.fullName || r.loggedBy === member.id
+    ).length;
+    const medsToday = medLogRows.filter((m) => m.administeredBy === member.id).length;
+    const msgsToday = msgTodayStaff.filter((m) => m.senderUserId === member.id).length;
+
+    const clsStudents = member.defaultClassroomId
+      ? studentRows.filter((s) => s.classroomId === member.defaultClassroomId)
+      : [];
+    const clsStudentIds = new Set(clsStudents.map((s) => s.id));
+    const clsAttendanceCount = attRows.filter((a) => clsStudentIds.has(a.studentId)).length;
+    const clsLessonUpdatesToday = progressTodayAll.filter((p) =>
+      clsStudentIds.has(p.studentId)
+    ).length;
 
     return {
       id: member.id,
@@ -1634,10 +1695,152 @@ phase2.get("/admin/staff-activity", async (c) => {
       lastLoginToday: lastToday,
       loginCountToday: memberLoginsToday.length,
       daysLoggedInLast7: daysLast7.size,
-      observationsToday: obsToday,
+      observationsToday: memberObs.length,
+      publishedToday,
+      draftsToday,
+      mediaToday,
       nonNegotiablesToday: nnToday,
+      careLogsToday: careToday,
+      medicationsLoggedToday: medsToday,
+      messagesToday: msgsToday,
+      classroomStudentCount: clsStudents.length,
+      classroomAttendanceCount: clsAttendanceCount,
+      classroomLessonUpdatesToday: clsLessonUpdatesToday,
     };
   });
+
+  const activeGuides = staff.filter((s) => s.role === "GUIDE").length;
+  const guidesSignedInToday = staff.filter((s) => s.role === "GUIDE" && s.loggedInToday).length;
+
+  const schoolTotals = {
+    activeGuides,
+    guidesSignedInToday,
+    observationsToday: obsTodayAll.length,
+    publishedObservationsToday: obsTodayAll.filter((o) => o.visibility === "PUBLISHED").length,
+    draftObservationsWaiting: obsRows.filter((o) => o.visibility === "DRAFT_PARENTS").length,
+    mediaUploadedToday: mediaTodayAll.length,
+    lessonUpdatesToday: progressTodayAll.length,
+    attendanceCheckedToday: attRows.length,
+    totalStudents: studentRows.length,
+    careLogsToday: careRows.length,
+    medicationsLoggedToday: medLogRows.length,
+    medicationsScheduledToday: medsScheduledToday.length,
+    parentMessagesToday: msgTodayStaff.length,
+  };
+
+  type FeedEvent = {
+    id: string;
+    type: "LOGIN" | "OBSERVATION" | "CHECKLIST" | "CARE_LOG" | "MEDICATION" | "MESSAGE";
+    actorId: string;
+    actorName: string;
+    classroomName: string;
+    summary: string;
+    badge: string;
+    timestamp: string;
+  };
+
+  const events: FeedEvent[] = [];
+
+  for (const l of loginRows.filter((row) => row.loginDate === targetDate)) {
+    events.push({
+      id: `ev-login-${l.id}`,
+      type: "LOGIN",
+      actorId: l.userId,
+      actorName: l.userName,
+      classroomName: l.classroomId
+        ? clsMap.get(l.classroomId)?.name ?? "Unassigned"
+        : "All Classrooms",
+      summary: `Signed in for the day (${l.userRole})`,
+      badge: "Sign-In",
+      timestamp: l.loggedInAt,
+    });
+  }
+
+  for (const o of obsTodayAll) {
+    const author = userMap.get(o.authorId);
+    const snippet = o.body.length > 90 ? `${o.body.slice(0, 90)}…` : o.body;
+    events.push({
+      id: `ev-obs-${o.id}`,
+      type: "OBSERVATION",
+      actorId: o.authorId,
+      actorName: author?.fullName ?? o.authorId,
+      classroomName: o.classroomId ? clsMap.get(o.classroomId)?.name ?? "Classroom" : "School",
+      summary: snippet,
+      badge:
+        o.visibility === "PUBLISHED"
+          ? "Published"
+          : o.visibility === "DRAFT_PARENTS"
+          ? "Draft"
+          : "Internal",
+      timestamp: o.createdAt,
+    });
+  }
+
+  for (const n of nnLogRows) {
+    const item = nnMap.get(n.itemId);
+    events.push({
+      id: `ev-nn-${n.itemId}-${n.date}`,
+      type: "CHECKLIST",
+      actorId: n.completedBy,
+      actorName: n.completedByName,
+      classroomName: item?.classroomId
+        ? clsMap.get(item.classroomId)?.name ?? "Classroom"
+        : "All Classrooms",
+      summary: `Completed: ${item?.title ?? "Daily non-negotiable"}`,
+      badge: item?.category ?? "Checklist",
+      timestamp: n.completedAt,
+    });
+  }
+
+  for (const r of careRows) {
+    const stu = studentMap.get(r.studentId);
+    const actor = staffRows.find((u) => u.fullName === r.loggedBy || u.id === r.loggedBy);
+    events.push({
+      id: `ev-care-${r.id}`,
+      type: "CARE_LOG",
+      actorId: actor?.id ?? r.loggedBy,
+      actorName: r.loggedBy,
+      classroomName: stu?.classroomId
+        ? clsMap.get(stu.classroomId)?.name ?? "Classroom"
+        : "Classroom",
+      summary: `${stu ? stu.preferredName ?? stu.firstName : "Student"}: ${r.summary}`,
+      badge: r.category.replace("_", " "),
+      timestamp: r.loggedAt,
+    });
+  }
+
+  for (const m of medLogRows) {
+    const med = medMap.get(m.medicationId);
+    const stu = med ? studentMap.get(med.studentId) : null;
+    events.push({
+      id: `ev-med-${m.medicationId}-${m.date}`,
+      type: "MEDICATION",
+      actorId: m.administeredBy,
+      actorName: m.administeredByName,
+      classroomName: stu?.classroomId
+        ? clsMap.get(stu.classroomId)?.name ?? "Classroom"
+        : "Classroom",
+      summary: `${stu ? stu.preferredName ?? stu.firstName : "Student"} — ${med?.medicationName ?? "Medication"} (${m.status})`,
+      badge: m.status,
+      timestamp: m.administeredAt,
+    });
+  }
+
+  for (const msg of msgTodayStaff) {
+    const snippet = msg.body.length > 90 ? `${msg.body.slice(0, 90)}…` : msg.body;
+    events.push({
+      id: `ev-msg-${msg.id}`,
+      type: "MESSAGE",
+      actorId: msg.senderUserId,
+      actorName: msg.senderName,
+      classroomName: "Parent Thread",
+      summary: snippet,
+      badge: "Message",
+      timestamp: msg.createdAt,
+    });
+  }
+
+  events.sort((a, b) => (a.timestamp < b.timestamp ? 1 : a.timestamp > b.timestamp ? -1 : 0));
 
   const recentLogins = loginRows.slice(0, 20).map((l) => ({
     id: l.id,
@@ -1651,7 +1854,9 @@ phase2.get("/admin/staff-activity", async (c) => {
 
   return c.json({
     date: targetDate,
+    schoolTotals,
     staff,
+    liveFeed: events.slice(0, 40),
     recentLogins,
   });
 });

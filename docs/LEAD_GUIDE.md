@@ -184,3 +184,12 @@ Open **Community & Comms** to stay connected with families inside one calm platf
 Every new feature, adjustment, and bug fix is logged inside:
 - The **What's New (Changelog)** tab inside **Lead Guide & Help** in the portal.
 - **`docs/CHANGELOG.md`** in GitHub for a complete chronological history.
+
+---
+
+## 10. Admin Tools: Live Lead Activity Dashboard
+
+Administrators (`ADMIN` role only—hidden from `GUIDE` and `PARENT` accounts) have a dedicated **Lead Activity (Live)** view in the sidebar (and pulse icon in the portrait iPad top bar). It auto-refreshes every 30 seconds and shows:
+- School-wide daily KPIs (Leads Signed In, Observations & Media, Drafts Waiting, Lesson Updates, Attendance/Care/Meds, Parent Messages).
+- Per-lead utilization cards with morning sign-in time (Central Time) and 7-day active streak.
+- A live, filterable Activity Stream and date picker to review any prior school day.

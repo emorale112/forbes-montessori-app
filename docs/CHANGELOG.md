@@ -4,7 +4,14 @@
 
 ---
 
-## 2026-12-31 — Cleaner Student Chips, Standard Textarea Focus, Auto Palm Rejection & OCR Fix *(latest)*
+## 2026-12-31 — Admin-Only Live Lead Activity Dashboard *(latest)*
+- **Added:** Dedicated **`Lead Activity (Live)`** tab (`AdminActivityView.tsx`, strictly `ADMIN`-only in nav and `403` for `GUIDE`/`PARENT` on the API) that auto-refreshes every 30 seconds with a date picker for prior school days.
+- **Added:** School-wide Pulse KPI strip, per-lead daily utilization cards (sign-in time, 7-day consistency, observations/published/media, non-negotiables, attendance, care logs, medications, lesson updates, and parent messages), and a filterable real-time Activity Stream.
+- **Changed:** Decluttered **Settings** by replacing the inline activity block with a compact **Open Live Dashboard →** shortcut.
+
+---
+
+## 2026-12-31 — Cleaner Student Chips, Standard Textarea Focus, Auto Palm Rejection & OCR Fix (`14b111e`)
 - **Fixed:** Replaced the faint initial circle in `New Observation` student tag chips with crisp, readable **`First Last`** chips and a clear checkmark when selected.
 - **Fixed:** Removed automatic modal focus on the observation textarea so iPadOS no longer forces a floating keyboard/Scribble bar on open; uses standard `16px` spellcheck/autocorrect textbox behavior.
 - **Fixed:** Upgraded `HandwritingPad` palm rejection to track a single active pointer, **automatically lock onto Apple Pencil** on first pen touch, reject wide palm touches in finger mode, and block iOS text-selection callouts on the canvas.
