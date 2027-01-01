@@ -482,6 +482,20 @@ export function ParentPortalView({ students, uiTheme = "editorial" }: ParentPort
                         )}
                       </div>
                     )}
+                    {obs.lesson?.parentFriendlySummary && (
+                      <div
+                        className={`rounded-xl px-3.5 py-2.5 text-xs leading-relaxed ${
+                          isEditorial
+                            ? "editorial-band-purple text-[#374151]"
+                            : "bg-[#F8F4FC] border border-[#5D1694]/15 text-[#26133B]"
+                        }`}
+                      >
+                        <span className="font-semibold text-[#5D1694]">
+                          Why this Montessori work matters:{" "}
+                        </span>
+                        {obs.lesson.parentFriendlySummary}
+                      </div>
+                    )}
                     <div className="flex flex-wrap gap-1.5">
                       {obs.domains.map((domain) => (
                         <span

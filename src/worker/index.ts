@@ -1907,7 +1907,14 @@ app.get("/api/students/:id", async (c) => {
         visibility: o.visibility as ObservationVisibility,
         observedAt: o.observedAt,
         authorId: o.authorId,
-        lesson: lesson ? { id: lesson.id, title: lesson.title, area: lesson.area } : null,
+        lesson: lesson
+          ? {
+              id: lesson.id,
+              title: lesson.title,
+              area: lesson.area,
+              parentFriendlySummary: lesson.parentFriendlySummary ?? null,
+            }
+          : null,
         media: mediaByObsDetail.get(o.id) ?? [],
       };
     });

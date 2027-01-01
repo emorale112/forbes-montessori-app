@@ -99,6 +99,14 @@ export function CurriculumView({
   const [teksFilter, setTeksFilter] = useState<"ALL" | "HAS_TEKS" | "NO_TEKS">("ALL");
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [groupByAlbum, setGroupByAlbum] = useState(true);
+  const [matrixMode, setMatrixMode] = useState(false);
+  const [matrixStudents, setMatrixStudents] = useState<
+    Array<{ id: string; firstName: string; lastName: string; preferredName: string; classroomId: string | null }>
+  >([]);
+  const [matrixProgress, setMatrixProgress] = useState<Map<string, LessonStatus>>(new Map());
+  const [matrixLoading, setMatrixLoading] = useState(false);
+  const [matrixLimit, setMatrixLimit] = useState(60);
+  const [matrixBusyKey, setMatrixBusyKey] = useState<string | null>(null);
   const [expandedAlbums, setExpandedAlbums] = useState<Record<string, boolean>>({});
   const [showAddForm, setShowAddForm] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
@@ -194,10 +202,86 @@ export function CurriculumView({
     if (sortBy !== "sequence") n += 1;
     if (layerFilter) n += 1;
     if (teksFilter !== "ALL") n += 1;
-    if (!groupByAlbum) n += 1;
+    if (!groupByAlbum || matrixMode) n += 1;
     if (programFilter && programFilter !== (activeClassroom?.programId ?? "")) n += 1;
     return n;
-  }, [sortBy, layerFilter, teksFilter, groupByAlbum, programFilter, activeClassroom?.programId]);
+  }, [sortBy, layerFilter, teksFilter, groupByAlbum, matrixMode, programFilter, activeClassroom?.programId]);
+
+  useEffect(() => {
+    if (!matrixMode) return;
+    let cancelled = false;
+    setMatrixLoading(true);
+    const qs = selectedClassroomId
+      ? `?classroomId=${encodeURIComponent(selectedClassroomId)}`
+      : "";
+    fetch(`/api/curriculum/progress-grid${qs}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((raw) => {
+        if (cancelled || !raw) return;
+        const data = raw as {
+          students: Array<{
+            id: string;
+            firstName: string;
+            lastName: string;
+            preferredName: string;
+            classroomId: string | null;
+          }>;
+          progress: Array<{ studentId: string; curriculumItemId: string; status: LessonStatus }>;
+        };
+        setMatrixStudents(data.students);
+        const nextMap = new Map<string, LessonStatus>();
+        for (const p of data.progress) {
+          nextMap.set(`${p.studentId}::${p.curriculumItemId}`, p.status);
+        }
+        setMatrixProgress(nextMap);
+      })
+      .finally(() => {
+        if (!cancelled) setMatrixLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [matrixMode, selectedClassroomId]);
+
+  async function cycleMatrixCell(studentId: string, curriculumItemId: string) {
+    const key = `${studentId}::${curriculumItemId}`;
+    if (matrixBusyKey === key) return;
+    const current = matrixProgress.get(key) ?? null;
+    const order: Array<LessonStatus | null> = ["PLANNED", "PRESENTED", "PRACTICED", "MASTERED", null];
+    const currIdx = current ? order.indexOf(current) : -1;
+    const next = current === null ? "PLANNED" : order[(currIdx + 1) % order.length];
+
+    setMatrixBusyKey(key);
+    setMatrixProgress((prev) => {
+      const copy = new Map(prev);
+      if (next) copy.set(key, next);
+      else copy.delete(key);
+      return copy;
+    });
+
+    try {
+      const res = next
+        ? await fetch(`/api/students/${encodeURIComponent(studentId)}/progress`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ curriculumItemId, status: next }),
+          })
+        : await fetch(
+            `/api/students/${encodeURIComponent(studentId)}/progress/${encodeURIComponent(curriculumItemId)}`,
+            { method: "DELETE" }
+          );
+      if (!res.ok) {
+        setMatrixProgress((prev) => {
+          const copy = new Map(prev);
+          if (current) copy.set(key, current);
+          else copy.delete(key);
+          return copy;
+        });
+      }
+    } finally {
+      setMatrixBusyKey(null);
+    }
+  }
 
   const hasAnyCurriculumFilters = Boolean(
     query.trim() || areaFilter || layerFilter || teksFilter !== "ALL" || sortBy !== "sequence" || programFilter !== (activeClassroom?.programId ?? "")
@@ -1237,9 +1321,12 @@ export function CurriculumView({
               <div className="inline-flex rounded-lg bg-stone-100 p-0.5 text-xs">
                 <button
                   type="button"
-                  onClick={() => setGroupByAlbum(true)}
+                  onClick={() => {
+                    setMatrixMode(false);
+                    setGroupByAlbum(true);
+                  }}
                   className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium cursor-pointer ${
-                    groupByAlbum ? "bg-white text-sage-900 shadow-xs" : "text-sage-700"
+                    !matrixMode && groupByAlbum ? "bg-white text-sage-900 shadow-xs" : "text-sage-700"
                   }`}
                 >
                   <FolderOpen className="h-3.5 w-3.5" />
@@ -1247,13 +1334,29 @@ export function CurriculumView({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setGroupByAlbum(false)}
+                  onClick={() => {
+                    setMatrixMode(false);
+                    setGroupByAlbum(false);
+                  }}
                   className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium cursor-pointer ${
-                    !groupByAlbum ? "bg-white text-sage-900 shadow-xs" : "text-sage-700"
+                    !matrixMode && !groupByAlbum ? "bg-white text-sage-900 shadow-xs" : "text-sage-700"
                   }`}
                 >
                   <LayoutGrid className="h-3.5 w-3.5" />
                   Cards
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOrganizeMode(false);
+                    setMatrixMode(true);
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium cursor-pointer ${
+                    matrixMode ? "bg-white text-[#5D1694] shadow-xs font-semibold" : "text-sage-700"
+                  }`}
+                >
+                  <Columns3 className="h-3.5 w-3.5" />
+                  Progress Grid
                 </button>
               </div>
 
@@ -1632,6 +1735,126 @@ export function CurriculumView({
             );
           })}
         </div>
+      ) : matrixMode ? (
+        /* Interactive Classroom Progress Grid (Students × Lessons Matrix) */
+        <section className="rounded-2xl bg-white border border-stone-200 overflow-hidden space-y-0">
+          <div className="px-4 py-3 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2 bg-stone-50/70">
+            <div className="text-xs text-sage-700">
+              <strong className="text-sage-900">Progress Grid:</strong> Tap any cell to cycle status (Planned → Presented → Practiced → Mastered → Clear).
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
+              <span className="rounded-md bg-amber-100 text-amber-900 px-2 py-0.5">P · Planned</span>
+              <span className="rounded-md bg-sky-100 text-sky-800 px-2 py-0.5">Pr · Presented</span>
+              <span className="rounded-md bg-purple-100 text-[#5D1694] px-2 py-0.5">Pc · Practiced</span>
+              <span className="rounded-md bg-emerald-100 text-emerald-800 px-2 py-0.5">M · Mastered</span>
+            </div>
+          </div>
+
+          {matrixLoading ? (
+            <div className="p-8 text-center text-sm text-sage-700">Loading classroom progress grid...</div>
+          ) : matrixStudents.length === 0 ? (
+            <div className="p-8 text-center text-sm text-sage-700">
+              No active students found in this classroom yet.
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="p-8 text-center text-sm text-sage-700">
+              No lessons match your current filters.
+            </div>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <table className="min-w-full border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-stone-200 bg-stone-50">
+                      <th className="sticky left-0 z-10 bg-stone-50 text-left px-3 py-2.5 font-semibold text-sage-900 min-w-[210px] max-w-[260px] border-r border-stone-200">
+                        Lesson ({filtered.length})
+                      </th>
+                      {matrixStudents.map((stu) => (
+                        <th
+                          key={stu.id}
+                          className="px-2 py-2.5 text-center font-semibold text-sage-800 min-w-[68px]"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onOpenStudent(stu.id)}
+                            className="flex flex-col items-center gap-0.5 mx-auto hover:text-[#5D1694] cursor-pointer"
+                          >
+                            <span className="h-6 w-6 rounded-full bg-sage-100 text-sage-800 text-[10px] font-bold flex items-center justify-center">
+                              {stu.firstName[0]}
+                              {stu.lastName[0]}
+                            </span>
+                            <span className="text-[10px] leading-tight truncate max-w-[64px]">
+                              {stu.preferredName}
+                            </span>
+                          </button>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {filtered.slice(0, matrixLimit).map((item) => (
+                      <tr key={item.id} className="hover:bg-stone-50/50">
+                        <td className="sticky left-0 z-10 bg-white px-3 py-2 border-r border-stone-200">
+                          <button
+                            type="button"
+                            onClick={() => openLesson(item.id)}
+                            className="text-left hover:text-[#5D1694] cursor-pointer block w-full"
+                          >
+                            <p className="font-medium text-sage-900 truncate max-w-[230px]">{item.title}</p>
+                            <p className="text-[10px] text-sage-700 truncate max-w-[230px]">
+                              {item.area}
+                              {item.album ? ` · ${item.album}` : ""}
+                            </p>
+                          </button>
+                        </td>
+                        {matrixStudents.map((stu) => {
+                          const key = `${stu.id}::${item.id}`;
+                          const st = matrixProgress.get(key) ?? null;
+                          const badge =
+                            st === "PLANNED"
+                              ? { label: "P", cls: "bg-amber-100 text-amber-900 border-amber-200" }
+                              : st === "PRESENTED"
+                              ? { label: "Pr", cls: "bg-sky-100 text-sky-800 border-sky-200" }
+                              : st === "PRACTICED"
+                              ? { label: "Pc", cls: "bg-purple-100 text-[#5D1694] border-purple-200" }
+                              : st === "MASTERED"
+                              ? { label: "M", cls: "bg-emerald-100 text-emerald-800 border-emerald-200" }
+                              : st === "REVIEW"
+                              ? { label: "R", cls: "bg-rose-100 text-rose-800 border-rose-200" }
+                              : { label: "—", cls: "bg-white text-stone-300 border-stone-200 hover:border-stone-300" };
+                          return (
+                            <td key={stu.id} className="px-1.5 py-1.5 text-center">
+                              <button
+                                type="button"
+                                disabled={matrixBusyKey === key}
+                                title={`${stu.preferredName} — ${item.title}: ${st ?? "Not started"} (tap to cycle)`}
+                                onClick={() => void cycleMatrixCell(stu.id, item.id)}
+                                className={`h-8 w-11 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${badge.cls}`}
+                              >
+                                {badge.label}
+                              </button>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {filtered.length > matrixLimit && (
+                <div className="px-4 py-3 border-t border-stone-100 text-center">
+                  <button
+                    type="button"
+                    onClick={() => setMatrixLimit((n) => n + 60)}
+                    className="rounded-xl border border-stone-200 bg-white px-4 py-1.5 text-xs font-semibold text-[#5D1694] hover:bg-stone-50 cursor-pointer"
+                  >
+                    Show 60 more lessons ({filtered.length - matrixLimit} remaining)
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </section>
       ) : /* Collapsible Albums OR Flat Grid */
       filtered.length === 0 ? (
         <div className="rounded-2xl bg-white border border-stone-200 p-8 text-center text-sm text-sage-700/80">

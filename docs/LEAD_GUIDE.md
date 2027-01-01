@@ -67,6 +67,7 @@ The **Quick Camera Companion** turns a phone into a fast, PII-safe classroom cam
 Open **Classroom Hub** each morning—organized into **3 calm tabs** so the iPad stays uncluttered:
 
 - **Tab 1 — Today's Focus:**
+  - **Live Room Ratio Indicator** — when a single classroom with a target ratio is selected, the header shows present children vs. `1:ratio_target` (green when within 1 adult, amber with adults needed when above).
   - **Today's Scheduled Medications** (shows a slim single-line notice when no doses are scheduled).
   - **Daily Non-Negotiables** — school-wide or classroom checklists that auto-reset every morning and stamp **who** checked off each item. Guides check items off daily; **Admins** manage the list (`+ Add`, `Edit`, rename/recategorize, or delete). Long titles wrap cleanly across multiple lines on portrait iPads and phones.
   - **Guide To-Do List** — quick one-off reminders like shelf repairs, material prep, or supply orders with optional due dates.

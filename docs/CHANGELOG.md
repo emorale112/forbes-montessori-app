@@ -4,7 +4,15 @@
 
 ---
 
-## 2026-12-31 — Help Center Active Quick-Jump Pills & Search Highlighting *(latest)*
+## 2026-12-31 — Product Roadmap & 3 Competitive Quick Wins *(latest)*
+- **Added (`docs/ROADMAP.md`):** Captured the full competitor-informed roadmap across Pilot Quick Wins, Parent Experience & Compliance (opt-in Spanish translation via Workers AI, Photo Timeline, Weekly Clipboard Plan, PIN Kiosk, ZIP Backup + R2 sync), Phase 3 Admissions CRM, and Phase 4 Tuition Billing (transparent Stripe ACH + QuickBooks CSVs).
+- **Added (Classroom Progress Grid):** Transparent Classroom-style **Students × Lessons** matrix view (`Progress Grid` toggle in **Curriculum & Albums**, backed by `GET /api/curriculum/progress-grid`) with sticky lesson column, color-coded status cells, and 1-tap status cycling (`Planned → Presented → Practiced → Mastered`).
+- **Added (Storypark-Style Learning Stories):** Published lesson-linked observations in the **Parent Portal** now automatically display a warm **"Why this Montessori work matters"** explanation using the lesson's `parentFriendlySummary`.
+- **Added (Live Room Ratio Indicator):** Displays present students vs. the classroom's `ratio_target` right in the **Classroom Hub** header whenever a specific classroom is selected.
+
+---
+
+## 2026-12-31 — Help Center Active Quick-Jump Pills & Search Highlighting (`8a13f67`)
 - **Fixed:** Removed the permanent yellow highlight on the **Quick Camera** pill in **Lead Guide & Help** so all quick-jump pills share a clean default style and highlight clearly when selected (with a matching active border on the scrolled section card).
 - **Added:** Live `<mark>` search term highlighting across topic titles, summaries, steps, and tips, plus a match count bar (`Showing X of Y topics`) with a **Clear** button.
 

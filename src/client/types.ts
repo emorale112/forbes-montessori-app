@@ -184,7 +184,12 @@ export interface ObservationItem {
   observedAt: string;
   authorId: string;
   students?: Array<{ id: string; firstName: string; lastName: string; preferredName: string }>;
-  lesson: { id: string; title: string; area: string } | null;
+  lesson: {
+    id: string;
+    title: string;
+    area: string;
+    parentFriendlySummary?: string | null;
+  } | null;
   media?: MediaAssetItem[];
 }
 

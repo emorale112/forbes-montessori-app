@@ -360,6 +360,13 @@ export function ClassroomHub({
     )
     .sort((a, b) => a.bday.daysUntil - b.bday.daysUntil);
 
+  const activeClassroomObj = selectedClassroomId
+    ? bootstrap?.classrooms.find((c) => c.id === selectedClassroomId) ?? null
+    : null;
+  const ratioTarget = activeClassroomObj?.ratioTarget ?? null;
+  const adultsNeeded = ratioTarget ? Math.max(1, Math.ceil(presentCount / ratioTarget)) : 0;
+  const withinSingleAdult = ratioTarget ? presentCount <= ratioTarget : true;
+
   return (
     <div className="space-y-5">
       {isEditorial ? (
@@ -369,9 +376,23 @@ export function ClassroomHub({
             <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-[#111827] leading-tight">
               {greetingText}, {firstName}.
             </h1>
-            <p className="mt-1 text-sm text-[#6B7280]">
-              Here&apos;s what matters today in {selectedClassroomName}.
-            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <p className="text-sm text-[#6B7280]">
+                Here&apos;s what matters today in {selectedClassroomName}.
+              </p>
+              {ratioTarget && (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                    withinSingleAdult
+                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                      : "bg-amber-50 text-amber-900 border-amber-200"
+                  }`}
+                >
+                  Present: {presentCount} · Target 1:{ratioTarget}{" "}
+                  {withinSingleAdult ? "✓" : `(${adultsNeeded} adults)`}
+                </span>
+              )}
+            </div>
           </div>
           <div className="flex items-center gap-3 self-start sm:self-auto">
             <div className="text-right leading-tight hidden sm:block">
@@ -398,9 +419,23 @@ export function ClassroomHub({
       <section className="rounded-2xl bg-[#5D1694] text-white p-4 sm:p-5 border-b-4 border-b-[#EDD015] shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#FDF7CC]">
-              {selectedClassroomName} · Today&apos;s Guide Dashboard
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#FDF7CC]">
+                {selectedClassroomName} · Today&apos;s Guide Dashboard
+              </p>
+              {ratioTarget && (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                    withinSingleAdult
+                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                      : "bg-amber-50 text-amber-900 border-amber-200"
+                  }`}
+                >
+                  Present: {presentCount} · Target 1:{ratioTarget}{" "}
+                  {withinSingleAdult ? "✓" : `(${adultsNeeded} adults)`}
+                </span>
+              )}
+            </div>
             <h1 className="mt-0.5 text-xl sm:text-2xl font-semibold tracking-tight">{todayDisplay}</h1>
           </div>
           <button

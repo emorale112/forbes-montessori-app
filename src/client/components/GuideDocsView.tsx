@@ -439,8 +439,27 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Help Center Active Quick-Jump Pills & Search Highlighting",
+    title: "Product Roadmap & 3 Competitive Quick Wins",
     commit: "latest",
+    items: [
+      {
+        type: "Added",
+        text: "New Classroom Progress Grid (Students × Lessons matrix) inside Curriculum & Albums for 1-tap status cycling and small-group planning.",
+      },
+      {
+        type: "Added",
+        text: "Storypark-style \"Why this Montessori work matters\" callout automatically appears under published lesson-linked observations in the Parent Portal.",
+      },
+      {
+        type: "Added",
+        text: "Live Room Ratio Indicator in the Classroom Hub header (present count vs. target 1:ratio) plus full docs/ROADMAP.md.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Help Center Active Quick-Jump Pills & Search Highlighting",
+    commit: "8a13f67",
     items: [
       {
         type: "Fixed",

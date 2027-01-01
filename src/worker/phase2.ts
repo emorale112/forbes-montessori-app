@@ -1603,6 +1603,62 @@ phase2.post("/curriculum/import", async (c) => {
   );
 });
 
+phase2.get("/curriculum/progress-grid", async (c) => {
+  if (c.get("user").role === "PARENT") {
+    return c.json({ error: "Staff access required" }, 403);
+  }
+  const classroomId = c.req.query("classroomId")?.trim() || "";
+  const db = drizzle(c.env.DB);
+
+  const studentRows = classroomId
+    ? await db
+        .select({
+          id: students.id,
+          firstName: students.firstName,
+          lastName: students.lastName,
+          preferredName: students.preferredName,
+          classroomId: students.classroomId,
+        })
+        .from(students)
+        .where(and(eq(students.enrollmentStatus, "ACTIVE"), eq(students.classroomId, classroomId)))
+        .orderBy(asc(students.firstName), asc(students.lastName))
+    : await db
+        .select({
+          id: students.id,
+          firstName: students.firstName,
+          lastName: students.lastName,
+          preferredName: students.preferredName,
+          classroomId: students.classroomId,
+        })
+        .from(students)
+        .where(eq(students.enrollmentStatus, "ACTIVE"))
+        .orderBy(asc(students.firstName), asc(students.lastName));
+
+  const studentIds = studentRows.map((s) => s.id);
+  const progressRows =
+    studentIds.length > 0
+      ? await db
+          .select({
+            studentId: studentLessonProgress.studentId,
+            curriculumItemId: studentLessonProgress.curriculumItemId,
+            status: studentLessonProgress.status,
+          })
+          .from(studentLessonProgress)
+          .where(inArray(studentLessonProgress.studentId, studentIds))
+      : [];
+
+  return c.json({
+    students: studentRows.map((s) => ({
+      id: s.id,
+      firstName: s.firstName,
+      lastName: s.lastName,
+      preferredName: s.preferredName ?? s.firstName,
+      classroomId: s.classroomId,
+    })),
+    progress: progressRows,
+  });
+});
+
 phase2.post("/curriculum/bulk-update", async (c) => {
   if (c.get("user").role !== "ADMIN") {
     return c.json({ error: "Admin access required" }, 403);
