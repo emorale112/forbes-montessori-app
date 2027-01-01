@@ -23,7 +23,7 @@ Inspired by *Transparent Classroom*, *MRX*, *Montessori Workspace*, and *Storypa
 - [x] **Storypark-Style "Why This Montessori Work Matters" Learning Stories:** Automatically pairs every lesson-linked observation in the Parent Portal with the lesson's warm, parent-friendly explanation — zero extra guide typing.
 - [x] **Live Room Ratio Indicator:** Shows present children vs. the classroom's `ratio_target` right in the Classroom Hub header (green when covered by 1 adult, amber showing adults needed when above).
 - [ ] **1-Tap "Queue Next Lesson in Album" Prompt** *(stealing MRX's best habit without the clutter)*: After marking a lesson `Mastered`, offer a gentle 1-tap prompt to queue the next lesson by `sort_order`.
-- [ ] **Finalize AMI Primary Scope & Sequence:** Review Ellie Bermudez's feedback (`Color Box 1 & 3` + condensed AMI progressions) and merge with Tim's scope & sequence once reviewed.
+- [x] **Finalize AMI Primary Scope & Sequence (Ellie's Toolkit Waves 1–3):** Implemented all 11 AMI modules (`OC 1–4`, `OM 1–2`, `PP 1`, `PP 4.2`, `OE 2–3`, `PR`), 39-item Developmental Rubric, Ellie's Lesson & Activity Catalog, and **Color Box 1 & 3** (ready for Tim's scope & sequence merge).
 
 ---
 

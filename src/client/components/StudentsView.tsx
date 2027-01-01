@@ -28,6 +28,7 @@ import {
   X,
 } from "lucide-react";
 import { formatTime12h, localIsoDate } from "./MedicationAlarmBanner.tsx";
+import { StudentAmiPanel } from "./StudentAmiPanel.tsx";
 import {
   getProfileTheme,
   getStudentBirthdayInfo,
@@ -106,6 +107,7 @@ export function StudentsView({
   const [newLastName, setNewLastName] = useState("");
   const [newPreferredName, setNewPreferredName] = useState("");
   const [newDob, setNewDob] = useState("");
+  const [newGender, setNewGender] = useState("");
   const [newClassroomId, setNewClassroomId] = useState(classrooms[0]?.id ?? "");
   const [newAllergy, setNewAllergy] = useState("");
   const [newFamilyName, setNewFamilyName] = useState("");
@@ -126,7 +128,9 @@ export function StudentsView({
   const [editLast, setEditLast] = useState("");
   const [editPreferred, setEditPreferred] = useState("");
   const [editDob, setEditDob] = useState("");
+  const [editGender, setEditGender] = useState("");
   const [editClassroomId, setEditClassroomId] = useState("");
+  const [showComposition, setShowComposition] = useState(false);
   const [editAllergy, setEditAllergy] = useState("");
   const [editFamilyName, setEditFamilyName] = useState("");
   const [editParent1Name, setEditParent1Name] = useState("");
@@ -289,6 +293,7 @@ export function StudentsView({
           lastName: newLastName.trim(),
           preferredName: newPreferredName.trim() || undefined,
           dateOfBirth: newDob || null,
+          gender: newGender || null,
           classroomId: newClassroomId || null,
           allergyMedicalAlerts: newAllergy.trim() || null,
           customFields,
@@ -317,6 +322,7 @@ export function StudentsView({
       setNewLastName("");
       setNewPreferredName("");
       setNewDob("");
+      setNewGender("");
       setNewAllergy("");
       setNewFamilyName("");
       setNewParent1Name("");
@@ -528,6 +534,7 @@ export function StudentsView({
     setEditLast(detail.student.lastName);
     setEditPreferred(detail.student.preferredName);
     setEditDob(detail.student.dateOfBirth ?? "");
+    setEditGender(detail.student.gender ?? "");
     setEditClassroomId(detail.student.classroomId ?? "");
     setEditAllergy(detail.student.allergyMedicalAlerts ?? "");
     setEditFamilyName(detail.student.householdName);
@@ -623,6 +630,7 @@ export function StudentsView({
           lastName: editLast.trim(),
           preferredName: editPreferred.trim() || editFirst.trim(),
           dateOfBirth: editDob || null,
+          gender: editGender || null,
           classroomId: editClassroomId || null,
           allergyMedicalAlerts: editAllergy.trim() || null,
           customFields: mergedCustomFields,
@@ -839,13 +847,24 @@ export function StudentsView({
                       className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
                     />
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <input
                       type="date"
                       value={editDob}
                       onChange={(e) => setEditDob(e.target.value)}
                       className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
                     />
+                    <select
+                      value={editGender}
+                      onChange={(e) => setEditGender(e.target.value)}
+                      aria-label="Gender"
+                      className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                    >
+                      <option value="">Gender (optional)</option>
+                      <option value="Female">Female</option>
+                      <option value="Male">Male</option>
+                      <option value="Other / Unspecified">Other / Unspecified</option>
+                    </select>
                     <select
                       value={editClassroomId}
                       onChange={(e) => setEditClassroomId(e.target.value)}
@@ -1268,6 +1287,13 @@ export function StudentsView({
                 {statusMessage}
               </div>
             )}
+
+            {/* AMI Individual Summary Rubric (OC 4) & Work Curve Telemetry (OC 3) */}
+            <StudentAmiPanel
+              studentId={detail.student.id}
+              studentName={detail.student.preferredName}
+              classroomId={detail.student.classroomId}
+            />
 
             {/* Scheduled Medications & Alarms (Staff Only) */}
             <section className="rounded-2xl bg-white border border-stone-200 p-5 space-y-3 no-print">
@@ -2213,7 +2239,63 @@ export function StudentsView({
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <div className="space-y-3">
+          {rosterFilter === "ACTIVE" && (
+            <div className="rounded-xl bg-white border border-stone-200 px-4 py-2.5">
+              <button
+                type="button"
+                onClick={() => setShowComposition((v) => !v)}
+                className="w-full flex items-center justify-between text-xs font-semibold text-sage-800 cursor-pointer"
+              >
+                <span>Class Composition (OE 2) · {students.length} Active</span>
+                <span className="text-[#5D1694]">{showComposition ? "Hide" : "Show"}</span>
+              </button>
+              {showComposition && (
+                <div className="mt-2.5 pt-2.5 border-t border-stone-100 grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
+                  {(() => {
+                    const buckets: Record<string, number> = {
+                      "< 18m": 0,
+                      "18–36m": 0,
+                      "3–4 yrs": 0,
+                      "4–5 yrs": 0,
+                      "5–6+ yrs": 0,
+                    };
+                    const genders: Record<string, number> = {};
+                    const nowMs = Date.now();
+                    for (const s of students) {
+                      if (s.dateOfBirth) {
+                        const months = (nowMs - new Date(`${s.dateOfBirth}T12:00:00`).getTime()) / (1000 * 60 * 60 * 24 * 30.4375);
+                        if (months < 18) buckets["< 18m"] += 1;
+                        else if (months < 36) buckets["18–36m"] += 1;
+                        else if (months < 48) buckets["3–4 yrs"] += 1;
+                        else if (months < 60) buckets["4–5 yrs"] += 1;
+                        else buckets["5–6+ yrs"] += 1;
+                      }
+                      const g = s.gender?.trim() || "Unspecified";
+                      genders[g] = (genders[g] ?? 0) + 1;
+                    }
+                    return (
+                      <>
+                        {Object.entries(buckets).map(([lbl, cnt]) => (
+                          <div key={lbl} className="rounded-lg bg-stone-50 px-2.5 py-1.5 text-center">
+                            <p className="text-[10px] text-sage-700">{lbl}</p>
+                            <p className="font-bold text-sage-900">{cnt}</p>
+                          </div>
+                        ))}
+                        <div className="col-span-2 sm:col-span-5 text-[11px] text-sage-700 pt-1">
+                          <strong>Gender breakdown:</strong>{" "}
+                          {Object.entries(genders)
+                            .map(([k, v]) => `${k}: ${v}`)
+                            .join(" · ")}
+                        </div>
+                      </>
+                    );
+                  })()}
+                </div>
+              )}
+            </div>
+          )}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
           {filteredStudents.map((stu) => {
             const total =
               stu.progressCounts.planned +
@@ -2293,6 +2375,7 @@ export function StudentsView({
             );
           })}
         </div>
+        </div>
       )}
 
       {/* Add Student Modal */}
@@ -2343,6 +2426,17 @@ export function StudentsView({
                 onChange={(e) => setNewDob(e.target.value)}
                 className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
               />
+              <select
+                value={newGender}
+                onChange={(e) => setNewGender(e.target.value)}
+                aria-label="Gender"
+                className="sm:col-span-2 rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+              >
+                <option value="">Gender (optional — for Class Composition OE 2)</option>
+                <option value="Female">Female</option>
+                <option value="Male">Male</option>
+                <option value="Other / Unspecified">Other / Unspecified</option>
+              </select>
             </div>
 
             <div>

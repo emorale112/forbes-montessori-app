@@ -193,6 +193,14 @@ Open **Community & Comms** to stay connected with families inside one calm platf
 
 ---
 
+- **AMI Observations, 39-Item Rubric & Work Curve:**
+  - Inside **New Observation**, expand **+ Add AMI Codes & Timing (Optional)** to log `ic/gc/dc/ci`, `iw/pair/sg`, `DC/WC/wd/sd/d/u`, `i/g`, `1/rp/poi`, start/end times, follow-up points, and reflections.
+  - Inside every **Student Profile**, use **AMI Observations: Rubric & Work Curve** to score the 39-item **`OC 4` rubric** (`Not Yet | Developing | Able`) or plot 15-minute **`OC 3` Work Curve** intervals.
+- **AMI Planner (`Curriculum → More → AMI Planner`):** Includes **Weekly Presentations (`PP 4.2`)** with printable clipboard sheet, **Monthly Curriculum Planner (`PP 1`)**, **Whole-Class Heatmap (`OM 1`) & Material Tallies (`OM 2`)**, and **Routines & Protocols (`OE 3`)**.
+- **Class Composition (`OE 2`):** Under **Students**, expand **Class Composition** to see active age-group and gender breakdowns.
+
+---
+
 ## 9. Tracking Changes (Changelog)
 
 Every new feature, adjustment, and bug fix is logged inside:

@@ -22,6 +22,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { AmiPlannerView } from "./AmiPlannerView.tsx";
 import type {
   Classroom,
   CurriculumDetailResponse,
@@ -100,6 +101,7 @@ export function CurriculumView({
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [groupByAlbum, setGroupByAlbum] = useState(true);
   const [matrixMode, setMatrixMode] = useState(false);
+  const [plannerMode, setPlannerMode] = useState(false);
   const [matrixStudents, setMatrixStudents] = useState<
     Array<{ id: string; firstName: string; lastName: string; preferredName: string; classroomId: string | null }>
   >([]);
@@ -1322,11 +1324,12 @@ export function CurriculumView({
                 <button
                   type="button"
                   onClick={() => {
+                    setPlannerMode(false);
                     setMatrixMode(false);
                     setGroupByAlbum(true);
                   }}
                   className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium cursor-pointer ${
-                    !matrixMode && groupByAlbum ? "bg-white text-sage-900 shadow-xs" : "text-sage-700"
+                    !plannerMode && !matrixMode && groupByAlbum ? "bg-white text-sage-900 shadow-xs" : "text-sage-700"
                   }`}
                 >
                   <FolderOpen className="h-3.5 w-3.5" />
@@ -1335,11 +1338,12 @@ export function CurriculumView({
                 <button
                   type="button"
                   onClick={() => {
+                    setPlannerMode(false);
                     setMatrixMode(false);
                     setGroupByAlbum(false);
                   }}
                   className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium cursor-pointer ${
-                    !matrixMode && !groupByAlbum ? "bg-white text-sage-900 shadow-xs" : "text-sage-700"
+                    !plannerMode && !matrixMode && !groupByAlbum ? "bg-white text-sage-900 shadow-xs" : "text-sage-700"
                   }`}
                 >
                   <LayoutGrid className="h-3.5 w-3.5" />
@@ -1349,6 +1353,7 @@ export function CurriculumView({
                   type="button"
                   onClick={() => {
                     setOrganizeMode(false);
+                    setPlannerMode(false);
                     setMatrixMode(true);
                   }}
                   className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium cursor-pointer ${
@@ -1357,6 +1362,20 @@ export function CurriculumView({
                 >
                   <Columns3 className="h-3.5 w-3.5" />
                   Progress Grid
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOrganizeMode(false);
+                    setMatrixMode(false);
+                    setPlannerMode(true);
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium cursor-pointer ${
+                    plannerMode ? "bg-white text-[#5D1694] shadow-xs font-semibold" : "text-sage-700"
+                  }`}
+                >
+                  <ListChecks className="h-3.5 w-3.5" />
+                  AMI Planner
                 </button>
               </div>
 
@@ -1735,6 +1754,8 @@ export function CurriculumView({
             );
           })}
         </div>
+      ) : plannerMode ? (
+        <AmiPlannerView selectedClassroomId={selectedClassroomId} isAdmin={isAdmin} />
       ) : matrixMode ? (
         /* Interactive Classroom Progress Grid (Students × Lessons Matrix) */
         <section className="rounded-2xl bg-white border border-stone-200 overflow-hidden space-y-0">

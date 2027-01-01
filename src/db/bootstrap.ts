@@ -377,6 +377,111 @@ export async function ensureDatabaseReady(db: D1Database): Promise<void> {
     }
   }
 
+  // Safe idempotent migrations for AMI Montessori toolkit columns
+  const stuCols2 = await db.prepare("PRAGMA table_info(students)").all<{ name: string }>();
+  if (!(stuCols2.results ?? []).some((col) => col.name === "gender")) {
+    await db.prepare("ALTER TABLE students ADD COLUMN gender TEXT").run();
+  }
+  const obsCols = await db.prepare("PRAGMA table_info(observations)").all<{ name: string }>();
+  if (!(obsCols.results ?? []).some((col) => col.name === "ami_codes_json")) {
+    await db.prepare("ALTER TABLE observations ADD COLUMN ami_codes_json TEXT").run();
+  }
+
+  const amiTables = [
+    `CREATE TABLE IF NOT EXISTS ami_rubric_items (
+      id TEXT PRIMARY KEY NOT NULL,
+      domain TEXT NOT NULL,
+      subdomain TEXT NOT NULL,
+      description TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0
+    )`,
+    `CREATE TABLE IF NOT EXISTS student_rubric_scores (
+      student_id TEXT NOT NULL REFERENCES students(id) ON DELETE cascade,
+      item_id TEXT NOT NULL REFERENCES ami_rubric_items(id) ON DELETE cascade,
+      status TEXT NOT NULL DEFAULT 'NOT_YET',
+      notes TEXT,
+      updated_by TEXT,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (student_id, item_id)
+    )`,
+    `CREATE TABLE IF NOT EXISTS work_curve_entries (
+      id TEXT PRIMARY KEY NOT NULL,
+      student_id TEXT NOT NULL REFERENCES students(id) ON DELETE cascade,
+      classroom_id TEXT REFERENCES classrooms(id) ON DELETE set null,
+      date TEXT NOT NULL,
+      interval_15m TEXT NOT NULL,
+      choice TEXT,
+      activity_type TEXT,
+      work_level TEXT NOT NULL,
+      completion TEXT,
+      presentation TEXT,
+      activity_label TEXT,
+      notes TEXT,
+      recorded_by TEXT,
+      created_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS whole_class_activity_logs (
+      id TEXT PRIMARY KEY NOT NULL,
+      classroom_id TEXT REFERENCES classrooms(id) ON DELETE set null,
+      date TEXT NOT NULL,
+      period TEXT NOT NULL DEFAULT 'Morning Work Cycle',
+      time_slot_15m TEXT NOT NULL,
+      area_code TEXT NOT NULL,
+      student_count INTEGER NOT NULL DEFAULT 0,
+      reflection TEXT,
+      recorded_by TEXT,
+      created_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS material_usage_tallies (
+      id TEXT PRIMARY KEY NOT NULL,
+      classroom_id TEXT REFERENCES classrooms(id) ON DELETE set null,
+      date TEXT NOT NULL,
+      area_code TEXT NOT NULL,
+      activity TEXT NOT NULL,
+      tally INTEGER NOT NULL DEFAULT 1,
+      updated_by TEXT,
+      updated_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS weekly_presentation_plans (
+      id TEXT PRIMARY KEY NOT NULL,
+      classroom_id TEXT REFERENCES classrooms(id) ON DELETE set null,
+      week_start TEXT NOT NULL,
+      student_id TEXT NOT NULL REFERENCES students(id) ON DELETE cascade,
+      guide_name TEXT,
+      epl TEXT,
+      sensorial TEXT,
+      language TEXT,
+      math TEXT,
+      art_culture TEXT,
+      prep_notes TEXT,
+      updated_by TEXT,
+      updated_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS monthly_curriculum_plans (
+      id TEXT PRIMARY KEY NOT NULL,
+      classroom_id TEXT REFERENCES classrooms(id) ON DELETE set null,
+      month_key TEXT NOT NULL,
+      area_code TEXT NOT NULL,
+      topic TEXT NOT NULL,
+      prep_notes TEXT,
+      community_notes TEXT,
+      family_engagement TEXT,
+      updated_by TEXT,
+      updated_at TEXT NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS classroom_routines (
+      id TEXT PRIMARY KEY NOT NULL,
+      classroom_id TEXT REFERENCES classrooms(id) ON DELETE set null,
+      phase TEXT NOT NULL,
+      protocol_question TEXT NOT NULL,
+      current_standard TEXT,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      updated_by TEXT,
+      updated_at TEXT NOT NULL
+    )`,
+  ];
+  await db.batch(amiTables.map((sql) => db.prepare(sql)));
+
   const countRow = await db
     .prepare("SELECT COUNT(*) as count FROM programs")
     .first<{ count: number }>();
@@ -387,8 +492,159 @@ export async function ensureDatabaseReady(db: D1Database): Promise<void> {
 
   // Safe idempotent expansion for existing & new databases
   await seedExpandedCatalogAndDefaults(db);
+  await seedAmiData(db);
 
   bootstrapped = true;
+}
+
+async function seedAmiData(db: D1Database): Promise<void> {
+  const now = new Date().toISOString();
+  const stmts: D1PreparedStatement[] = [];
+
+  // 39-Item AMI Individual Summary Rubric (OC 4)
+  const rubricItems: Array<[string, string, string, string, number]> = [
+    ["PHYS-01", "Physical Development", "Gross & Fine Motor", "Moves with coordination and flexibility (hop, skip, gallop, run)", 1],
+    ["PHYS-02", "Physical Development", "Gross & Fine Motor", "Demonstrates body/spatial awareness", 2],
+    ["PHYS-03", "Physical Development", "Fine Motor", "Displays small muscle control (pouring, scissors, drawing tools)", 3],
+    ["PHYS-04", "Physical Development", "Motor Control", "Voluntary control of body movements", 4],
+    ["PHYS-05", "Physical Development", "Motor Control", "Visual-motor coordination", 5],
+    ["PHYS-06", "Physical Development", "Fine Motor", "Development of pencil grasp", 6],
+    ["COG-01", "Cognitive Development", "Patterning, Sequencing & Ordering", "Identifies basic qualities in the environment", 7],
+    ["COG-02", "Cognitive Development", "Patterning, Sequencing & Ordering", "Sorts and classifies objects/information", 8],
+    ["COG-03", "Cognitive Development", "Patterning, Sequencing & Ordering", "Adapts and applies learned skills in new situations", 9],
+    ["COG-04", "Cognitive Development", "Patterning, Sequencing & Ordering", "Applies a variety of strategies to solve problems", 10],
+    ["LANG-S-01", "Spoken Language", "Oral", "Participates in vocabulary enrichment activities", 11],
+    ["LANG-S-02", "Spoken Language", "Oral", "Listens and responds to direct sequential instructions", 12],
+    ["LANG-S-03", "Spoken Language", "Oral", "Uses complete sentences to communicate", 13],
+    ["LANG-S-04", "Spoken Language", "Oral", "Participates in group conversations", 14],
+    ["LANG-S-05", "Spoken Language", "Oral", "Sequentially retells main elements of a story", 15],
+    ["LANG-S-06", "Spoken Language", "Phonological", "Distinguishes individual sounds of language", 16],
+    ["LANG-W-01", "Written Language", "Phonics", "Associates sound and symbol through Sandpaper Letters", 17],
+    ["LANG-W-02", "Written Language", "Phonics", "Isolates sequential sounds in words", 18],
+    ["LANG-W-03", "Written Language", "Moveable Alphabet", "Lays out symbols for sequential sounds in words using Moveable Alphabet", 19],
+    ["LANG-W-04", "Written Language", "Moveable Alphabet", "Writes complete sentences with Moveable Alphabet", 20],
+    ["LANG-W-05", "Written Language", "Moveable Alphabet", "Writes a narrative using the Moveable Alphabet", 21],
+    ["LANG-H-01", "Written Language", "Handwriting", "Uses appropriate pencil grasp and lightness of touch", 22],
+    ["LANG-H-02", "Written Language", "Handwriting", "Uses left-to-right and top-to-bottom formatting", 23],
+    ["LANG-H-03", "Written Language", "Handwriting", "Appropriately forms numerals and letters", 24],
+    ["LANG-H-04", "Written Language", "Handwriting", "Writes full name using lowercase with initial capital", 25],
+    ["LANG-H-05", "Written Language", "Handwriting", "Writes independently on paper using phonetic spelling", 26],
+    ["LANG-H-06", "Written Language", "Handwriting", "Beginning to integrate conventional spellings", 27],
+    ["LANG-R-01", "Written Language", "Reading", "Decodes phonetic words", 28],
+    ["LANG-R-02", "Written Language", "Reading", "Decodes non-phonetic words", 29],
+    ["LANG-R-03", "Written Language", "Reading", "Reads basic sight words", 30],
+    ["LANG-R-04", "Written Language", "Reading", "Uses a variety of cues to decode printed words", 31],
+    ["LANG-R-05", "Written Language", "Reading", "Gains meaning from written words and/or stories", 32],
+    ["MATH-01", "Mathematics", "Numeration", "Counts objects (0-10)", 33],
+    ["MATH-02", "Mathematics", "Numeration", "Identifies numerals (0-10)", 34],
+    ["MATH-03", "Mathematics", "Numeration", "Matches numerals to correct number of objects (1-10)", 35],
+    ["MATH-04", "Mathematics", "Decimal System", "Does hierarchy work with decimal system material", 36],
+    ["MATH-05", "Mathematics", "Decimal System", "Does operations with decimal system material", 37],
+    ["MATH-06", "Mathematics", "Linear Counting", "Does linear counting 1-100", 38],
+    ["MATH-07", "Mathematics", "Math Facts", "Basic math facts with materials: Addition, Subtraction, Multiplication, Division", 39],
+  ];
+
+  for (const [id, domain, subdomain, description, sortOrder] of rubricItems) {
+    stmts.push(
+      db
+        .prepare(
+          "INSERT OR IGNORE INTO ami_rubric_items (id, domain, subdomain, description, sort_order) VALUES (?, ?, ?, ?, ?)"
+        )
+        .bind(id, domain, subdomain, description, sortOrder)
+    );
+  }
+
+  // Ellie's Lesson & Activity Catalog + Color Box 1 & Color Box 3 (Primary Sensorial)
+  const eebCatalog: Array<[string, string, string, string, string, string, string, number]> = [
+    // Missing Color Boxes requested by Ellie (fb-a1be0318)
+    ["cur-eeb-se-cb1", "prog-primary", "Sensorial", "AMI Primary Sensorial", "Color Box 1 (Primary Pairs)", "Matching red, yellow, and blue color tablets in identical pairs.", "Builds visual color discrimination and early matching vocabulary.", 11],
+    ["cur-eeb-se-cb3", "prog-primary", "Sensorial", "AMI Primary Sensorial", "Color Box 3 (Color Gradations)", "Grading 9 hues across 7 shades from darkest to lightest.", "Refines visual sensitivity to subtle shade gradations and aesthetic awareness.", 13],
+    // EPL
+    ["cur-eeb-epl-1", "prog-primary", "Practical Life", "EPL Catalog", "Preliminary Exercises", "Carrying chairs, rolling mats, opening/closing containers, and classroom grace.", "Builds calm movement, independence, and respect for shared space.", 201],
+    ["cur-eeb-epl-2", "prog-primary", "Practical Life", "EPL Catalog", "Food Preparation", "Washing, peeling, slicing, spreading, and serving snacks independently.", "Strengthens fine motor control and pride in caring for self and friends.", 202],
+    ["cur-eeb-epl-3", "prog-primary", "Practical Life", "EPL Catalog", "Cooking", "Multi-step measuring, mixing, and baking projects with sequence cards.", "Integrates math, sequencing, patience, and joy in shared food.", 203],
+    ["cur-eeb-epl-4", "prog-primary", "Practical Life", "EPL Catalog", "Seasonal Practical Life", "Seasonal flower arranging, polishing, weather gear care, and holiday prep.", "Connects daily care routines to nature and community rhythms.", 204],
+    // Sensorial
+    ["cur-eeb-se-1", "prog-primary", "Sensorial", "AMI Primary Sensorial", "Stereognostic Exercises", "Identifying geometric solids and paired objects by touch alone.", "Deepens tactile memory and spatial visualization.", 205],
+    ["cur-eeb-se-2", "prog-primary", "Sensorial", "AMI Primary Sensorial", "Smell Bottles", "Pairing matching natural scents using calm inhalation.", "Sharpens olfactory awareness and descriptive language.", 206],
+    ["cur-eeb-se-3", "prog-primary", "Sensorial", "AMI Primary Sensorial", "Mystery Bag", "Feeling and naming hidden classroom objects without looking.", "Strengthens mental imagery, touch sensitivity, and confidence.", 207],
+    // Language
+    ["cur-eeb-la-1", "prog-primary", "Language", "Spoken & Enrichment", "Vocabulary Cards (Home & Social Environment)", "Classified nomenclature cards naming familiar home, kitchen, and social items.", "Expands spoken vocabulary and real-world concept categories.", 208],
+    ["cur-eeb-la-2", "prog-primary", "Language", "Spoken & Enrichment", "Poems & Recitation", "Listening to, enjoying, and reciting rhythmic short poems.", "Develops phonological memory, cadence, and love of expressive language.", 209],
+    ["cur-eeb-la-3", "prog-primary", "Language", "Spoken & Enrichment", "Stories & Sequential Retelling", "Oral storytelling and true stories with beginning, middle, and end.", "Builds comprehension, sequencing, and narrative imagination.", 210],
+    ["cur-eeb-la-4", "prog-primary", "Language", "Spoken & Enrichment", "Guided Conversations", "Small-group dialogue practicing turn-taking and complete sentences.", "Strengthens active listening and social confidence.", 211],
+    ["cur-eeb-la-5", "prog-primary", "Language", "Spoken & Enrichment", "Books & Independent Reading Corner", "Curated non-fiction and rich picture books rotated seasonally.", "Fosters lifelong curiosity and joyful early reading habits.", 212],
+    // Art
+    ["cur-eeb-art-1", "prog-primary", "Culture", "Art & Expression", "Cutting", "Progressive scissor work from snips to curved and geometric shapes.", "Develops bilateral hand coordination and precision.", 213],
+    ["cur-eeb-art-2", "prog-primary", "Culture", "Art & Expression", "Pasting & Gluing", "Controlled adhesive application using brush or glue stick.", "Builds spatial planning, neatness, and fine motor restraint.", 214],
+    ["cur-eeb-art-3", "prog-primary", "Culture", "Art & Expression", "Folding", "Paper folding from simple halves to geometric origami shapes.", "Introduces geometry, symmetry, and step-by-step focus.", 215],
+    ["cur-eeb-art-4", "prog-primary", "Culture", "Art & Expression", "Sewing", "Threading, lacing, running stitch, and button sewing on cloth/cardstock.", "Strengthens pincer grasp, hand-eye coordination, and perseverance.", 216],
+    ["cur-eeb-art-5", "prog-primary", "Culture", "Art & Expression", "Sculpting", "Hand-building forms with clay, beeswax, or natural modeling media.", "Encourages three-dimensional creativity and finger strength.", 217],
+    ["cur-eeb-art-6", "prog-primary", "Culture", "Art & Expression", "Painting", "Easel tempera, watercolor washes, and color-mixing explorations.", "Invites personal expression and discovery of color relationships.", 218],
+    // Music
+    ["cur-eeb-mus-1", "prog-primary", "Culture", "Music & Movement", "Songs to Sing", "Group and solo melodies honoring seasonal and cultural songs.", "Cultivates pitch, breath, community belonging, and joy.", 219],
+    ["cur-eeb-mus-2", "prog-primary", "Culture", "Music & Movement", "Songs to Play", "Playing simple melodies on Montessori Bells or tone bars.", "Links ear training to musical patterns and notation.", 220],
+    ["cur-eeb-mus-3", "prog-primary", "Culture", "Music & Movement", "Instruments to Play", "Exploring rhythm sticks, tambourines, xylophones, and classroom instruments.", "Builds beat awareness, self-control, and listening skills.", 221],
+    ["cur-eeb-mus-4", "prog-primary", "Culture", "Music & Movement", "Music to Listen (Composer / Instrument / Genre)", "Quiet listening sessions exploring composers, orchestra families, and genres.", "Expands cultural literacy and calm focused listening.", 222],
+    ["cur-eeb-mus-5", "prog-primary", "Culture", "Music & Movement", "Rhythm Activities", "Clapping, echoing, and walking the line to changing tempos.", "Internalizes steady beat, impulse control, and body coordination.", 223],
+    ["cur-eeb-mus-6", "prog-primary", "Culture", "Music & Movement", "Movement Activities", "Creative movement and expressive dance paired with live or recorded music.", "Supports gross motor balance and emotional expression.", 224],
+    // History & Art Cards
+    ["cur-eeb-his-1", "prog-primary", "Culture", "History & Art Cards", "Composers", "Classified cards and listening stories introducing diverse composers.", "Connects music children hear to the people who created it.", 225],
+    ["cur-eeb-his-2", "prog-primary", "Culture", "History & Art Cards", "Authors", "Author spotlight cards paired with classroom read-aloud collections.", "Helps children appreciate the human craft behind beloved books.", 226],
+    ["cur-eeb-his-3", "prog-primary", "Culture", "History & Art Cards", "Artists", "Artist biography cards matched with fine art reproductions.", "Builds visual literacy and curiosity about creative traditions.", 227],
+    ["cur-eeb-his-4", "prog-primary", "Culture", "History & Art Cards", "Inventors", "Stories and cards highlighting everyday tools and the inventors behind them.", "Inspires problem-solving and appreciation for human ingenuity.", 228],
+    ["cur-eeb-his-5", "prog-primary", "Culture", "History & Art Cards", "Famous People & Community Helpers", "Portrait cards honoring historical figures and community changemakers.", "Sparks empathy, curiosity, and awareness of how people help others.", 229],
+    ["cur-eeb-his-6", "prog-primary", "Culture", "History & Art Cards", "Art Cards & Wall Pictures", "Matching and rotating framed reproductions around the prepared environment.", "Refines visual observation and aesthetic appreciation.", 230],
+    // Geography & Culture
+    ["cur-eeb-geo-1", "prog-primary", "Culture", "Geography & Culture", "Continent Folders (7 Continents)", "Photo folders exploring daily life, landmarks, and people on all 7 continents.", "Nurtures global respect, belonging, and cultural wonder.", 231],
+    ["cur-eeb-geo-2", "prog-primary", "Culture", "Geography & Culture", "Landforms", "Water and land form models (island/lake, cape/bay, peninsula/gulf).", "Makes physical geography concrete and hands-on.", 232],
+    ["cur-eeb-geo-3", "prog-primary", "Culture", "Geography & Culture", "Biomes", "Exploring desert, forest, grassland, ocean, and polar ecosystems.", "Builds understanding of how plants, animals, and climates connect.", 233],
+    ["cur-eeb-geo-4", "prog-primary", "Culture", "Geography & Culture", "Culture Folders (Celebrations, Objects, Crafts, Food)", "Hands-on cultural folders highlighting traditions, arts, foods, and festivals.", "Celebrates human diversity with warmth and authenticity.", 234],
+    // Science
+    ["cur-eeb-sci-1", "prog-primary", "Culture", "Science & Nature", "Zoology (Insects, Fish, Amphibians, Reptiles, Birds, Mammals)", "Vertebrate and invertebrate classification, life cycles, and parts cards.", "Teaches careful observation and respect for all living creatures.", 235],
+    ["cur-eeb-sci-2", "prog-primary", "Culture", "Science & Nature", "Botany (Trees, Flowers, Vegetables, Fruits)", "Real plant dissection, leaf shapes, and botany nomenclature cards.", "Connects children to growth cycles, nutrition, and gardening.", 236],
+    ["cur-eeb-sci-3", "prog-primary", "Culture", "Science & Nature", "Physical Science (Air, Water, Light, Sound, Magnetism, Measurement, Combining)", "Simple hands-on experiments observing everyday physical properties.", "Sparks scientific inquiry, prediction, and cause-and-effect thinking.", 237],
+    // Outdoor & Movement
+    ["cur-eeb-out-1", "prog-primary", "Motor & Movement", "Outdoor & Movement", "Nature Walks & Gardening", "Guided outdoor observation walks, planting, watering, and harvesting.", "Strengthens gross motor stamina and stewardship of nature.", 238],
+    ["cur-eeb-out-2", "prog-primary", "Motor & Movement", "Outdoor & Movement", "Cooperative Games", "Group outdoor games practicing turn-taking, spatial awareness, and rules.", "Builds teamwork, fairness, and joyful social play.", 239],
+    ["cur-eeb-out-3", "prog-primary", "Motor & Movement", "Outdoor & Movement", "Sport Skills", "Rolling, bouncing, throwing, catching, balancing, and hopping progressions.", "Refines agility, confidence, and whole-body coordination.", 240],
+  ];
+
+  for (const [id, programId, area, album, title, description, parentSummary, sortOrder] of eebCatalog) {
+    stmts.push(
+      db
+        .prepare(
+          "INSERT OR IGNORE INTO curriculum_items (id, program_id, layer, area, album, title, description, parent_friendly_summary, sort_order, created_at) VALUES (?, ?, 'STANDARD_AMI', ?, ?, ?, ?, ?, ?, ?)"
+        )
+        .bind(id, programId, area, album, title, description, parentSummary, sortOrder, now)
+    );
+  }
+
+  // Default Routines & Protocols prompts (OE 3) — school-wide (classroom_id NULL)
+  const defaultRoutines: Array<[string, string, string, string, number]> = [
+    ["rtn-arr-1", "Arrival", "How are children greeted, signed in, and transitioned to putting belongings away?", "Warm greeting at eye level, cubby check, wash hands, invite first work.", 1],
+    ["rtn-arr-2", "Arrival", "How do guides handle late arrivals or sensitive morning separations?", "Offer quiet comfort spot, brief parent goodbye ritual, gentle hand-off.", 2],
+    ["rtn-wc-1", "Work Cycle", "How is the uninterrupted 3-hour work cycle protected from distractions?", "No scheduled pull-outs; quiet voices; individual/small-group presentations.", 3],
+    ["rtn-wc-2", "Work Cycle", "What is the protocol for snack, water, and restroom independence?", "Open snack table for 1–2 children at a time; independent cleanup.", 4],
+    ["rtn-tr-1", "Transitions", "How are children cued calmly to wrap up work and gather?", "Soft bell/chime, 5-minute verbal heads-up, unhurried mat rolling.", 5],
+    ["rtn-lun-1", "Lunch", "How is grace & courtesy practiced during lunch setup and cleanup?", "Place settings, thank-you blessing/moment, scrape/rinse/sweep independently.", 6],
+    ["rtn-nap-1", "Rest / Nap", "What are the safe rest, lighting, and wake-up procedures?", "Individual labeled cots spaced cleanly, dim lighting, soft music, quiet checks.", 7],
+    ["rtn-dis-1", "Dismissal", "How are backpacks, daily notes, and authorized pickups verified?", "Check authorized pickup list, warm end-of-day hand-off note with parent.", 8],
+  ];
+
+  for (const [id, phase, question, standard, sortOrder] of defaultRoutines) {
+    stmts.push(
+      db
+        .prepare(
+          "INSERT OR IGNORE INTO classroom_routines (id, classroom_id, phase, protocol_question, current_standard, sort_order, updated_at) VALUES (?, NULL, ?, ?, ?, ?, ?)"
+        )
+        .bind(id, phase, question, standard, sortOrder, now)
+    );
+  }
+
+  for (let i = 0; i < stmts.length; i += 50) {
+    await db.batch(stmts.slice(i, i + 50));
+  }
 }
 
 async function seedExpandedCatalogAndDefaults(db: D1Database): Promise<void> {

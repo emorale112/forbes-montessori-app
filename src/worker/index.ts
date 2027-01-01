@@ -41,6 +41,7 @@ import {
   verifyPassword,
 } from "./auth.ts";
 import { sendInviteEmail } from "./email.ts";
+import { amiRoutes } from "./ami.ts";
 import { phase2 } from "./phase2.ts";
 
 const INVITE_TTL_SECONDS = 60 * 60 * 48; // 48 hours
@@ -512,6 +513,7 @@ app.use("/api/*", async (c, next) => {
 });
 
 app.route("/api", phase2);
+app.route("/api/ami", amiRoutes);
 
 // ---------------------------------------------------------------------------
 // Bootstrap (authenticated)
@@ -1072,6 +1074,7 @@ app.post("/api/students", async (c) => {
     lastName?: string;
     preferredName?: string;
     dateOfBirth?: string | null;
+    gender?: string | null;
     classroomId?: string | null;
     allergyMedicalAlerts?: string | null;
     customFields?: Record<string, string>;
@@ -1152,6 +1155,7 @@ app.post("/api/students", async (c) => {
     lastName,
     preferredName: body.preferredName?.trim() || firstName,
     dateOfBirth: body.dateOfBirth?.trim() || null,
+    gender: body.gender?.trim() || null,
     enrollmentStatus: "ACTIVE",
     allergyMedicalAlerts: body.allergyMedicalAlerts?.trim() || null,
     customFieldsJson: JSON.stringify(cleanCustomFields),
@@ -1180,6 +1184,7 @@ app.patch("/api/students/:id", async (c) => {
     lastName?: string;
     preferredName?: string;
     dateOfBirth?: string | null;
+    gender?: string | null;
     classroomId?: string | null;
     enrollmentStatus?: string;
     allergyMedicalAlerts?: string | null;
@@ -1223,6 +1228,8 @@ app.patch("/api/students/:id", async (c) => {
         body.preferredName !== undefined ? body.preferredName.trim() || nextFirstName : existing.preferredName,
       dateOfBirth:
         body.dateOfBirth !== undefined ? body.dateOfBirth?.trim() || null : existing.dateOfBirth,
+      gender:
+        body.gender !== undefined ? body.gender?.trim() || null : existing.gender,
       classroomId:
         body.classroomId !== undefined ? body.classroomId?.trim() || null : existing.classroomId,
       enrollmentStatus:
@@ -1680,6 +1687,7 @@ app.get("/api/students", async (c) => {
       lastName: s.lastName,
       preferredName: s.preferredName ?? s.firstName,
       dateOfBirth: s.dateOfBirth,
+      gender: s.gender ?? null,
       enrollmentStatus: s.enrollmentStatus,
       allergyMedicalAlerts: s.allergyMedicalAlerts,
       avatarMediaId: s.avatarMediaId ?? null,
@@ -1904,6 +1912,7 @@ app.get("/api/students/:id", async (c) => {
         classroomId: o.classroomId,
         body: o.body,
         domains: safeJsonParse<string[]>(o.domainsJson, []),
+        amiCodes: currentUser.role === "PARENT" ? null : safeJsonParse<Record<string, string | null> | null>(o.amiCodesJson, null),
         visibility: o.visibility as ObservationVisibility,
         observedAt: o.observedAt,
         authorId: o.authorId,
@@ -1939,6 +1948,7 @@ app.get("/api/students/:id", async (c) => {
       lastName: student.lastName,
       preferredName: student.preferredName ?? student.firstName,
       dateOfBirth: student.dateOfBirth,
+      gender: student.gender ?? null,
       enrollmentStatus: student.enrollmentStatus,
       allergyMedicalAlerts: student.allergyMedicalAlerts,
       avatarMediaId: student.avatarMediaId ?? null,
@@ -2152,6 +2162,7 @@ app.get("/api/observations", async (c) => {
       classroomName: cls?.name ?? "All Classrooms",
       body: o.body,
       domains: safeJsonParse<string[]>(o.domainsJson, []),
+      amiCodes: currentUser.role === "PARENT" ? null : safeJsonParse<Record<string, string | null> | null>(o.amiCodesJson, null),
       visibility: o.visibility as ObservationVisibility,
       observedAt: o.observedAt,
       authorId: o.authorId,
@@ -2189,6 +2200,7 @@ app.post("/api/observations", async (c) => {
     studentIds?: string[];
     curriculumItemId?: string | null;
     domains?: string[];
+    amiCodes?: Record<string, string | null> | null;
     body?: string;
     visibility?: string;
   }>();
@@ -2242,6 +2254,7 @@ app.post("/api/observations", async (c) => {
     authorId: currentUser.id,
     body: text,
     domainsJson: JSON.stringify(domains),
+    amiCodesJson: payload.amiCodes ? JSON.stringify(payload.amiCodes) : null,
     visibility: nextVisibility,
     observedAt: now,
     createdAt: now,

@@ -12,6 +12,13 @@ import {
   X,
 } from "lucide-react";
 import { HandwritingPad } from "./HandwritingPad.tsx";
+import {
+  AMI_CHOICE_CODES,
+  AMI_COMPLETION_CODES,
+  AMI_PRESENTATION_CODES,
+  AMI_TYPE_CODES,
+  AMI_WORK_CODES,
+} from "../amiConstants.ts";
 import type {
   CurriculumItem,
   ObservationVisibility,
@@ -76,6 +83,18 @@ export function NewObservationModal({
   const [speechSupported, setSpeechSupported] = useState(false);
   const [showHandwritingPad, setShowHandwritingPad] = useState(false);
 
+  // Optional AMI Codes & Timing (PR, OC 1, OC 2)
+  const [showAmiCodes, setShowAmiCodes] = useState(false);
+  const [amiChoice, setAmiChoice] = useState("");
+  const [amiType, setAmiType] = useState("");
+  const [amiWork, setAmiWork] = useState("");
+  const [amiCompletion, setAmiCompletion] = useState("");
+  const [amiPresentation, setAmiPresentation] = useState("");
+  const [amiStartTime, setAmiStartTime] = useState("");
+  const [amiEndTime, setAmiEndTime] = useState("");
+  const [amiFollowUp, setAmiFollowUp] = useState("");
+  const [amiReflections, setAmiReflections] = useState("");
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const bodyRef = useRef<HTMLTextAreaElement | null>(null);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
@@ -117,6 +136,16 @@ export function NewObservationModal({
     setVisibility("INTERNAL");
     setSelectedStudentIds(keepStudentId ? [keepStudentId] : []);
     setShowHandwritingPad(false);
+    setShowAmiCodes(false);
+    setAmiChoice("");
+    setAmiType("");
+    setAmiWork("");
+    setAmiCompletion("");
+    setAmiPresentation("");
+    setAmiStartTime("");
+    setAmiEndTime("");
+    setAmiFollowUp("");
+    setAmiReflections("");
   }
 
   function handleCancel() {
@@ -233,6 +262,17 @@ export function NewObservationModal({
     setUploadProgressText(null);
     setFeedback(null);
     try {
+      const hasAmi = Boolean(
+        amiChoice ||
+          amiType ||
+          amiWork ||
+          amiCompletion ||
+          amiPresentation ||
+          amiStartTime ||
+          amiEndTime ||
+          amiFollowUp.trim() ||
+          amiReflections.trim()
+      );
       const res = await fetch("/api/observations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -241,6 +281,19 @@ export function NewObservationModal({
           studentIds: selectedStudentIds,
           curriculumItemId: lessonId || null,
           domains: selectedDomains,
+          amiCodes: hasAmi
+            ? {
+                choice: amiChoice || null,
+                type: amiType || null,
+                work: amiWork || null,
+                completion: amiCompletion || null,
+                presentation: amiPresentation || null,
+                startTime: amiStartTime || null,
+                endTime: amiEndTime || null,
+                followUp: amiFollowUp.trim() || null,
+                reflections: amiReflections.trim() || null,
+              }
+            : null,
           body: body.trim(),
           visibility,
         }),
@@ -463,6 +516,59 @@ export function NewObservationModal({
                   );
                 })}
               </div>
+            </div>
+
+            {/* Collapsible AMI Codes & Timing (PR / OC 1 / OC 2) */}
+            <div className="border-t border-stone-200/80 pt-3">
+              <button
+                type="button"
+                onClick={() => setShowAmiCodes((v) => !v)}
+                className="text-xs font-semibold text-[#5D1694] hover:underline cursor-pointer"
+              >
+                {showAmiCodes ? "Hide AMI Codes & Timing" : "+ Add AMI Codes & Timing (Optional)"}
+              </button>
+              {showAmiCodes && (
+                <div className="mt-2.5 space-y-2.5 rounded-xl bg-white border border-stone-200 p-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    <select value={amiChoice} onChange={(e) => setAmiChoice(e.target.value)} className="rounded-lg bg-stone-50 border border-stone-200 px-2 py-1.5 text-xs">
+                      <option value="">Choice…</option>
+                      {AMI_CHOICE_CODES.map((c) => (
+                        <option key={c.code} value={c.code}>{c.code} · {c.short}</option>
+                      ))}
+                    </select>
+                    <select value={amiType} onChange={(e) => setAmiType(e.target.value)} className="rounded-lg bg-stone-50 border border-stone-200 px-2 py-1.5 text-xs">
+                      <option value="">Type…</option>
+                      {AMI_TYPE_CODES.map((t) => (
+                        <option key={t.code} value={t.code}>{t.code} · {t.short}</option>
+                      ))}
+                    </select>
+                    <select value={amiWork} onChange={(e) => setAmiWork(e.target.value)} className="rounded-lg bg-stone-50 border border-stone-200 px-2 py-1.5 text-xs">
+                      <option value="">Work…</option>
+                      {AMI_WORK_CODES.map((w) => (
+                        <option key={w.code} value={w.code}>{w.code} · {w.label}</option>
+                      ))}
+                    </select>
+                    <select value={amiCompletion} onChange={(e) => setAmiCompletion(e.target.value)} className="rounded-lg bg-stone-50 border border-stone-200 px-2 py-1.5 text-xs">
+                      <option value="">Completion…</option>
+                      {AMI_COMPLETION_CODES.map((c) => (
+                        <option key={c.code} value={c.code}>{c.code} · {c.short}</option>
+                      ))}
+                    </select>
+                    <select value={amiPresentation} onChange={(e) => setAmiPresentation(e.target.value)} className="rounded-lg bg-stone-50 border border-stone-200 px-2 py-1.5 text-xs">
+                      <option value="">Pres.…</option>
+                      {AMI_PRESENTATION_CODES.map((p) => (
+                        <option key={p.code} value={p.code}>{p.code} · {p.short}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <input type="time" value={amiStartTime} onChange={(e) => setAmiStartTime(e.target.value)} aria-label="Start time" className="rounded-lg bg-stone-50 border border-stone-200 px-2 py-1.5 text-xs" />
+                    <input type="time" value={amiEndTime} onChange={(e) => setAmiEndTime(e.target.value)} aria-label="End time" className="rounded-lg bg-stone-50 border border-stone-200 px-2 py-1.5 text-xs" />
+                    <input type="text" value={amiFollowUp} onChange={(e) => setAmiFollowUp(e.target.value)} placeholder="Follow-up points (optional)" className="col-span-2 rounded-lg bg-stone-50 border border-stone-200 px-2.5 py-1.5 text-xs" />
+                  </div>
+                  <input type="text" value={amiReflections} onChange={(e) => setAmiReflections(e.target.value)} placeholder="Points to consider / reflections (optional)" className="w-full rounded-lg bg-stone-50 border border-stone-200 px-2.5 py-1.5 text-xs" />
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

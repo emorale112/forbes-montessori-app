@@ -4,7 +4,21 @@
 
 ---
 
-## 2026-12-31 — Product Roadmap & 3 Competitive Quick Wins *(latest)*
+## 2026-12-31 — Ellie's Complete AMI Montessori Toolkit (Waves 1–3) *(latest)*
+- **Added (Wave 1 — Codes, 39-Item Rubric & Catalog):**
+  - Optional collapsible **AMI Codes & Timing** (`choice`: `ic/gc/dc/ci`, `type`: `iw/pair/sg`, `work`: `DC/WC/wd/sd/d/u`, `completion`: `i/g`, `presentation`: `1/rp/poi`, start/end time, follow-up, reflections) inside **New Observation Modal** + code badges & filter inside **Observations**.
+  - Seeded all **39 AMI Individual Summary Rubric (`OC 4`)** items (`Not Yet | Developing | Able`) on every **Student Profile** with domain & status filters.
+  - Seeded Ellie's **Lesson & Activity Catalog** (~40 topics across Art, Music, EPL, Sensorial, Language, History & Art Cards, Geography & Culture, Science, Outdoor) plus **Color Box 1** and **Color Box 3** in Primary Sensorial (closing `fb-a1be0318`).
+- **Added (Wave 2 — Work Curve & Planners):**
+  - **Work Curve Telemetry (`OC 3`)** on every **Student Profile** with 15-minute morning cycle logger and live SVG concentration curve chart.
+  - **AMI Planner** (`Curriculum → More → AMI Planner`) with **Weekly Presentation Planner (`PP 4.2`)** + printable clipboard sheet and **Monthly Curriculum Planner (`PP 1`)**.
+- **Added (Wave 3 — Heatmaps, Tallies, Routines & Composition):**
+  - **Whole-Class Activity Heatmap (`OM 1`)**, **Material Usage Tallies (`OM 2`)**, and **Routines & Protocols (`OE 3`)** inside **AMI Planner** (Admin-only delete on routines).
+  - Optional `gender` field on students + collapsible **Class Composition (`OE 2`)** age/gender breakdown in **Students** (no real student PII seeded in code).
+
+---
+
+## 2026-12-31 — Product Roadmap & 3 Competitive Quick Wins (`121eceb`)
 - **Added (`docs/ROADMAP.md`):** Captured the full competitor-informed roadmap across Pilot Quick Wins, Parent Experience & Compliance (opt-in Spanish translation via Workers AI, Photo Timeline, Weekly Clipboard Plan, PIN Kiosk, ZIP Backup + R2 sync), Phase 3 Admissions CRM, and Phase 4 Tuition Billing (transparent Stripe ACH + QuickBooks CSVs).
 - **Added (Classroom Progress Grid):** Transparent Classroom-style **Students × Lessons** matrix view (`Progress Grid` toggle in **Curriculum & Albums**, backed by `GET /api/curriculum/progress-grid`) with sticky lesson column, color-coded status cells, and 1-tap status cycling (`Planned → Presented → Practiced → Mastered`).
 - **Added (Storypark-Style Learning Stories):** Published lesson-linked observations in the **Parent Portal** now automatically display a warm **"Why this Montessori work matters"** explanation using the lesson's `parentFriendlySummary`.

@@ -100,6 +100,7 @@ export interface StudentSummary {
   lastName: string;
   preferredName: string;
   dateOfBirth: string | null;
+  gender?: string | null;
   enrollmentStatus: string;
   allergyMedicalAlerts: string | null;
   avatarMediaId?: string | null;
@@ -174,12 +175,25 @@ export interface MediaAssetItem {
   url: string;
 }
 
+export interface AmiObservationCodes {
+  choice?: string | null;
+  type?: string | null;
+  work?: string | null;
+  completion?: string | null;
+  presentation?: string | null;
+  startTime?: string | null;
+  endTime?: string | null;
+  followUp?: string | null;
+  reflections?: string | null;
+}
+
 export interface ObservationItem {
   id: string;
   classroomId: string | null;
   classroomName?: string;
   body: string;
   domains: string[];
+  amiCodes?: AmiObservationCodes | null;
   visibility: ObservationVisibility;
   observedAt: string;
   authorId: string;

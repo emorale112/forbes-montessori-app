@@ -104,6 +104,7 @@ export const students = sqliteTable("students", {
   lastName: text("last_name").notNull(),
   preferredName: text("preferred_name"),
   dateOfBirth: text("date_of_birth"),
+  gender: text("gender"),
   enrollmentStatus: text("enrollment_status").notNull().default("ACTIVE"),
   /** Prominent allergy / medical alert summary rendered on classroom views */
   allergyMedicalAlerts: text("allergy_medical_alerts"),
@@ -236,6 +237,8 @@ export const observations = sqliteTable("observations", {
   body: text("body").notNull(),
   /** JSON array of developmental topic tags: ["social_emotional", "independence", ...] */
   domainsJson: text("domains_json").notNull().default("[]"),
+  /** Optional AMI observation codes, timing, follow-up & reflections JSON */
+  amiCodesJson: text("ami_codes_json"),
   /** INTERNAL | DRAFT_PARENTS | PUBLISHED */
   visibility: text("visibility").notNull().default("INTERNAL"),
   observedAt: text("observed_at").notNull(),
@@ -591,5 +594,132 @@ export const appFeedback = sqliteTable("app_feedback", {
   status: text("status").notNull().default("OPEN"),
   adminNotes: text("admin_notes"),
   createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+// ---------------------------------------------------------------------------
+// AMI Montessori Toolkit (OC 3, OC 4, OM 1, OM 2, PP 1, PP 4.2, OE 3)
+// ---------------------------------------------------------------------------
+
+export const amiRubricItems = sqliteTable("ami_rubric_items", {
+  id: text("id").primaryKey(),
+  domain: text("domain").notNull(),
+  subdomain: text("subdomain").notNull(),
+  description: text("description").notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+});
+
+export const studentRubricScores = sqliteTable(
+  "student_rubric_scores",
+  {
+    studentId: text("student_id")
+      .notNull()
+      .references(() => students.id, { onDelete: "cascade" }),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => amiRubricItems.id, { onDelete: "cascade" }),
+    /** NOT_YET | DEVELOPING | ABLE */
+    status: text("status").notNull().default("NOT_YET"),
+    notes: text("notes"),
+    updatedBy: text("updated_by"),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.studentId, table.itemId] })]
+);
+
+export const workCurveEntries = sqliteTable("work_curve_entries", {
+  id: text("id").primaryKey(),
+  studentId: text("student_id")
+    .notNull()
+    .references(() => students.id, { onDelete: "cascade" }),
+  classroomId: text("classroom_id").references(() => classrooms.id, {
+    onDelete: "set null",
+  }),
+  date: text("date").notNull(),
+  interval15m: text("interval_15m").notNull(),
+  choice: text("choice"),
+  activityType: text("activity_type"),
+  workLevel: text("work_level").notNull(),
+  completion: text("completion"),
+  presentation: text("presentation"),
+  activityLabel: text("activity_label"),
+  notes: text("notes"),
+  recordedBy: text("recorded_by"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const wholeClassActivityLogs = sqliteTable("whole_class_activity_logs", {
+  id: text("id").primaryKey(),
+  classroomId: text("classroom_id").references(() => classrooms.id, {
+    onDelete: "set null",
+  }),
+  date: text("date").notNull(),
+  period: text("period").notNull().default("Morning Work Cycle"),
+  timeSlot15m: text("time_slot_15m").notNull(),
+  areaCode: text("area_code").notNull(),
+  studentCount: integer("student_count").notNull().default(0),
+  reflection: text("reflection"),
+  recordedBy: text("recorded_by"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const materialUsageTallies = sqliteTable("material_usage_tallies", {
+  id: text("id").primaryKey(),
+  classroomId: text("classroom_id").references(() => classrooms.id, {
+    onDelete: "set null",
+  }),
+  date: text("date").notNull(),
+  areaCode: text("area_code").notNull(),
+  activity: text("activity").notNull(),
+  tally: integer("tally").notNull().default(1),
+  updatedBy: text("updated_by"),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const weeklyPresentationPlans = sqliteTable("weekly_presentation_plans", {
+  id: text("id").primaryKey(),
+  classroomId: text("classroom_id").references(() => classrooms.id, {
+    onDelete: "set null",
+  }),
+  weekStart: text("week_start").notNull(),
+  studentId: text("student_id")
+    .notNull()
+    .references(() => students.id, { onDelete: "cascade" }),
+  guideName: text("guide_name"),
+  epl: text("epl"),
+  sensorial: text("sensorial"),
+  language: text("language"),
+  math: text("math"),
+  artCulture: text("art_culture"),
+  prepNotes: text("prep_notes"),
+  updatedBy: text("updated_by"),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const monthlyCurriculumPlans = sqliteTable("monthly_curriculum_plans", {
+  id: text("id").primaryKey(),
+  classroomId: text("classroom_id").references(() => classrooms.id, {
+    onDelete: "set null",
+  }),
+  monthKey: text("month_key").notNull(),
+  areaCode: text("area_code").notNull(),
+  topic: text("topic").notNull(),
+  prepNotes: text("prep_notes"),
+  communityNotes: text("community_notes"),
+  familyEngagement: text("family_engagement"),
+  updatedBy: text("updated_by"),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const classroomRoutines = sqliteTable("classroom_routines", {
+  id: text("id").primaryKey(),
+  classroomId: text("classroom_id").references(() => classrooms.id, {
+    onDelete: "set null",
+  }),
+  phase: text("phase").notNull(),
+  protocolQuestion: text("protocol_question").notNull(),
+  currentStandard: text("current_standard"),
+  sortOrder: integer("sort_order").notNull().default(0),
+  updatedBy: text("updated_by"),
   updatedAt: text("updated_at").notNull(),
 });

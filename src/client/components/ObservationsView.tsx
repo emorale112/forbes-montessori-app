@@ -26,6 +26,7 @@ export function ObservationsView({
   const [filterStudentId, setFilterStudentId] = useState<string>("");
   const [filterVisibility, setFilterVisibility] = useState<string>("");
   const [filterType, setFilterType] = useState<"ALL" | "GENERAL" | "LESSON">("ALL");
+  const [filterAmiCode, setFilterAmiCode] = useState<string>("");
   const [mediaOnly, setMediaOnly] = useState(false);
   const [sortBy, setSortBy] = useState<"newest" | "oldest" | "media_first">("newest");
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
@@ -50,17 +51,18 @@ export function ObservationsView({
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [searchQuery, filterDomain, filterStudentId, filterVisibility, filterType, mediaOnly, sortBy]);
+  }, [searchQuery, filterDomain, filterStudentId, filterVisibility, filterType, filterAmiCode, mediaOnly, sortBy]);
 
   const activeAdvancedCount = useMemo(() => {
     let n = 0;
     if (filterDomain) n += 1;
     if (filterStudentId) n += 1;
     if (filterType !== "ALL") n += 1;
+    if (filterAmiCode) n += 1;
     if (mediaOnly) n += 1;
     if (sortBy !== "newest") n += 1;
     return n;
-  }, [filterDomain, filterStudentId, filterType, mediaOnly, sortBy]);
+  }, [filterDomain, filterStudentId, filterType, filterAmiCode, mediaOnly, sortBy]);
 
   const hasFilters = Boolean(
     searchQuery.trim() ||
@@ -68,6 +70,7 @@ export function ObservationsView({
       filterStudentId ||
       filterVisibility ||
       filterType !== "ALL" ||
+      filterAmiCode ||
       mediaOnly ||
       sortBy !== "newest"
   );
@@ -78,6 +81,7 @@ export function ObservationsView({
     setFilterStudentId("");
     setFilterVisibility("");
     setFilterType("ALL");
+    setFilterAmiCode("");
     setMediaOnly(false);
     setSortBy("newest");
   }
@@ -96,6 +100,11 @@ export function ObservationsView({
       }
       if (filterType === "GENERAL" && obs.lesson) return false;
       if (filterType === "LESSON" && !obs.lesson) return false;
+      if (filterAmiCode) {
+        const c = obs.amiCodes;
+        const vals = [c?.choice, c?.type, c?.work, c?.completion, c?.presentation].filter(Boolean);
+        if (!vals.includes(filterAmiCode)) return false;
+      }
       if (mediaOnly && (obs.media ?? []).length === 0) return false;
       if (q) {
         const studentNames = (obs.students ?? [])
@@ -120,7 +129,7 @@ export function ObservationsView({
       sorted.sort((a, b) => b.observedAt.localeCompare(a.observedAt));
     }
     return sorted;
-  }, [observations, searchQuery, filterDomain, filterStudentId, filterVisibility, filterType, mediaOnly, sortBy]);
+  }, [observations, searchQuery, filterDomain, filterStudentId, filterVisibility, filterType, filterAmiCode, mediaOnly, sortBy]);
 
   const visibleObservations = filteredObservations.slice(0, visibleCount);
   const remainingCount = Math.max(0, filteredObservations.length - visibleObservations.length);
@@ -278,6 +287,22 @@ export function ObservationsView({
                   Photos &amp; videos only
                 </label>
                 <select
+                  value={filterAmiCode}
+                  onChange={(e) => setFilterAmiCode(e.target.value)}
+                  aria-label="Filter by AMI code"
+                  className="rounded-lg bg-stone-50 border border-stone-200 px-2.5 py-1 text-xs text-sage-800"
+                >
+                  <option value="">AMI Code: Any</option>
+                  <option value="DC">DC · Deep Conc.</option>
+                  <option value="WC">WC · Working Conc.</option>
+                  <option value="wd">wd · Distracted</option>
+                  <option value="ic">ic · Indep. Choice</option>
+                  <option value="gc">gc · Guided Choice</option>
+                  <option value="1">1 · First Pres.</option>
+                  <option value="rp">rp · Re-pres.</option>
+                  <option value="poi">poi · Point of Interest</option>
+                </select>
+                <select
                   value={filterVisibility}
                   onChange={(e) => setFilterVisibility(e.target.value)}
                   aria-label="Filter by exact status"
@@ -416,6 +441,50 @@ export function ObservationsView({
                 </div>
               </div>
               <p className="text-sm text-sage-900/85 leading-relaxed">{obs.body}</p>
+              {obs.amiCodes &&
+                (obs.amiCodes.choice ||
+                  obs.amiCodes.type ||
+                  obs.amiCodes.work ||
+                  obs.amiCodes.completion ||
+                  obs.amiCodes.presentation ||
+                  obs.amiCodes.startTime ||
+                  obs.amiCodes.followUp ||
+                  obs.amiCodes.reflections) && (
+                  <div className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 space-y-1 text-[11px] text-sage-800">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {[
+                        obs.amiCodes.choice,
+                        obs.amiCodes.type,
+                        obs.amiCodes.work,
+                        obs.amiCodes.completion,
+                        obs.amiCodes.presentation,
+                      ]
+                        .filter(Boolean)
+                        .map((code) => (
+                          <button
+                            key={code}
+                            type="button"
+                            onClick={() => setFilterAmiCode(code === filterAmiCode ? "" : String(code))}
+                            className="rounded bg-white border border-stone-200 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#5D1694] cursor-pointer"
+                          >
+                            {code}
+                          </button>
+                        ))}
+                      {(obs.amiCodes.startTime || obs.amiCodes.endTime) && (
+                        <span className="text-sage-700 font-mono">
+                          {obs.amiCodes.startTime ?? ""}
+                          {obs.amiCodes.endTime ? `–${obs.amiCodes.endTime}` : ""}
+                        </span>
+                      )}
+                    </div>
+                    {obs.amiCodes.followUp && (
+                      <p><strong>Follow-up:</strong> {obs.amiCodes.followUp}</p>
+                    )}
+                    {obs.amiCodes.reflections && (
+                      <p><strong>Reflection:</strong> {obs.amiCodes.reflections}</p>
+                    )}
+                  </div>
+                )}
               {(obs.media ?? []).length > 0 && (
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   {(obs.media ?? []).map((m) =>

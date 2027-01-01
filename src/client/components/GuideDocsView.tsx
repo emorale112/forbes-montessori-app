@@ -439,8 +439,31 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Product Roadmap & 3 Competitive Quick Wins",
+    title: "Ellie's Complete AMI Montessori Toolkit (Waves 1–3)",
     commit: "latest",
+    items: [
+      {
+        type: "Added",
+        text: "AMI Observation Codes & Timing (ic/gc/dc/ci, iw/pair/sg, DC/WC/wd/sd/d/u, i/g, 1/rp/poi) in New Observation + filter in Observations.",
+      },
+      {
+        type: "Added",
+        text: "39-item OC 4 Developmental Rubric (Not Yet | Developing | Able) and OC 3 Work Curve SVG chart on every Student Profile.",
+      },
+      {
+        type: "Added",
+        text: "AMI Planner (Curriculum → More → AMI Planner) with Weekly Presentations (PP 4.2 + Print Clipboard), Monthly Planner (PP 1), Heatmap & Tallies (OM 1/2), and Routines (OE 3).",
+      },
+      {
+        type: "Added",
+        text: "Seeded Ellie's Lesson & Activity Catalog + Color Box 1 & Color Box 3 in Primary Sensorial, plus Class Composition (OE 2) in Students.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Product Roadmap & 3 Competitive Quick Wins",
+    commit: "121eceb",
     items: [
       {
         type: "Added",
