@@ -6,8 +6,10 @@ import {
   classroomRoutines,
   curriculumItems,
   curriculumReviewFlags,
+  guideTodos,
   materialUsageTallies,
   monthlyCurriculumPlans,
+  programs,
   studentRubricScores,
   students,
   weeklyPresentationPlans,
@@ -793,12 +795,13 @@ amiRoutes.post("/curriculum-review", async (c) => {
     return c.json({ error: "Invalid review status" }, 400);
   }
 
+  const db = drizzle(c.env.DB);
   const now = new Date().toISOString();
   const suggestedProgramId =
     status === "MOVE_SUGGESTED" ? body.suggestedProgramId?.trim() || null : null;
   const note = body.note?.trim() || null;
 
-  await drizzle(c.env.DB)
+  await db
     .insert(curriculumReviewFlags)
     .values({
       curriculumItemId,
@@ -821,6 +824,60 @@ amiRoutes.post("/curriculum-review", async (c) => {
       },
     });
 
+  // Sync suggested moves & flags into school-wide To-Dos for Admin approval
+  const todoId = `todo-rev-${curriculumItemId}`;
+  const todoSynced = status === "MOVE_SUGGESTED" || status === "FLAG_EDIT";
+  if (todoSynced) {
+    const [lessonRow] = await db
+      .select({ title: curriculumItems.title })
+      .from(curriculumItems)
+      .where(eq(curriculumItems.id, curriculumItemId))
+      .limit(1);
+    const lessonTitle = lessonRow?.title ?? curriculumItemId;
+    let targetProgramName = "another level";
+    if (suggestedProgramId) {
+      const [progRow] = await db
+        .select({ name: programs.name })
+        .from(programs)
+        .where(eq(programs.id, suggestedProgramId))
+        .limit(1);
+      if (progRow?.name) targetProgramName = progRow.name;
+    }
+
+    const todoTitle =
+      status === "MOVE_SUGGESTED"
+        ? `Admin Approval: Move "${lessonTitle}" → ${targetProgramName} (${user.fullName}${note ? `: ${note}` : ""})`
+        : `Curriculum Flag: "${lessonTitle}" (${user.fullName}${note ? ` — ${note}` : ""})`;
+
+    await db
+      .insert(guideTodos)
+      .values({
+        id: todoId,
+        classroomId: null,
+        title: todoTitle,
+        dueDate: null,
+        completed: false,
+        createdBy: user.id,
+        createdAt: now,
+        completedAt: null,
+      })
+      .onConflictDoUpdate({
+        target: guideTodos.id,
+        set: {
+          title: todoTitle,
+          completed: false,
+          completedAt: null,
+          createdBy: user.id,
+          createdAt: now,
+        },
+      });
+  } else {
+    await db
+      .update(guideTodos)
+      .set({ completed: true, completedAt: now })
+      .where(eq(guideTodos.id, todoId));
+  }
+
   return c.json({
     flag: {
       curriculumItemId,
@@ -831,14 +888,21 @@ amiRoutes.post("/curriculum-review", async (c) => {
       reviewedByName: user.fullName,
       updatedAt: now,
     },
+    todoSynced,
   });
 });
 
 amiRoutes.delete("/curriculum-review/:itemId", async (c) => {
   const itemId = c.req.param("itemId");
-  await drizzle(c.env.DB)
+  const db = drizzle(c.env.DB);
+  const now = new Date().toISOString();
+  await db
     .delete(curriculumReviewFlags)
     .where(eq(curriculumReviewFlags.curriculumItemId, itemId));
+  await db
+    .update(guideTodos)
+    .set({ completed: true, completedAt: now })
+    .where(eq(guideTodos.id, `todo-rev-${itemId}`));
   return c.json({ ok: true });
 });
 
@@ -900,6 +964,11 @@ amiRoutes.post("/curriculum-review/:itemId/apply", async (c) => {
         updatedAt: now,
       },
     });
+
+  await db
+    .update(guideTodos)
+    .set({ completed: true, completedAt: now })
+    .where(eq(guideTodos.id, `todo-rev-${itemId}`));
 
   return c.json({ ok: true, curriculumItemId: itemId, programId: targetProgramId });
 });

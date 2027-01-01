@@ -164,8 +164,8 @@ export function CurriculumReviewView({
           status === "CONFIRMED"
             ? "Marked confirmed."
             : status === "MOVE_SUGGESTED"
-            ? "Suggested move saved for Admin review."
-            : "Flagged for edit/review."
+            ? "Suggested move saved & added to To-Do list for Admin approval!"
+            : "Flagged for edit & added to To-Do list for Admin review!"
         );
       }
     } finally {
@@ -210,10 +210,10 @@ export function CurriculumReviewView({
     <section className="space-y-4">
       <div className="rounded-2xl bg-[#FEF9E7] border border-[#FDE68A] px-4 py-3 text-xs text-[#92400E] flex flex-wrap items-center justify-between gap-2">
         <div>
-          <strong>Temporary Lead Curriculum Audit:</strong> Check what&apos;s in each level, confirm lessons, or suggest moves.{" "}
+          <strong>Temporary Lead Curriculum Audit (Open to All Guides):</strong> Confirm lessons, suggest moves, or flag edits — nothing moves until an Admin approves.{" "}
           {isAdmin
-            ? "As Admin, you can apply suggested moves (or reassign levels directly) in 1 click."
-            : "Admins can apply your suggested moves right from this screen."}
+            ? "Suggested moves & flags automatically appear on your To-Do list and can be applied in 1 click here."
+            : "Any move suggestion or flag is automatically placed on the To-Do list for Admin approval."}
         </div>
         <div className="flex flex-wrap items-center gap-2 font-semibold">
           <span className="text-emerald-800">{statusCounts.confirmed} confirmed</span>

@@ -448,7 +448,7 @@ const CHANGELOG_ENTRIES: ChangelogEntry[] = [
       },
       {
         type: "Added",
-        text: "Temporary Curriculum Review tab on the main Curriculum toolbar lets Leads confirm lessons, suggest moves, or flag edits — with Admin 1-click Apply Move Now.",
+        text: "Temporary Curriculum Review tab (open to all Guides) lets staff confirm lessons, suggest moves, or flag edits — automatically creating a To-Do item for Admin approval and auto-completing it when applied.",
       },
     ],
   },
