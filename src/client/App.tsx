@@ -758,6 +758,7 @@ export default function App() {
               medRefreshTrigger={medRefreshTrigger}
               uiTheme={uiTheme}
               userFullName={authUser.fullName}
+              isAdmin={authUser.role === "ADMIN"}
               onNewObservation={() => openNewObservationModal(null)}
               onOpenObservations={() => setActiveNav("observations")}
               onOpenStudent={openStudent}
@@ -864,6 +865,7 @@ export default function App() {
               medRefreshTrigger={medRefreshTrigger}
               uiTheme={uiTheme}
               userFullName={authUser.fullName}
+              isAdmin={authUser.role === "ADMIN"}
               onNewObservation={() => openNewObservationModal(null)}
               onOpenObservations={() => setActiveNav("observations")}
               onOpenStudent={openStudent}

@@ -249,8 +249,8 @@ phase2.get("/dashboard/daily", async (c) => {
 });
 
 phase2.post("/dashboard/non-negotiables", async (c) => {
-  if (c.get("user").role === "PARENT") {
-    return c.json({ error: "Staff access required" }, 403);
+  if (c.get("user").role !== "ADMIN") {
+    return c.json({ error: "Admin access required" }, 403);
   }
   const body = await c.req.json<{
     title?: string;
@@ -277,8 +277,8 @@ phase2.post("/dashboard/non-negotiables", async (c) => {
 });
 
 phase2.patch("/dashboard/non-negotiables/:id", async (c) => {
-  if (c.get("user").role === "PARENT") {
-    return c.json({ error: "Staff access required" }, 403);
+  if (c.get("user").role !== "ADMIN") {
+    return c.json({ error: "Admin access required" }, 403);
   }
   const id = c.req.param("id");
   const db = drizzle(c.env.DB);
@@ -338,8 +338,8 @@ phase2.patch("/dashboard/non-negotiables/:id", async (c) => {
 });
 
 phase2.delete("/dashboard/non-negotiables/:id", async (c) => {
-  if (c.get("user").role === "PARENT") {
-    return c.json({ error: "Staff access required" }, 403);
+  if (c.get("user").role !== "ADMIN") {
+    return c.json({ error: "Admin access required" }, 403);
   }
   const id = c.req.param("id");
   await drizzle(c.env.DB)

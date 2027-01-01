@@ -4,7 +4,13 @@
 
 ---
 
-## 2026-12-31 — Cleaner Sub-Pages & Fixed Curriculum Album Click Targets *(latest)*
+## 2026-12-31 — Admin-Only Daily Non-Negotiables & Portrait Wrapping Fix *(latest)*
+- **Security (Daily Non-Negotiables RBAC):** Restricted adding, editing, and deleting **Daily Non-Negotiables** (`POST`, `PATCH`, `DELETE /api/dashboard/non-negotiables`) to **`ADMIN` only** (`403` for `GUIDE`/`PARENT`). Lead Guides continue checking items off every morning (`POST .../toggle`).
+- **Fixed (Portrait Readability):** Replaced single-line truncation with clean multi-line wrapping (`leading-snug break-words`) and moved category / completed-by labels onto a compact second line under each title so long Daily Non-Negotiables are easy to read on portrait iPads and phones.
+
+---
+
+## 2026-12-31 — Cleaner Sub-Pages & Fixed Curriculum Album Click Targets (`8edfb8f`)
 - **Changed:** Removed redundant colored summary KPI strips from **Students**, **Observations**, **Curriculum**, and **Community & Comms** so every screen opens directly to its main workspace.
 - **Fixed:** In **Curriculum Album View**, made the entire lesson row and the **`Open →`** link real clickable buttons, and made the right side of each album header (subject name and lesson count badge) toggle the album open/closed.
 - **Logged for Later (Backups & Archives):** 1-click Excel-friendly **ZIP School Backup** (master lossless JSON + individual spreadsheet-ready CSVs per table in one download) and periodic **R2 media archive sync** for photos/videos stored in `forbes-montessori-media`.

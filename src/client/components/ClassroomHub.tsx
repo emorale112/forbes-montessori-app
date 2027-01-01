@@ -39,6 +39,7 @@ interface ClassroomHubProps {
   medRefreshTrigger: number;
   uiTheme?: "editorial" | "classic";
   userFullName?: string;
+  isAdmin?: boolean;
   onNewObservation: () => void;
   onOpenObservations: () => void;
   onOpenStudent: (studentId: string) => void;
@@ -57,6 +58,7 @@ export function ClassroomHub({
   medRefreshTrigger,
   uiTheme = "editorial",
   userFullName = "Guide",
+  isAdmin = false,
   onNewObservation,
   onOpenObservations,
   onOpenStudent,
@@ -709,33 +711,35 @@ export function ClassroomHub({
                     {nnDone}/{nnTotal} Completed
                   </p>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setManageNnMode((v) => {
-                        if (v) setEditingNnId(null);
-                        return !v;
-                      });
-                    }}
-                    className={`rounded-md px-2 py-1 text-[11px] font-semibold cursor-pointer ${
-                      manageNnMode
-                        ? "bg-[#6D28D9] text-white"
-                        : "text-[#6D28D9] hover:bg-white/70"
-                    }`}
-                  >
-                    {manageNnMode ? "Done" : "Edit"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowAddNn((v) => !v)}
-                    className="text-xs font-medium text-[#6D28D9] hover:underline cursor-pointer"
-                  >
-                    {showAddNn ? "Close" : "+ Add"}
-                  </button>
-                </div>
+                {isAdmin && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setManageNnMode((v) => {
+                          if (v) setEditingNnId(null);
+                          return !v;
+                        });
+                      }}
+                      className={`rounded-md px-2 py-1 text-[11px] font-semibold cursor-pointer ${
+                        manageNnMode
+                          ? "bg-[#6D28D9] text-white"
+                          : "text-[#6D28D9] hover:bg-white/70"
+                      }`}
+                    >
+                      {manageNnMode ? "Done" : "Edit"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowAddNn((v) => !v)}
+                      className="text-xs font-medium text-[#6D28D9] hover:underline cursor-pointer"
+                    >
+                      {showAddNn ? "Close" : "+ Add"}
+                    </button>
+                  </div>
+                )}
               </div>
-              {showAddNn && (
+              {isAdmin && showAddNn && (
                 <form
                   onSubmit={(e) => void handleAddNonNegotiable(e)}
                   className="px-4 py-2.5 bg-[#FCFCFD] border-b border-[#EAECEF] flex flex-col sm:flex-row gap-2"
@@ -775,7 +779,7 @@ export function ClassroomHub({
                   <p className="px-4 py-4 text-xs text-[#6B7280]">No non-negotiables added yet.</p>
                 ) : (
                   (daily?.nonNegotiables ?? []).map((item) =>
-                    editingNnId === item.id ? (
+                    isAdmin && editingNnId === item.id ? (
                       <form
                         key={item.id}
                         onSubmit={(e) => void handleUpdateNonNegotiable(e, item.id)}
@@ -822,9 +826,9 @@ export function ClassroomHub({
                     ) : (
                       <div
                         key={item.id}
-                        className="px-4 py-3 flex items-center justify-between gap-2 hover:bg-[#FCFCFD]"
+                        className="px-4 py-3 flex items-start justify-between gap-2 hover:bg-[#FCFCFD]"
                       >
-                        <label className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer">
+                        <label className="flex items-start gap-2.5 min-w-0 flex-1 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={item.completed}
@@ -832,7 +836,7 @@ export function ClassroomHub({
                             className="sr-only"
                           />
                           <span
-                            className={`h-4 w-4 rounded flex items-center justify-center border shrink-0 transition-colors ${
+                            className={`mt-0.5 h-4 w-4 rounded flex items-center justify-center border shrink-0 transition-colors ${
                               item.completed
                                 ? "bg-[#7C3AED] border-[#7C3AED] text-white"
                                 : "bg-white border-[#D1D5DB]"
@@ -840,43 +844,50 @@ export function ClassroomHub({
                           >
                             {item.completed && <Check className="h-3 w-3" />}
                           </span>
-                          <span
-                            className={`text-xs truncate ${
-                              item.completed ? "line-through text-[#9CA3AF]" : "text-[#111827] font-medium"
-                            }`}
-                          >
-                            {item.title}
+                          <span className="min-w-0 flex-1">
+                            <span
+                              className={`block text-xs leading-snug break-words ${
+                                item.completed ? "line-through text-[#9CA3AF]" : "text-[#111827] font-medium"
+                              }`}
+                            >
+                              {item.title}
+                            </span>
+                            <span className="block text-[10px] text-[#9CA3AF] mt-0.5">
+                              {item.category}
+                              {item.completed && item.completedByName
+                                ? ` · Done by ${item.completedByName.split(" ")[0]}`
+                                : ""}
+                            </span>
                           </span>
                         </label>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <span className="text-[10px] text-[#9CA3AF]">
-                            {item.completedByName ? item.completedByName.split(" ")[0] : item.category}
-                          </span>
-                          <button
-                            type="button"
-                            aria-label={`Edit ${item.title}`}
-                            onClick={() => {
-                              setEditingNnId(item.id);
-                              setEditNnTitle(item.title);
-                              setEditNnCategory(item.category);
-                            }}
-                            className={`rounded p-1 text-[#6B7280] hover:text-[#6D28D9] hover:bg-[#F5F3FF] cursor-pointer transition-opacity ${
-                              manageNnMode ? "opacity-100" : "opacity-60 hover:opacity-100"
-                            }`}
-                          >
-                            <Pencil className="h-3 w-3" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Remove ${item.title}`}
-                            onClick={() => void deleteNonNegotiable(item.id)}
-                            className={`rounded p-1 text-[#6B7280] hover:text-red-600 hover:bg-red-50 cursor-pointer transition-opacity ${
-                              manageNnMode ? "opacity-100" : "opacity-60 hover:opacity-100"
-                            }`}
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        </div>
+                        {isAdmin && (
+                          <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                            <button
+                              type="button"
+                              aria-label={`Edit ${item.title}`}
+                              onClick={() => {
+                                setEditingNnId(item.id);
+                                setEditNnTitle(item.title);
+                                setEditNnCategory(item.category);
+                              }}
+                              className={`rounded p-1 text-[#6B7280] hover:text-[#6D28D9] hover:bg-[#F5F3FF] cursor-pointer transition-opacity ${
+                                manageNnMode ? "opacity-100" : "opacity-60 hover:opacity-100"
+                              }`}
+                            >
+                              <Pencil className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Remove ${item.title}`}
+                              onClick={() => void deleteNonNegotiable(item.id)}
+                              className={`rounded p-1 text-[#6B7280] hover:text-red-600 hover:bg-red-50 cursor-pointer transition-opacity ${
+                                manageNnMode ? "opacity-100" : "opacity-60 hover:opacity-100"
+                              }`}
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     )
                   )
@@ -1231,20 +1242,22 @@ export function ClassroomHub({
               </h2>
               <p className="text-[11px] text-sage-700/80">Auto-resets every morning · Tracks who completed each item</p>
             </div>
-            <button
-              type="button"
-              onClick={() => setShowAddNn((prev) => !prev)}
-              className="rounded-lg bg-sage-100 px-2.5 py-1 text-[11px] font-semibold text-sage-800 hover:bg-sage-800 hover:text-white cursor-pointer"
-            >
-              {showAddNn ? "Close" : "+ Add"}
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setShowAddNn((prev) => !prev)}
+                className="rounded-lg bg-sage-100 px-2.5 py-1 text-[11px] font-semibold text-sage-800 hover:bg-sage-800 hover:text-white cursor-pointer"
+              >
+                {showAddNn ? "Close" : "+ Add"}
+              </button>
+            )}
           </div>
 
           <div className="h-2 rounded-full bg-stone-100 overflow-hidden">
             <div className="h-full bg-[#5D1694] transition-all" style={{ width: `${nnPct}%` }} />
           </div>
 
-          {showAddNn && (
+          {isAdmin && showAddNn && (
             <form onSubmit={(e) => void handleAddNonNegotiable(e)} className="flex flex-col sm:flex-row gap-2">
               <input
                 type="text"
@@ -1277,7 +1290,7 @@ export function ClassroomHub({
 
           <div className="space-y-2">
             {(daily?.nonNegotiables ?? []).map((item) =>
-              editingNnId === item.id ? (
+              isAdmin && editingNnId === item.id ? (
                 <form
                   key={item.id}
                   onSubmit={(e) => void handleUpdateNonNegotiable(e, item.id)}
@@ -1337,7 +1350,7 @@ export function ClassroomHub({
                     />
                     <div className="min-w-0">
                       <p
-                        className={`text-xs font-medium ${
+                        className={`text-xs font-medium leading-snug break-words ${
                           item.completed ? "line-through text-emerald-900/80" : "text-sage-900"
                         }`}
                       >
@@ -1351,28 +1364,30 @@ export function ClassroomHub({
                       </p>
                     </div>
                   </label>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingNnId(item.id);
-                        setEditNnTitle(item.title);
-                        setEditNnCategory(item.category);
-                      }}
-                      aria-label="Edit non-negotiable"
-                      className="text-stone-400 hover:text-sage-800 p-0.5 cursor-pointer"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void deleteNonNegotiable(item.id)}
-                      aria-label="Remove non-negotiable"
-                      className="text-stone-400 hover:text-red-600 p-0.5 cursor-pointer"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  {isAdmin && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingNnId(item.id);
+                          setEditNnTitle(item.title);
+                          setEditNnCategory(item.category);
+                        }}
+                        aria-label="Edit non-negotiable"
+                        className="text-stone-400 hover:text-sage-800 p-0.5 cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void deleteNonNegotiable(item.id)}
+                        aria-label="Remove non-negotiable"
+                        className="text-stone-400 hover:text-red-600 p-0.5 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               )
             )}

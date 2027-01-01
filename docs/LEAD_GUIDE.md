@@ -68,7 +68,7 @@ Open **Classroom Hub** each morning—organized into **3 calm tabs** so the iPad
 
 - **Tab 1 — Today's Focus:**
   - **Today's Scheduled Medications** (shows a slim single-line notice when no doses are scheduled).
-  - **Daily Non-Negotiables** — school-wide or classroom checklists that auto-reset every morning and stamp **who** checked off each item. Tap **+ Add** (with category selector) to add new items, **Edit** or the pencil icon to rename/recategorize inline, and the trash icon to remove items.
+  - **Daily Non-Negotiables** — school-wide or classroom checklists that auto-reset every morning and stamp **who** checked off each item. Guides check items off daily; **Admins** manage the list (`+ Add`, `Edit`, rename/recategorize, or delete). Long titles wrap cleanly across multiple lines on portrait iPads and phones.
   - **Guide To-Do List** — quick one-off reminders like shelf repairs, material prep, or supply orders with optional due dates.
   - **Allergy & Medical Watch** — shown automatically when active flags exist.
 - **Tab 2 — Attendance & Care:**

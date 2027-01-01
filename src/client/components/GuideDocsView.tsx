@@ -173,7 +173,7 @@ const GUIDE_SECTIONS: GuideSection[] = [
       {
         heading: "Tab 1: Today's Focus",
         detail:
-          "View Scheduled Medications (slim single-line bar when empty), Daily Non-Negotiables (auto-resetting daily with audit stamp — click Edit, the pencil icon, or + Add right on the card to edit, categorize, or remove items), Guide To-Do List, and active Allergy Watch flags.",
+          "View Scheduled Medications (slim single-line bar when empty), Daily Non-Negotiables (auto-resetting daily with audit stamp — Guides check items off daily; Admins can add, edit, recategorize, or remove items), Guide To-Do List, and active Allergy Watch flags.",
       },
       {
         heading: "Tab 2: Attendance & Care",
@@ -439,8 +439,23 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Cleaner Sub-Pages & Fixed Curriculum Album Click Targets",
+    title: "Admin-Only Daily Non-Negotiables & Portrait Wrapping Fix",
     commit: "latest",
+    items: [
+      {
+        type: "Security",
+        text: "Adding, editing, and deleting Daily Non-Negotiables is now ADMIN-only (403 for Guides/Parents). Guides keep daily check-off access.",
+      },
+      {
+        type: "Fixed",
+        text: "Long Daily Non-Negotiables now wrap cleanly across multiple lines with category/completion info underneath for easy portrait iPad reading.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Cleaner Sub-Pages & Fixed Curriculum Album Click Targets",
+    commit: "8edfb8f",
     items: [
       {
         type: "Changed",
