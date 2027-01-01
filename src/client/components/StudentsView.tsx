@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { formatTime12h, localIsoDate } from "./MedicationAlarmBanner.tsx";
 import { StudentAmiPanel } from "./StudentAmiPanel.tsx";
+import { NewBadge, useNewFeatureBadge } from "../newFeatures.ts";
 import {
   getProfileTheme,
   getStudentBirthdayInfo,
@@ -131,6 +132,7 @@ export function StudentsView({
   const [editGender, setEditGender] = useState("");
   const [editClassroomId, setEditClassroomId] = useState("");
   const [showComposition, setShowComposition] = useState(false);
+  const [isCompNew, markCompSeen] = useNewFeatureBadge("students_class_composition");
   const [editAllergy, setEditAllergy] = useState("");
   const [editFamilyName, setEditFamilyName] = useState("");
   const [editParent1Name, setEditParent1Name] = useState("");
@@ -2244,10 +2246,16 @@ export function StudentsView({
             <div className="rounded-xl bg-white border border-stone-200 px-4 py-2.5">
               <button
                 type="button"
-                onClick={() => setShowComposition((v) => !v)}
+                onClick={() => {
+                  setShowComposition((v) => !v);
+                  markCompSeen();
+                }}
                 className="w-full flex items-center justify-between text-xs font-semibold text-sage-800 cursor-pointer"
               >
-                <span>Class Composition (OE 2) · {students.length} Active</span>
+                <span className="inline-flex items-center">
+                  Class Composition (OE 2) · {students.length} Active
+                  {isCompNew && <NewBadge />}
+                </span>
                 <span className="text-[#5D1694]">{showComposition ? "Hide" : "Show"}</span>
               </button>
               {showComposition && (

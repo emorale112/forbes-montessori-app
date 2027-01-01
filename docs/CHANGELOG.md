@@ -4,7 +4,15 @@
 
 ---
 
-## 2026-12-31 — Ellie's Complete AMI Montessori Toolkit (Waves 1–3) *(latest)*
+## 2026-12-31 — Easier Feature Discovery & Auto-Clearing `NEW` Badges *(latest)*
+- **Added (`src/client/newFeatures.ts`):** Gold **`NEW`** highlight pills that automatically disappear after a user clicks a newly added tool once (persisted in `localStorage` under `forbes_seen_features`).
+- **Changed (`CurriculumView.tsx`):** Promoted **`Progress Grid`** and **`AMI Planner`** out of `More` onto the main visible Curriculum toolbar (`Albums & Lessons | Progress Grid | AMI Planner`).
+- **Changed (`ClassroomHub.tsx`):** Live attendance/ratio pill now shows on **`All Classrooms`** too (`Present: X/Y across N rooms`), switching automatically to the exact `1:ratio` target when a single classroom is selected.
+- **Changed (`StudentAmiPanel.tsx`, `StudentsView.tsx`):** Added auto-clearing **`NEW`** badges to **AMI Observations: Rubric & Work Curve** and **Class Composition (`OE 2`)**.
+
+---
+
+## 2026-12-31 — Ellie's Complete AMI Montessori Toolkit (Waves 1–3) (`68c6229`)
 - **Added (Wave 1 — Codes, 39-Item Rubric & Catalog):**
   - Optional collapsible **AMI Codes & Timing** (`choice`: `ic/gc/dc/ci`, `type`: `iw/pair/sg`, `work`: `DC/WC/wd/sd/d/u`, `completion`: `i/g`, `presentation`: `1/rp/poi`, start/end time, follow-up, reflections) inside **New Observation Modal** + code badges & filter inside **Observations**.
   - Seeded all **39 AMI Individual Summary Rubric (`OC 4`)** items (`Not Yet | Developing | Able`) on every **Student Profile** with domain & status filters.

@@ -10,6 +10,7 @@ import {
   WORK_CURVE_INTERVALS,
 } from "../amiConstants.ts";
 import { localIsoDate } from "./MedicationAlarmBanner.tsx";
+import { NewBadge, useNewFeatureBadge } from "../newFeatures.ts";
 
 interface RubricRow {
   id: string;
@@ -49,6 +50,7 @@ export function StudentAmiPanel({
   classroomId,
 }: StudentAmiPanelProps) {
   const [panelTab, setPanelTab] = useState<"rubric" | "curve">("rubric");
+  const [isAmiPanelNew, markAmiPanelSeen] = useNewFeatureBadge("student_ami_panel");
 
   // Rubric state (OC 4)
   const [rubricItems, setRubricItems] = useState<RubricRow[]>([]);
@@ -110,6 +112,7 @@ export function StudentAmiPanel({
 
   async function setRubricScore(itemId: string, status: "NOT_YET" | "DEVELOPING" | "ABLE") {
     setSavingItemId(itemId);
+    markAmiPanelSeen();
     setRubricItems((prev) =>
       prev.map((item) => (item.id === itemId ? { ...item, status } : item))
     );
@@ -213,8 +216,9 @@ export function StudentAmiPanel({
     <section className="rounded-2xl bg-white border border-stone-200 overflow-hidden no-print">
       <div className="editorial-band-purple px-5 py-3.5 border-b border-stone-100 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold text-sage-900">
+          <h2 className="text-sm font-semibold text-sage-900 flex items-center">
             AMI Observations: Rubric &amp; Work Curve
+            {isAmiPanelNew && <NewBadge />}
           </h2>
           <p className="text-[11px] text-sage-700/85">
             {studentName} · OC 4 ({ableCount} Able · {devCount} Developing of {rubricItems.length}) · OC 3 Work Curve
@@ -223,7 +227,10 @@ export function StudentAmiPanel({
         <div className="inline-flex rounded-lg bg-white border border-stone-200 p-0.5 text-xs">
           <button
             type="button"
-            onClick={() => setPanelTab("rubric")}
+            onClick={() => {
+              setPanelTab("rubric");
+              markAmiPanelSeen();
+            }}
             className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold cursor-pointer ${
               panelTab === "rubric" ? "bg-[#5D1694] text-white" : "text-sage-700 hover:bg-stone-50"
             }`}
@@ -233,7 +240,10 @@ export function StudentAmiPanel({
           </button>
           <button
             type="button"
-            onClick={() => setPanelTab("curve")}
+            onClick={() => {
+              setPanelTab("curve");
+              markAmiPanelSeen();
+            }}
             className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold cursor-pointer ${
               panelTab === "curve" ? "bg-[#5D1694] text-white" : "text-sage-700 hover:bg-stone-50"
             }`}

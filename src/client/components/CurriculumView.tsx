@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { AmiPlannerView } from "./AmiPlannerView.tsx";
+import { NewBadge, useNewFeatureBadge } from "../newFeatures.ts";
 import type {
   Classroom,
   CurriculumDetailResponse,
@@ -102,6 +103,8 @@ export function CurriculumView({
   const [groupByAlbum, setGroupByAlbum] = useState(true);
   const [matrixMode, setMatrixMode] = useState(false);
   const [plannerMode, setPlannerMode] = useState(false);
+  const [isGridNew, markGridSeen] = useNewFeatureBadge("curriculum_progress_grid");
+  const [isPlannerNew, markPlannerSeen] = useNewFeatureBadge("curriculum_ami_planner");
   const [matrixStudents, setMatrixStudents] = useState<
     Array<{ id: string; firstName: string; lastName: string; preferredName: string; classroomId: string | null }>
   >([]);
@@ -1164,6 +1167,61 @@ export function CurriculumView({
 
       {/* Calm Search + Simple Subject Tabs + Quiet "More" Toggle */}
       <div className="space-y-3">
+        {/* Main View Switcher (Albums | Progress Grid | AMI Planner) */}
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-stone-200 pb-2">
+          <button
+            type="button"
+            onClick={() => {
+              setPlannerMode(false);
+              setMatrixMode(false);
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+              !plannerMode && !matrixMode
+                ? "bg-[#5D1694] text-white shadow-xs"
+                : "bg-white border border-stone-200 text-sage-800 hover:bg-stone-50"
+            }`}
+          >
+            <FolderOpen className="h-3.5 w-3.5" />
+            Albums &amp; Lessons
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOrganizeMode(false);
+              setPlannerMode(false);
+              setMatrixMode(true);
+              markGridSeen();
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+              matrixMode
+                ? "bg-[#5D1694] text-white shadow-xs"
+                : "bg-white border border-stone-200 text-sage-800 hover:bg-stone-50"
+            }`}
+          >
+            <Columns3 className="h-3.5 w-3.5" />
+            Progress Grid
+            {isGridNew && <NewBadge />}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOrganizeMode(false);
+              setMatrixMode(false);
+              setPlannerMode(true);
+              markPlannerSeen();
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+              plannerMode
+                ? "bg-[#5D1694] text-white shadow-xs"
+                : "bg-white border border-stone-200 text-sage-800 hover:bg-stone-50"
+            }`}
+          >
+            <ListChecks className="h-3.5 w-3.5" />
+            AMI Planner
+            {isPlannerNew && <NewBadge />}
+          </button>
+        </div>
+
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
             <Search className="h-4 w-4 text-sage-700/50 absolute left-3.5 top-1/2 -translate-y-1/2" />

@@ -439,8 +439,23 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Ellie's Complete AMI Montessori Toolkit (Waves 1–3)",
+    title: "Easier Feature Discovery & Auto-Clearing NEW Badges",
     commit: "latest",
+    items: [
+      {
+        type: "Added",
+        text: "New tools now display a gold NEW badge that disappears automatically once you open them.",
+      },
+      {
+        type: "Changed",
+        text: "Promoted Progress Grid and AMI Planner out of More onto the main Curriculum toolbar, and made the live Present / Ratio pill visible even on All Classrooms.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Ellie's Complete AMI Montessori Toolkit (Waves 1–3)",
+    commit: "68c6229",
     items: [
       {
         type: "Added",

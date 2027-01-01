@@ -380,7 +380,7 @@ export function ClassroomHub({
               <p className="text-sm text-[#6B7280]">
                 Here&apos;s what matters today in {selectedClassroomName}.
               </p>
-              {ratioTarget && (
+              {ratioTarget ? (
                 <span
                   className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                     withinSingleAdult
@@ -390,6 +390,16 @@ export function ClassroomHub({
                 >
                   Present: {presentCount} · Target 1:{ratioTarget}{" "}
                   {withinSingleAdult ? "✓" : `(${adultsNeeded} adults)`}
+                </span>
+              ) : (
+                <span
+                  title="Select a single classroom in the sidebar to see its 1:ratio target"
+                  className="inline-flex items-center gap-1 rounded-full border border-[#EAECEF] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#374151]"
+                >
+                  Present: {presentCount}/{students.length}
+                  {!selectedClassroomId && (bootstrap?.classrooms.length ?? 0) > 0
+                    ? ` across ${bootstrap!.classrooms.length} rooms`
+                    : ""}
                 </span>
               )}
             </div>
@@ -423,7 +433,7 @@ export function ClassroomHub({
               <p className="text-[11px] font-semibold uppercase tracking-wider text-[#FDF7CC]">
                 {selectedClassroomName} · Today&apos;s Guide Dashboard
               </p>
-              {ratioTarget && (
+              {ratioTarget ? (
                 <span
                   className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
                     withinSingleAdult
@@ -433,6 +443,16 @@ export function ClassroomHub({
                 >
                   Present: {presentCount} · Target 1:{ratioTarget}{" "}
                   {withinSingleAdult ? "✓" : `(${adultsNeeded} adults)`}
+                </span>
+              ) : (
+                <span
+                  title="Select a single classroom to see its 1:ratio target"
+                  className="inline-flex items-center gap-1 rounded-full border border-white/25 bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white"
+                >
+                  Present: {presentCount}/{students.length}
+                  {!selectedClassroomId && (bootstrap?.classrooms.length ?? 0) > 0
+                    ? ` across ${bootstrap!.classrooms.length} rooms`
+                    : ""}
                 </span>
               )}
             </div>
