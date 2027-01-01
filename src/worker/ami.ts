@@ -4,6 +4,8 @@ import { drizzle } from "drizzle-orm/d1";
 import {
   amiRubricItems,
   classroomRoutines,
+  curriculumItems,
+  curriculumReviewFlags,
   materialUsageTallies,
   monthlyCurriculumPlans,
   studentRubricScores,
@@ -762,4 +764,142 @@ amiRoutes.delete("/routines/:id", async (c) => {
   const id = c.req.param("id");
   await drizzle(c.env.DB).delete(classroomRoutines).where(eq(classroomRoutines.id, id));
   return c.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// Temporary Lead Curriculum Audit / Review Flags
+// ---------------------------------------------------------------------------
+
+const VALID_REVIEW_STATUSES = ["CONFIRMED", "MOVE_SUGGESTED", "FLAG_EDIT"] as const;
+
+amiRoutes.get("/curriculum-review", async (c) => {
+  const rows = await drizzle(c.env.DB).select().from(curriculumReviewFlags);
+  return c.json({ flags: rows });
+});
+
+amiRoutes.post("/curriculum-review", async (c) => {
+  const user = c.get("user");
+  const body = await c.req.json<{
+    curriculumItemId?: string;
+    status?: string;
+    suggestedProgramId?: string | null;
+    note?: string | null;
+  }>();
+
+  const curriculumItemId = body.curriculumItemId?.trim();
+  const status = (body.status ?? "").toUpperCase();
+  if (!curriculumItemId) return c.json({ error: "curriculumItemId is required" }, 400);
+  if (!VALID_REVIEW_STATUSES.includes(status as (typeof VALID_REVIEW_STATUSES)[number])) {
+    return c.json({ error: "Invalid review status" }, 400);
+  }
+
+  const now = new Date().toISOString();
+  const suggestedProgramId =
+    status === "MOVE_SUGGESTED" ? body.suggestedProgramId?.trim() || null : null;
+  const note = body.note?.trim() || null;
+
+  await drizzle(c.env.DB)
+    .insert(curriculumReviewFlags)
+    .values({
+      curriculumItemId,
+      status,
+      suggestedProgramId,
+      note,
+      reviewedBy: user.id,
+      reviewedByName: user.fullName,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: curriculumReviewFlags.curriculumItemId,
+      set: {
+        status,
+        suggestedProgramId,
+        note,
+        reviewedBy: user.id,
+        reviewedByName: user.fullName,
+        updatedAt: now,
+      },
+    });
+
+  return c.json({
+    flag: {
+      curriculumItemId,
+      status,
+      suggestedProgramId,
+      note,
+      reviewedBy: user.id,
+      reviewedByName: user.fullName,
+      updatedAt: now,
+    },
+  });
+});
+
+amiRoutes.delete("/curriculum-review/:itemId", async (c) => {
+  const itemId = c.req.param("itemId");
+  await drizzle(c.env.DB)
+    .delete(curriculumReviewFlags)
+    .where(eq(curriculumReviewFlags.curriculumItemId, itemId));
+  return c.json({ ok: true });
+});
+
+amiRoutes.post("/curriculum-review/:itemId/apply", async (c) => {
+  const user = c.get("user");
+  if (user.role !== "ADMIN") {
+    return c.json({ error: "Admin access required" }, 403);
+  }
+
+  const itemId = c.req.param("itemId");
+  const db = drizzle(c.env.DB);
+  const body = (await c.req.json().catch(() => ({}))) as { programId?: string | null };
+
+  const [flag] = await db
+    .select()
+    .from(curriculumReviewFlags)
+    .where(eq(curriculumReviewFlags.curriculumItemId, itemId))
+    .limit(1);
+
+  const targetProgramId =
+    body.programId !== undefined ? body.programId || null : flag?.suggestedProgramId ?? null;
+
+  if (!targetProgramId && body.programId === undefined) {
+    return c.json({ error: "No target level specified for move" }, 400);
+  }
+
+  const [existingItem] = await db
+    .select({ id: curriculumItems.id })
+    .from(curriculumItems)
+    .where(eq(curriculumItems.id, itemId))
+    .limit(1);
+  if (!existingItem) return c.json({ error: "Lesson not found" }, 404);
+
+  const now = new Date().toISOString();
+  await db
+    .update(curriculumItems)
+    .set({ programId: targetProgramId })
+    .where(eq(curriculumItems.id, itemId));
+
+  await db
+    .insert(curriculumReviewFlags)
+    .values({
+      curriculumItemId: itemId,
+      status: "CONFIRMED",
+      suggestedProgramId: null,
+      note: flag?.note ? `Moved · ${flag.note}` : "Move applied by Admin",
+      reviewedBy: user.id,
+      reviewedByName: user.fullName,
+      updatedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: curriculumReviewFlags.curriculumItemId,
+      set: {
+        status: "CONFIRMED",
+        suggestedProgramId: null,
+        note: flag?.note ? `Moved · ${flag.note}` : "Move applied by Admin",
+        reviewedBy: user.id,
+        reviewedByName: user.fullName,
+        updatedAt: now,
+      },
+    });
+
+  return c.json({ ok: true, curriculumItemId: itemId, programId: targetProgramId });
 });

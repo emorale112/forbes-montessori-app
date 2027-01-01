@@ -479,6 +479,15 @@ export async function ensureDatabaseReady(db: D1Database): Promise<void> {
       updated_by TEXT,
       updated_at TEXT NOT NULL
     )`,
+    `CREATE TABLE IF NOT EXISTS curriculum_review_flags (
+      curriculum_item_id TEXT PRIMARY KEY NOT NULL REFERENCES curriculum_items(id) ON DELETE cascade,
+      status TEXT NOT NULL DEFAULT 'CONFIRMED',
+      suggested_program_id TEXT,
+      note TEXT,
+      reviewed_by TEXT,
+      reviewed_by_name TEXT,
+      updated_at TEXT NOT NULL
+    )`,
   ];
   await db.batch(amiTables.map((sql) => db.prepare(sql)));
 

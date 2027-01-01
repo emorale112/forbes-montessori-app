@@ -723,3 +723,16 @@ export const classroomRoutines = sqliteTable("classroom_routines", {
   updatedBy: text("updated_by"),
   updatedAt: text("updated_at").notNull(),
 });
+
+export const curriculumReviewFlags = sqliteTable("curriculum_review_flags", {
+  curriculumItemId: text("curriculum_item_id")
+    .primaryKey()
+    .references(() => curriculumItems.id, { onDelete: "cascade" }),
+  /** CONFIRMED | MOVE_SUGGESTED | FLAG_EDIT */
+  status: text("status").notNull().default("CONFIRMED"),
+  suggestedProgramId: text("suggested_program_id"),
+  note: text("note"),
+  reviewedBy: text("reviewed_by"),
+  reviewedByName: text("reviewed_by_name"),
+  updatedAt: text("updated_at").notNull(),
+});

@@ -4,7 +4,13 @@
 
 ---
 
-## 2026-12-31 — Easier Feature Discovery & Auto-Clearing `NEW` Badges *(latest)*
+## 2027-01-01 — Re-Bucketed Misplaced Lessons & Temporary Curriculum Review Audit *(latest)*
+- **Fixed (Production D1 Re-Bucketing):** Moved **47** `Assistants to Infancy` lessons from Primary → **Infant / Toddler** (`prog-toddler`: now 62 lessons) and **65** `Elementary -` lessons from Primary → **Lower Elementary** (`prog-lower-el`: now 78 lessons). **Primary** now holds 69 lessons and **Upper Elementary** holds 6.
+- **Added (`Curriculum Review (Temp)` tab):** Temporary Lead & Admin audit view inside **Curriculum & Albums** (backed by `curriculum_review_flags` and `/api/ami/curriculum-review`) with level count pills, search/area/status filters, multi-option sorting, 1-tap **Confirm**, **Suggest Move** (with optional note), **Flag for Edit**, and **Admin-only 1-click `Apply Move Now`** / direct level dropdown.
+
+---
+
+## 2026-12-31 — Easier Feature Discovery & Auto-Clearing `NEW` Badges (`9f214ae`)
 - **Added (`src/client/newFeatures.ts`):** Gold **`NEW`** highlight pills that automatically disappear after a user clicks a newly added tool once (persisted in `localStorage` under `forbes_seen_features`).
 - **Changed (`CurriculumView.tsx`):** Promoted **`Progress Grid`** and **`AMI Planner`** out of `More` onto the main visible Curriculum toolbar (`Albums & Lessons | Progress Grid | AMI Planner`).
 - **Changed (`ClassroomHub.tsx`):** Live attendance/ratio pill now shows on **`All Classrooms`** too (`Present: X/Y across N rooms`), switching automatically to the exact `1:ratio` target when a single classroom is selected.

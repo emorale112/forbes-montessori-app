@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { AmiPlannerView } from "./AmiPlannerView.tsx";
+import { CurriculumReviewView } from "./CurriculumReviewView.tsx";
 import { NewBadge, useNewFeatureBadge } from "../newFeatures.ts";
 import type {
   Classroom,
@@ -103,8 +104,10 @@ export function CurriculumView({
   const [groupByAlbum, setGroupByAlbum] = useState(true);
   const [matrixMode, setMatrixMode] = useState(false);
   const [plannerMode, setPlannerMode] = useState(false);
+  const [reviewMode, setReviewMode] = useState(false);
   const [isGridNew, markGridSeen] = useNewFeatureBadge("curriculum_progress_grid");
   const [isPlannerNew, markPlannerSeen] = useNewFeatureBadge("curriculum_ami_planner");
+  const [isReviewNew, markReviewSeen] = useNewFeatureBadge("curriculum_review_temp");
   const [matrixStudents, setMatrixStudents] = useState<
     Array<{ id: string; firstName: string; lastName: string; preferredName: string; classroomId: string | null }>
   >([]);
@@ -1172,11 +1175,12 @@ export function CurriculumView({
           <button
             type="button"
             onClick={() => {
+              setReviewMode(false);
               setPlannerMode(false);
               setMatrixMode(false);
             }}
             className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-              !plannerMode && !matrixMode
+              !reviewMode && !plannerMode && !matrixMode
                 ? "bg-[#5D1694] text-white shadow-xs"
                 : "bg-white border border-stone-200 text-sage-800 hover:bg-stone-50"
             }`}
@@ -1188,6 +1192,7 @@ export function CurriculumView({
             type="button"
             onClick={() => {
               setOrganizeMode(false);
+              setReviewMode(false);
               setPlannerMode(false);
               setMatrixMode(true);
               markGridSeen();
@@ -1206,6 +1211,7 @@ export function CurriculumView({
             type="button"
             onClick={() => {
               setOrganizeMode(false);
+              setReviewMode(false);
               setMatrixMode(false);
               setPlannerMode(true);
               markPlannerSeen();
@@ -1219,6 +1225,25 @@ export function CurriculumView({
             <ListChecks className="h-3.5 w-3.5" />
             AMI Planner
             {isPlannerNew && <NewBadge />}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOrganizeMode(false);
+              setMatrixMode(false);
+              setPlannerMode(false);
+              setReviewMode(true);
+              markReviewSeen();
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+              reviewMode
+                ? "bg-[#5D1694] text-white shadow-xs"
+                : "bg-white border border-stone-200 text-sage-800 hover:bg-stone-50"
+            }`}
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            Curriculum Review (Temp)
+            {isReviewNew && <NewBadge />}
           </button>
         </div>
 
@@ -1812,6 +1837,13 @@ export function CurriculumView({
             );
           })}
         </div>
+      ) : reviewMode ? (
+        <CurriculumReviewView
+          items={items}
+          programs={programs}
+          isAdmin={isAdmin}
+          onApplied={onCreated}
+        />
       ) : plannerMode ? (
         <AmiPlannerView selectedClassroomId={selectedClassroomId} isAdmin={isAdmin} />
       ) : matrixMode ? (

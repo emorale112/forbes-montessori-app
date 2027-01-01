@@ -438,9 +438,24 @@ interface ChangelogEntry {
 
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: "2027-01-01",
+    title: "Re-Bucketed Misplaced Lessons & Temporary Curriculum Review Audit",
+    commit: "latest",
+    items: [
+      {
+        type: "Fixed",
+        text: "Moved 47 Assistants to Infancy lessons into Infant / Toddler (62 total) and 65 Elementary lessons into Lower Elementary (78 total); Primary now holds 69 lessons.",
+      },
+      {
+        type: "Added",
+        text: "Temporary Curriculum Review tab on the main Curriculum toolbar lets Leads confirm lessons, suggest moves, or flag edits — with Admin 1-click Apply Move Now.",
+      },
+    ],
+  },
+  {
     date: "2026-12-31",
     title: "Easier Feature Discovery & Auto-Clearing NEW Badges",
-    commit: "latest",
+    commit: "9f214ae",
     items: [
       {
         type: "Added",
