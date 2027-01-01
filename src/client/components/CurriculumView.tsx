@@ -1168,10 +1168,10 @@ export function CurriculumView({
         </form>
       )}
 
-      {/* Calm Search + Simple Subject Tabs + Quiet "More" Toggle */}
+      {/* Clean Editorial Underline Tabs + Conditional Compact Filter Bar */}
       <div className="space-y-3">
-        {/* Main View Switcher (Albums | Progress Grid | AMI Planner) */}
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-stone-200 pb-2">
+        {/* Main View Tabs */}
+        <div className="flex flex-wrap gap-1 border-b border-stone-200 overflow-x-auto">
           <button
             type="button"
             onClick={() => {
@@ -1179,10 +1179,10 @@ export function CurriculumView({
               setPlannerMode(false);
               setMatrixMode(false);
             }}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
               !reviewMode && !plannerMode && !matrixMode
-                ? "bg-[#5D1694] text-white shadow-xs"
-                : "bg-white border border-stone-200 text-sage-800 hover:bg-stone-50"
+                ? "border-[#6D28D9] text-[#111827]"
+                : "border-transparent text-sage-700 hover:text-sage-900"
             }`}
           >
             <FolderOpen className="h-3.5 w-3.5" />
@@ -1197,10 +1197,10 @@ export function CurriculumView({
               setMatrixMode(true);
               markGridSeen();
             }}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
               matrixMode
-                ? "bg-[#5D1694] text-white shadow-xs"
-                : "bg-white border border-stone-200 text-sage-800 hover:bg-stone-50"
+                ? "border-[#6D28D9] text-[#111827]"
+                : "border-transparent text-sage-700 hover:text-sage-900"
             }`}
           >
             <Columns3 className="h-3.5 w-3.5" />
@@ -1216,10 +1216,10 @@ export function CurriculumView({
               setPlannerMode(true);
               markPlannerSeen();
             }}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
               plannerMode
-                ? "bg-[#5D1694] text-white shadow-xs"
-                : "bg-white border border-stone-200 text-sage-800 hover:bg-stone-50"
+                ? "border-[#6D28D9] text-[#111827]"
+                : "border-transparent text-sage-700 hover:text-sage-900"
             }`}
           >
             <ListChecks className="h-3.5 w-3.5" />
@@ -1235,10 +1235,10 @@ export function CurriculumView({
               setReviewMode(true);
               markReviewSeen();
             }}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
               reviewMode
-                ? "bg-[#5D1694] text-white shadow-xs"
-                : "bg-white border border-stone-200 text-sage-800 hover:bg-stone-50"
+                ? "border-[#6D28D9] text-[#111827]"
+                : "border-transparent text-sage-700 hover:text-sage-900"
             }`}
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
@@ -1247,85 +1247,73 @@ export function CurriculumView({
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1">
-            <Search className="h-4 w-4 text-sage-700/50 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search lessons..."
-              className="w-full rounded-xl bg-white border border-stone-200 pl-10 pr-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#5D1694]/20"
-            />
-          </div>
+        {/* Lesson Search + Compact Subject Dropdown + More (only in Albums & Progress Grid) */}
+        {!plannerMode && !reviewMode && (
+          <>
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="h-4 w-4 text-sage-700/50 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search lessons..."
+                  className="w-full rounded-xl bg-white border border-stone-200 pl-10 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#5D1694]/20"
+                />
+              </div>
 
-          <button
-            type="button"
-            onClick={() => setShowAdvancedFilters((prev) => !prev)}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-medium transition-colors cursor-pointer shrink-0 ${
-              showAdvancedFilters || activeAdvancedCount > 0
-                ? "bg-[#F8F4FC] border-[#5D1694]/30 text-[#481278]"
-                : "bg-white border-stone-200 text-sage-700 hover:bg-stone-50"
-            }`}
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span>More</span>
-            {activeAdvancedCount > 0 && (
-              <span className="rounded-full bg-[#5D1694] text-white px-1.5 text-[10px] font-bold">
-                {activeAdvancedCount}
-              </span>
-            )}
-          </button>
-        </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <select
+                  value={areaFilter}
+                  onChange={(e) => setAreaFilter(e.target.value)}
+                  aria-label="Filter by subject area"
+                  className="flex-1 sm:flex-none sm:max-w-[240px] rounded-xl bg-white border border-stone-200 px-3 py-2 text-xs font-medium text-sage-900"
+                >
+                  <option value="">All Subjects ({items.length})</option>
+                  {areas.map((a) => {
+                    const count = areaCounts.map.get(a) ?? 0;
+                    if (count === 0 && areaFilter !== a) return null;
+                    return (
+                      <option key={a} value={a}>
+                        {a} ({count})
+                      </option>
+                    );
+                  })}
+                </select>
 
-        {/* Calm Subject Tabs + My Lessons */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              setAreaFilter("");
-              setOnlyMine(false);
-            }}
-            className={`rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
-              areaFilter === "" && !onlyMine
-                ? "bg-sage-800 text-stone-50"
-                : "text-sage-700 hover:bg-stone-200/60"
-            }`}
-          >
-            All
-          </button>
-          {myLessonsCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setOnlyMine((v) => !v)}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
-                onlyMine
-                  ? "bg-[#EDD015] text-[#26133B]"
-                  : "bg-[#FEF9E7] text-[#7A5900] border border-[#FDE68A] hover:bg-[#FDF3CC]"
-              }`}
-            >
-              My Lessons ({myLessonsCount})
-            </button>
-          )}
-          {areas.map((a) => {
-            const count = areaCounts.map.get(a) ?? 0;
-            if (count === 0 && areaFilter !== a) return null;
-            return (
-              <button
-                key={a}
-                type="button"
-                onClick={() => setAreaFilter(areaFilter === a ? "" : a)}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors cursor-pointer ${
-                  areaFilter === a
-                    ? "bg-sage-800 text-stone-50"
-                    : "text-sage-700 hover:bg-stone-200/60"
-                }`}
-              >
-                {a}
-              </button>
-            );
-          })}
-        </div>
+                {myLessonsCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setOnlyMine((v) => !v)}
+                    className={`rounded-xl px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      onlyMine
+                        ? "bg-[#EDD015] text-[#26133B]"
+                        : "bg-[#FEF9E7] text-[#7A5900] border border-[#FDE68A] hover:bg-[#FDF3CC]"
+                    }`}
+                  >
+                    My Lessons ({myLessonsCount})
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowAdvancedFilters((prev) => !prev)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition-colors cursor-pointer shrink-0 ${
+                    showAdvancedFilters || activeAdvancedCount > 0
+                      ? "bg-[#F8F4FC] border-[#5D1694]/30 text-[#481278]"
+                      : "bg-white border-stone-200 text-sage-700 hover:bg-stone-50"
+                  }`}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5" />
+                  <span>More</span>
+                  {activeAdvancedCount > 0 && (
+                    <span className="rounded-full bg-[#5D1694] text-white px-1.5 text-[10px] font-bold">
+                      {activeAdvancedCount}
+                    </span>
+                  )}
+                </button>
+              </div>
+            </div>
 
         {/* Subtle Classroom Level Line */}
         {activeClassroom && programFilter === activeClassroom.programId && (
@@ -1403,64 +1391,30 @@ export function CurriculumView({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-100">
-              <div className="inline-flex rounded-lg bg-stone-100 p-0.5 text-xs">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPlannerMode(false);
-                    setMatrixMode(false);
-                    setGroupByAlbum(true);
-                  }}
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium cursor-pointer ${
-                    !plannerMode && !matrixMode && groupByAlbum ? "bg-white text-sage-900 shadow-xs" : "text-sage-700"
-                  }`}
-                >
-                  <FolderOpen className="h-3.5 w-3.5" />
-                  Albums
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPlannerMode(false);
-                    setMatrixMode(false);
-                    setGroupByAlbum(false);
-                  }}
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium cursor-pointer ${
-                    !plannerMode && !matrixMode && !groupByAlbum ? "bg-white text-sage-900 shadow-xs" : "text-sage-700"
-                  }`}
-                >
-                  <LayoutGrid className="h-3.5 w-3.5" />
-                  Cards
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOrganizeMode(false);
-                    setPlannerMode(false);
-                    setMatrixMode(true);
-                  }}
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium cursor-pointer ${
-                    matrixMode ? "bg-white text-[#5D1694] shadow-xs font-semibold" : "text-sage-700"
-                  }`}
-                >
-                  <Columns3 className="h-3.5 w-3.5" />
-                  Progress Grid
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOrganizeMode(false);
-                    setMatrixMode(false);
-                    setPlannerMode(true);
-                  }}
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium cursor-pointer ${
-                    plannerMode ? "bg-white text-[#5D1694] shadow-xs font-semibold" : "text-sage-700"
-                  }`}
-                >
-                  <ListChecks className="h-3.5 w-3.5" />
-                  AMI Planner
-                </button>
-              </div>
+              {!matrixMode && (
+                <div className="inline-flex rounded-lg bg-stone-100 p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setGroupByAlbum(true)}
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium cursor-pointer ${
+                      groupByAlbum ? "bg-white text-sage-900 shadow-xs" : "text-sage-700"
+                    }`}
+                  >
+                    <FolderOpen className="h-3.5 w-3.5" />
+                    Albums
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGroupByAlbum(false)}
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium cursor-pointer ${
+                      !groupByAlbum ? "bg-white text-sage-900 shadow-xs" : "text-sage-700"
+                    }`}
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                    Cards
+                  </button>
+                </div>
+              )}
 
               {hasAnyCurriculumFilters && (
                 <button
@@ -1473,6 +1427,8 @@ export function CurriculumView({
               )}
             </div>
           </section>
+        )}
+          </>
         )}
       </div>
 

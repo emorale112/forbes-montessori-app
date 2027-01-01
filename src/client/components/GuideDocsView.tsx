@@ -439,8 +439,19 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2027-01-01",
-    title: "Re-Bucketed Misplaced Lessons & Temporary Curriculum Review Audit",
+    title: "Cleaner Curriculum Top Bar (Underline Tabs & Subject Dropdown)",
     commit: "latest",
+    items: [
+      {
+        type: "Changed",
+        text: "Replaced the cluttered wall of Subject pills with a single inline Subject dropdown beside Search, switched the main Curriculum view switcher to calm underline tabs, and hid unused filters in AMI Planner / Curriculum Review.",
+      },
+    ],
+  },
+  {
+    date: "2027-01-01",
+    title: "Re-Bucketed Misplaced Lessons & Temporary Curriculum Review Audit",
+    commit: "f2eec73",
     items: [
       {
         type: "Fixed",

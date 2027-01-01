@@ -4,7 +4,12 @@
 
 ---
 
-## 2027-01-01 — Re-Bucketed Misplaced Lessons & Temporary Curriculum Review Audit *(latest)*
+## 2027-01-01 — Cleaner Curriculum Top Bar (Underline Tabs & Compact Subject Dropdown) *(latest)*
+- **Changed (`CurriculumView.tsx`):** Converted the 4 main view buttons into calm editorial underline tabs, replaced the wrapping wall of Subject Area pills with a single inline **Subject** dropdown (with live lesson counts) beside Search, removed duplicate view buttons from `More`, and hid irrelevant lesson search/filters when inside **AMI Planner** or **Curriculum Review (Temp)**.
+
+---
+
+## 2027-01-01 — Re-Bucketed Misplaced Lessons & Temporary Curriculum Review Audit (`f2eec73`)
 - **Fixed (Production D1 Re-Bucketing):** Moved **47** `Assistants to Infancy` lessons from Primary → **Infant / Toddler** (`prog-toddler`: now 62 lessons) and **65** `Elementary -` lessons from Primary → **Lower Elementary** (`prog-lower-el`: now 78 lessons). **Primary** now holds 69 lessons and **Upper Elementary** holds 6.
 - **Added (`Curriculum Review (Temp)` tab):** Temporary Lead & Admin audit view inside **Curriculum & Albums** (backed by `curriculum_review_flags` and `/api/ami/curriculum-review`) with level count pills, search/area/status filters, multi-option sorting, 1-tap **Confirm**, **Suggest Move** (with optional note), **Flag for Edit**, and **Admin-only 1-click `Apply Move Now`** / direct level dropdown. Guide move suggestions & flags now **automatically create a school-wide To-Do item** (`todo-rev-...`) for Admin approval and auto-complete it once confirmed, cleared, or applied.
 
