@@ -26,7 +26,12 @@ export interface ManagedUser extends AuthUser {
 export interface HouseholdSummary {
   id: string;
   familyName: string;
+  primaryGuardianName?: string | null;
   primaryEmail: string | null;
+  primaryPhone?: string | null;
+  secondaryGuardianName?: string | null;
+  secondaryEmail?: string | null;
+  secondaryPhone?: string | null;
 }
 
 export interface Program {
@@ -80,8 +85,12 @@ export interface StudentSummary {
   id: string;
   householdId: string;
   householdName: string;
+  primaryGuardianName?: string | null;
   primaryEmail: string | null;
   primaryPhone: string | null;
+  secondaryGuardianName?: string | null;
+  secondaryEmail?: string | null;
+  secondaryPhone?: string | null;
   classroomId: string | null;
   classroomName: string;
   curriculumFramework: string;

@@ -4,7 +4,14 @@
 
 ---
 
-## 2026-12-31 — Admin-Only Daily Non-Negotiables & Portrait Wrapping Fix *(latest)*
+## 2026-12-31 — Two-Parent / Guardian Fields & Blended Last-Name Households *(latest)*
+- **Added (Household Schema & Migration):** Added `primary_guardian_name`, `secondary_guardian_name`, `secondary_email`, and `secondary_phone` to `households` with an automatic idempotent D1 migration in `src/db/bootstrap.ts`.
+- **Added (Two-Parent UI & Blended Surnames):** Upgraded **Add Student & Family** and **Edit Student Profile** to show side-by-side **Parent / Guardian 1** and **Parent / Guardian 2 (Optional)** columns, display both guardians on student profiles, and auto-generate blended household labels (e.g., `Garcia / Chen Family`) when parents have different last names and no custom family label is entered.
+- **Changed (Search & Household Pickers):** Searching **Students** now matches either parent's name or email, and sibling / Parent Portal invite household dropdowns display both guardian names for easy matching.
+
+---
+
+## 2026-12-31 — Admin-Only Daily Non-Negotiables & Portrait Wrapping Fix (`71c5825`)
 - **Security (Daily Non-Negotiables RBAC):** Restricted adding, editing, and deleting **Daily Non-Negotiables** (`POST`, `PATCH`, `DELETE /api/dashboard/non-negotiables`) to **`ADMIN` only** (`403` for `GUIDE`/`PARENT`). Lead Guides continue checking items off every morning (`POST .../toggle`).
 - **Fixed (Portrait Readability):** Replaced single-line truncation with clean multi-line wrapping (`leading-snug break-words`) and moved category / completed-by labels onto a compact second line under each title so long Daily Non-Negotiables are easy to read on portrait iPads and phones.
 

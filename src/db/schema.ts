@@ -80,8 +80,12 @@ export const classrooms = sqliteTable("classrooms", {
 export const households = sqliteTable("households", {
   id: text("id").primaryKey(),
   familyName: text("family_name").notNull(),
+  primaryGuardianName: text("primary_guardian_name"),
   primaryEmail: text("primary_email"),
   primaryPhone: text("primary_phone"),
+  secondaryGuardianName: text("secondary_guardian_name"),
+  secondaryEmail: text("secondary_email"),
+  secondaryPhone: text("secondary_phone"),
   addressJson: text("address_json"),
   externalCordeliaId: text("external_cordelia_id"),
   createdAt: text("created_at").notNull(),

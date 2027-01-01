@@ -26,8 +26,12 @@ const SCHEMA_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS households (
     id TEXT PRIMARY KEY NOT NULL,
     family_name TEXT NOT NULL,
+    primary_guardian_name TEXT,
     primary_email TEXT,
     primary_phone TEXT,
+    secondary_guardian_name TEXT,
+    secondary_email TEXT,
+    secondary_phone TEXT,
     address_json TEXT,
     external_cordelia_id TEXT,
     created_at TEXT NOT NULL,
@@ -357,6 +361,20 @@ export async function ensureDatabaseReady(db: D1Database): Promise<void> {
   const hasCurCreatedBy = (curCols.results ?? []).some((col) => col.name === "created_by");
   if (!hasCurCreatedBy) {
     await db.prepare("ALTER TABLE curriculum_items ADD COLUMN created_by TEXT").run();
+  }
+
+  // Safe idempotent migration for two-parent / blended-surname household columns
+  const hhCols = await db.prepare("PRAGMA table_info(households)").all<{ name: string }>();
+  const hhColNames = new Set((hhCols.results ?? []).map((col) => col.name));
+  for (const colName of [
+    "primary_guardian_name",
+    "secondary_guardian_name",
+    "secondary_email",
+    "secondary_phone",
+  ]) {
+    if (!hhColNames.has(colName)) {
+      await db.prepare(`ALTER TABLE households ADD COLUMN ${colName} TEXT`).run();
+    }
   }
 
   const countRow = await db

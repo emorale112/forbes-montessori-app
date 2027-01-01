@@ -109,8 +109,12 @@ export function StudentsView({
   const [newClassroomId, setNewClassroomId] = useState(classrooms[0]?.id ?? "");
   const [newAllergy, setNewAllergy] = useState("");
   const [newFamilyName, setNewFamilyName] = useState("");
+  const [newParent1Name, setNewParent1Name] = useState("");
   const [newFamilyEmail, setNewFamilyEmail] = useState("");
   const [newFamilyPhone, setNewFamilyPhone] = useState("");
+  const [newParent2Name, setNewParent2Name] = useState("");
+  const [newParent2Email, setNewParent2Email] = useState("");
+  const [newParent2Phone, setNewParent2Phone] = useState("");
   const [newExtendedDay, setNewExtendedDay] = useState("");
   const [newPickup, setNewPickup] = useState("");
   const [creatingStudent, setCreatingStudent] = useState(false);
@@ -125,8 +129,12 @@ export function StudentsView({
   const [editClassroomId, setEditClassroomId] = useState("");
   const [editAllergy, setEditAllergy] = useState("");
   const [editFamilyName, setEditFamilyName] = useState("");
+  const [editParent1Name, setEditParent1Name] = useState("");
   const [editFamilyEmail, setEditFamilyEmail] = useState("");
   const [editFamilyPhone, setEditFamilyPhone] = useState("");
+  const [editParent2Name, setEditParent2Name] = useState("");
+  const [editParent2Email, setEditParent2Email] = useState("");
+  const [editParent2Phone, setEditParent2Phone] = useState("");
   const [editExtendedDay, setEditExtendedDay] = useState("");
   const [editPickup, setEditPickup] = useState("");
   const [editProfileTheme, setEditProfileTheme] = useState<ProfileThemeKey>("lavender");
@@ -288,9 +296,13 @@ export function StudentsView({
           newHousehold:
             householdMode === "new"
               ? {
-                  familyName: newFamilyName.trim() || `${newLastName.trim()} Family`,
+                  familyName: newFamilyName.trim() || undefined,
+                  primaryGuardianName: newParent1Name.trim() || null,
                   primaryEmail: newFamilyEmail.trim() || null,
                   primaryPhone: newFamilyPhone.trim() || null,
+                  secondaryGuardianName: newParent2Name.trim() || null,
+                  secondaryEmail: newParent2Email.trim() || null,
+                  secondaryPhone: newParent2Phone.trim() || null,
                 }
               : undefined,
         }),
@@ -307,8 +319,12 @@ export function StudentsView({
       setNewDob("");
       setNewAllergy("");
       setNewFamilyName("");
+      setNewParent1Name("");
       setNewFamilyEmail("");
       setNewFamilyPhone("");
+      setNewParent2Name("");
+      setNewParent2Email("");
+      setNewParent2Phone("");
       setNewExtendedDay("");
       setNewPickup("");
       onDataChanged();
@@ -515,8 +531,12 @@ export function StudentsView({
     setEditClassroomId(detail.student.classroomId ?? "");
     setEditAllergy(detail.student.allergyMedicalAlerts ?? "");
     setEditFamilyName(detail.student.householdName);
+    setEditParent1Name(detail.student.primaryGuardianName ?? "");
     setEditFamilyEmail(detail.student.primaryEmail ?? "");
     setEditFamilyPhone(detail.student.primaryPhone ?? "");
+    setEditParent2Name(detail.student.secondaryGuardianName ?? "");
+    setEditParent2Email(detail.student.secondaryEmail ?? "");
+    setEditParent2Phone(detail.student.secondaryPhone ?? "");
     setEditExtendedDay(detail.student.customFields.extended_day ?? "");
     setEditPickup(detail.student.customFields.pickup_authorized ?? "");
     setEditProfileTheme(getProfileTheme(detail.student.customFields.profile_theme).key);
@@ -608,8 +628,12 @@ export function StudentsView({
           customFields: mergedCustomFields,
           household: {
             familyName: editFamilyName.trim(),
+            primaryGuardianName: editParent1Name.trim() || null,
             primaryEmail: editFamilyEmail.trim() || null,
             primaryPhone: editFamilyPhone.trim() || null,
+            secondaryGuardianName: editParent2Name.trim() || null,
+            secondaryEmail: editParent2Email.trim() || null,
+            secondaryPhone: editParent2Phone.trim() || null,
           },
         }),
       });
@@ -842,28 +866,76 @@ export function StudentsView({
                     placeholder="Allergy / Medical alerts (leave blank if none)"
                     className="w-full rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-sm"
                   />
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <input
-                      type="text"
-                      value={editFamilyName}
-                      onChange={(e) => setEditFamilyName(e.target.value)}
-                      placeholder="Family name"
-                      className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
-                    />
-                    <input
-                      type="email"
-                      value={editFamilyEmail}
-                      onChange={(e) => setEditFamilyEmail(e.target.value)}
-                      placeholder="Primary parent email"
-                      className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
-                    />
-                    <input
-                      type="tel"
-                      value={editFamilyPhone}
-                      onChange={(e) => setEditFamilyPhone(e.target.value)}
-                      placeholder="Primary parent phone"
-                      className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
-                    />
+                  <div className="space-y-3 rounded-xl bg-stone-50/80 border border-stone-200 p-3.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                        Household / Family Label
+                      </label>
+                      <input
+                        type="text"
+                        value={editFamilyName}
+                        onChange={(e) => setEditFamilyName(e.target.value)}
+                        placeholder="e.g., Garcia / Chen Family"
+                        className="w-full rounded-xl bg-white border border-stone-200 px-3 py-2 text-sm"
+                      />
+                      <p className="mt-1 text-[11px] text-sage-700/80">
+                        Parents and children can have different last names — both parents stay linked to this household.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-2 rounded-xl bg-white border border-stone-200 p-3">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-sage-800">
+                          Parent / Guardian 1
+                        </p>
+                        <input
+                          type="text"
+                          value={editParent1Name}
+                          onChange={(e) => setEditParent1Name(e.target.value)}
+                          placeholder="Full name (First & Last)"
+                          className="w-full rounded-lg bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                        />
+                        <input
+                          type="email"
+                          value={editFamilyEmail}
+                          onChange={(e) => setEditFamilyEmail(e.target.value)}
+                          placeholder="Email address"
+                          className="w-full rounded-lg bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                        />
+                        <input
+                          type="tel"
+                          value={editFamilyPhone}
+                          onChange={(e) => setEditFamilyPhone(e.target.value)}
+                          placeholder="Phone number"
+                          className="w-full rounded-lg bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                        />
+                      </div>
+                      <div className="space-y-2 rounded-xl bg-white border border-stone-200 p-3">
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-sage-800">
+                          Parent / Guardian 2 (Optional)
+                        </p>
+                        <input
+                          type="text"
+                          value={editParent2Name}
+                          onChange={(e) => setEditParent2Name(e.target.value)}
+                          placeholder="Full name (First & Last)"
+                          className="w-full rounded-lg bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                        />
+                        <input
+                          type="email"
+                          value={editParent2Email}
+                          onChange={(e) => setEditParent2Email(e.target.value)}
+                          placeholder="Email address"
+                          className="w-full rounded-lg bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                        />
+                        <input
+                          type="tel"
+                          value={editParent2Phone}
+                          onChange={(e) => setEditParent2Phone(e.target.value)}
+                          placeholder="Phone number"
+                          className="w-full rounded-lg bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                        />
+                      </div>
+                    </div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <input
@@ -1007,11 +1079,31 @@ export function StudentsView({
                             </span>
                           )}
                         </div>
-                        <p className="mt-1 text-sm text-sage-700/85">
-                          {detail.student.householdName}
-                          {detail.student.primaryEmail ? ` · ${detail.student.primaryEmail}` : ""}
-                          {detail.student.primaryPhone ? ` · ${detail.student.primaryPhone}` : ""}
-                        </p>
+                        <div className="mt-1 space-y-0.5 text-xs text-sage-700/90">
+                          <p className="text-sm font-medium text-sage-800">{detail.student.householdName}</p>
+                          {(detail.student.primaryGuardianName ||
+                            detail.student.primaryEmail ||
+                            detail.student.primaryPhone) && (
+                            <p>
+                              <span className="font-semibold text-sage-900">
+                                {detail.student.primaryGuardianName || "Parent / Guardian 1"}
+                              </span>
+                              {detail.student.primaryEmail ? ` · ${detail.student.primaryEmail}` : ""}
+                              {detail.student.primaryPhone ? ` · ${detail.student.primaryPhone}` : ""}
+                            </p>
+                          )}
+                          {(detail.student.secondaryGuardianName ||
+                            detail.student.secondaryEmail ||
+                            detail.student.secondaryPhone) && (
+                            <p>
+                              <span className="font-semibold text-sage-900">
+                                {detail.student.secondaryGuardianName || "Parent / Guardian 2"}
+                              </span>
+                              {detail.student.secondaryEmail ? ` · ${detail.student.secondaryEmail}` : ""}
+                              {detail.student.secondaryPhone ? ` · ${detail.student.secondaryPhone}` : ""}
+                            </p>
+                          )}
+                        </div>
                         {detail.student.avatarUrl && (
                           <button
                             type="button"
@@ -2294,28 +2386,76 @@ export function StudentsView({
               </div>
 
               {householdMode === "new" ? (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <input
-                    type="text"
-                    value={newFamilyName}
-                    onChange={(e) => setNewFamilyName(e.target.value)}
-                    placeholder="Family name"
-                    className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
-                  />
-                  <input
-                    type="email"
-                    value={newFamilyEmail}
-                    onChange={(e) => setNewFamilyEmail(e.target.value)}
-                    placeholder="Parent email"
-                    className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
-                  />
-                  <input
-                    type="tel"
-                    value={newFamilyPhone}
-                    onChange={(e) => setNewFamilyPhone(e.target.value)}
-                    placeholder="Parent phone"
-                    className="rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
-                  />
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-sage-700 mb-1">
+                      Household / Family Label
+                    </label>
+                    <input
+                      type="text"
+                      value={newFamilyName}
+                      onChange={(e) => setNewFamilyName(e.target.value)}
+                      placeholder="e.g., Garcia / Chen Family (auto-filled from parent last names if blank)"
+                      className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
+                    />
+                    <p className="mt-1 text-[11px] text-sage-700/80">
+                      Parents and children can have different last names — both parents link to this household.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-2 rounded-xl bg-stone-50/70 border border-stone-200 p-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-sage-800">
+                        Parent / Guardian 1
+                      </p>
+                      <input
+                        type="text"
+                        value={newParent1Name}
+                        onChange={(e) => setNewParent1Name(e.target.value)}
+                        placeholder="Full name (First & Last)"
+                        className="w-full rounded-lg bg-white border border-stone-200 px-3 py-2 text-sm"
+                      />
+                      <input
+                        type="email"
+                        value={newFamilyEmail}
+                        onChange={(e) => setNewFamilyEmail(e.target.value)}
+                        placeholder="Email address"
+                        className="w-full rounded-lg bg-white border border-stone-200 px-3 py-2 text-sm"
+                      />
+                      <input
+                        type="tel"
+                        value={newFamilyPhone}
+                        onChange={(e) => setNewFamilyPhone(e.target.value)}
+                        placeholder="Phone number"
+                        className="w-full rounded-lg bg-white border border-stone-200 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div className="space-y-2 rounded-xl bg-stone-50/70 border border-stone-200 p-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-sage-800">
+                        Parent / Guardian 2 (Optional)
+                      </p>
+                      <input
+                        type="text"
+                        value={newParent2Name}
+                        onChange={(e) => setNewParent2Name(e.target.value)}
+                        placeholder="Full name (First & Last)"
+                        className="w-full rounded-lg bg-white border border-stone-200 px-3 py-2 text-sm"
+                      />
+                      <input
+                        type="email"
+                        value={newParent2Email}
+                        onChange={(e) => setNewParent2Email(e.target.value)}
+                        placeholder="Email address"
+                        className="w-full rounded-lg bg-white border border-stone-200 px-3 py-2 text-sm"
+                      />
+                      <input
+                        type="tel"
+                        value={newParent2Phone}
+                        onChange={(e) => setNewParent2Phone(e.target.value)}
+                        placeholder="Phone number"
+                        className="w-full rounded-lg bg-white border border-stone-200 px-3 py-2 text-sm"
+                      />
+                    </div>
+                  </div>
                 </div>
               ) : (
                 <select
@@ -2323,11 +2463,18 @@ export function StudentsView({
                   onChange={(e) => setExistingHouseholdId(e.target.value)}
                   className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
                 >
-                  {households.map((hh) => (
-                    <option key={hh.id} value={hh.id}>
-                      {hh.familyName} {hh.primaryEmail ? `(${hh.primaryEmail})` : ""}
-                    </option>
-                  ))}
+                  {households.map((hh) => {
+                    const guardians = [hh.primaryGuardianName, hh.secondaryGuardianName]
+                      .filter(Boolean)
+                      .join(" & ");
+                    return (
+                      <option key={hh.id} value={hh.id}>
+                        {hh.familyName}
+                        {guardians ? ` — ${guardians}` : ""}
+                        {hh.primaryEmail ? ` (${hh.primaryEmail})` : ""}
+                      </option>
+                    );
+                  })}
                 </select>
               )}
             </div>

@@ -586,7 +586,10 @@ app.get("/api/users", async (c) => {
       .select({
         id: households.id,
         familyName: households.familyName,
+        primaryGuardianName: households.primaryGuardianName,
         primaryEmail: households.primaryEmail,
+        secondaryGuardianName: households.secondaryGuardianName,
+        secondaryEmail: households.secondaryEmail,
       })
       .from(households)
       .orderBy(asc(households.familyName)),
@@ -1017,6 +1020,25 @@ app.delete("/api/classrooms/:id", async (c) => {
 // Households & Manual Student Management (Phase 1 SIS CRUD)
 // ---------------------------------------------------------------------------
 
+function extractLastName(fullName?: string | null): string {
+  const parts = (fullName ?? "").trim().split(/\s+/).filter(Boolean);
+  return parts.length > 0 ? parts[parts.length - 1] : "";
+}
+
+function buildDefaultFamilyName(
+  studentLastName: string,
+  primaryGuardianName?: string | null,
+  secondaryGuardianName?: string | null
+): string {
+  const last1 = extractLastName(primaryGuardianName);
+  const last2 = extractLastName(secondaryGuardianName);
+  if (last1 && last2 && last1.toLowerCase() !== last2.toLowerCase()) {
+    return `${last1} / ${last2} Family`;
+  }
+  const primary = last1 || last2 || studentLastName;
+  return `${primary} Family`;
+}
+
 app.get("/api/households", async (c) => {
   if (c.get("user").role === "PARENT") {
     return c.json({ error: "Staff access required" }, 403);
@@ -1026,8 +1048,12 @@ app.get("/api/households", async (c) => {
     .select({
       id: households.id,
       familyName: households.familyName,
+      primaryGuardianName: households.primaryGuardianName,
       primaryEmail: households.primaryEmail,
       primaryPhone: households.primaryPhone,
+      secondaryGuardianName: households.secondaryGuardianName,
+      secondaryEmail: households.secondaryEmail,
+      secondaryPhone: households.secondaryPhone,
     })
     .from(households)
     .orderBy(asc(households.familyName));
@@ -1052,8 +1078,12 @@ app.post("/api/students", async (c) => {
     householdId?: string;
     newHousehold?: {
       familyName?: string;
+      primaryGuardianName?: string | null;
       primaryEmail?: string | null;
       primaryPhone?: string | null;
+      secondaryGuardianName?: string | null;
+      secondaryEmail?: string | null;
+      secondaryPhone?: string | null;
     };
   }>();
 
@@ -1077,12 +1107,20 @@ app.post("/api/students", async (c) => {
     }
   } else {
     householdId = createId("hh");
-    const familyName = body.newHousehold?.familyName?.trim() || `${lastName} Family`;
+    const primaryGuardianName = body.newHousehold?.primaryGuardianName?.trim() || null;
+    const secondaryGuardianName = body.newHousehold?.secondaryGuardianName?.trim() || null;
+    const familyName =
+      body.newHousehold?.familyName?.trim() ||
+      buildDefaultFamilyName(lastName, primaryGuardianName, secondaryGuardianName);
     await db.insert(households).values({
       id: householdId,
       familyName,
+      primaryGuardianName,
       primaryEmail: body.newHousehold?.primaryEmail?.trim() || null,
       primaryPhone: body.newHousehold?.primaryPhone?.trim() || null,
+      secondaryGuardianName,
+      secondaryEmail: body.newHousehold?.secondaryEmail?.trim() || null,
+      secondaryPhone: body.newHousehold?.secondaryPhone?.trim() || null,
       createdAt: now,
       updatedAt: now,
     });
@@ -1149,8 +1187,12 @@ app.patch("/api/students/:id", async (c) => {
     customFields?: Record<string, string>;
     household?: {
       familyName?: string;
+      primaryGuardianName?: string | null;
       primaryEmail?: string | null;
       primaryPhone?: string | null;
+      secondaryGuardianName?: string | null;
+      secondaryEmail?: string | null;
+      secondaryPhone?: string | null;
     };
   }>();
 
@@ -1209,6 +1251,10 @@ app.patch("/api/students/:id", async (c) => {
         .update(households)
         .set({
           familyName: body.household.familyName?.trim() || hh.familyName,
+          primaryGuardianName:
+            body.household.primaryGuardianName !== undefined
+              ? body.household.primaryGuardianName?.trim() || null
+              : hh.primaryGuardianName,
           primaryEmail:
             body.household.primaryEmail !== undefined
               ? body.household.primaryEmail?.trim() || null
@@ -1217,6 +1263,18 @@ app.patch("/api/students/:id", async (c) => {
             body.household.primaryPhone !== undefined
               ? body.household.primaryPhone?.trim() || null
               : hh.primaryPhone,
+          secondaryGuardianName:
+            body.household.secondaryGuardianName !== undefined
+              ? body.household.secondaryGuardianName?.trim() || null
+              : hh.secondaryGuardianName,
+          secondaryEmail:
+            body.household.secondaryEmail !== undefined
+              ? body.household.secondaryEmail?.trim() || null
+              : hh.secondaryEmail,
+          secondaryPhone:
+            body.household.secondaryPhone !== undefined
+              ? body.household.secondaryPhone?.trim() || null
+              : hh.secondaryPhone,
           updatedAt: now,
         })
         .where(eq(households.id, hh.id));
@@ -1607,8 +1665,12 @@ app.get("/api/students", async (c) => {
       id: s.id,
       householdId: s.householdId,
       householdName: household?.familyName ?? "Unknown Family",
+      primaryGuardianName: household?.primaryGuardianName ?? null,
       primaryEmail: household?.primaryEmail ?? null,
       primaryPhone: household?.primaryPhone ?? null,
+      secondaryGuardianName: household?.secondaryGuardianName ?? null,
+      secondaryEmail: household?.secondaryEmail ?? null,
+      secondaryPhone: household?.secondaryPhone ?? null,
       classroomId: s.classroomId,
       classroomName: classroom?.name ?? "Unassigned",
       curriculumFramework: classroom?.curriculumFramework ?? "AMI",
@@ -1637,7 +1699,7 @@ app.get("/api/students", async (c) => {
 
   if (q) {
     items = items.filter((s) => {
-      const haystack = `${s.firstName} ${s.lastName} ${s.preferredName} ${s.householdName} ${s.classroomName} ${s.allergyMedicalAlerts ?? ""}`.toLowerCase();
+      const haystack = `${s.firstName} ${s.lastName} ${s.preferredName} ${s.householdName} ${s.primaryGuardianName ?? ""} ${s.secondaryGuardianName ?? ""} ${s.primaryEmail ?? ""} ${s.secondaryEmail ?? ""} ${s.classroomName} ${s.allergyMedicalAlerts ?? ""}`.toLowerCase();
       return haystack.includes(q);
     });
   }
@@ -1855,8 +1917,12 @@ app.get("/api/students/:id", async (c) => {
       id: student.id,
       householdId: student.householdId,
       householdName: household?.familyName ?? "Unknown Family",
+      primaryGuardianName: household?.primaryGuardianName ?? null,
       primaryEmail: household?.primaryEmail ?? null,
       primaryPhone: household?.primaryPhone ?? null,
+      secondaryGuardianName: household?.secondaryGuardianName ?? null,
+      secondaryEmail: household?.secondaryEmail ?? null,
+      secondaryPhone: household?.secondaryPhone ?? null,
       classroomId: student.classroomId,
       classroomName: classroom?.name ?? "Unassigned",
       curriculumFramework: classroom?.curriculumFramework ?? "AMI",

@@ -439,8 +439,27 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Admin-Only Daily Non-Negotiables & Portrait Wrapping Fix",
+    title: "Two-Parent / Guardian Fields & Blended Last-Name Households",
     commit: "latest",
+    items: [
+      {
+        type: "Added",
+        text: "Add Student & Family and Edit Student Profile now include side-by-side Parent / Guardian 1 and Parent / Guardian 2 (Optional) columns with full name, email, and phone.",
+      },
+      {
+        type: "Added",
+        text: "Automatically combines distinct parent last names (e.g., Garcia / Chen Family) when no custom household label is typed, and displays both guardians on profiles, sibling dropdowns, and Parent Portal invite pickers.",
+      },
+      {
+        type: "Changed",
+        text: "Searching the Students directory now matches either parent's name or email address.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Admin-Only Daily Non-Negotiables & Portrait Wrapping Fix",
+    commit: "71c5825",
     items: [
       {
         type: "Security",

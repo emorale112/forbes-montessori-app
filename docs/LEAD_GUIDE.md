@@ -110,7 +110,7 @@ Medication tracking is **100% staff-only** (never visible to parents or in Quick
 
 ## 5. Students, Lesson Progress & Texas TEKS
 
-- **Add Student & Family:** Under **Students**, tap **Add Student** to create a new household or link siblings to an existing family. Add allergy/medical alerts, Extended Day schedule, and authorized pickups.
+- **Add Student & Family:** Under **Students**, tap **Add Student** to enter **Parent / Guardian 1** and **Parent / Guardian 2 (Optional)** side-by-side, or link siblings to an existing family. Parents and children can have different last names — leaving the Household Label blank auto-creates a combined label (e.g., `Garcia / Chen Family`). Searching **Students** matches either parent's name or email.
 - **Student Breakdown Page:** Tap any child to see their complete picture on one calm page:
   - **Personalized Profile & Portrait Photo:** Tap the camera icon on a child's avatar to upload a private R2 portrait photo, pick a soft accent color theme, and add **Favorite Works & Interests**, **Greeting & Comfort Notes**, and **Birthday Celebration Notes**.
   - **Montessori Birthday Banner ("Walk Around the Sun"):** Automatically celebrates birthdays today or within 7 days on the child's profile, Students cards, Classroom Hub, and Parent Portal.

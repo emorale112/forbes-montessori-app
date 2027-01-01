@@ -898,11 +898,18 @@ export function SettingsView({
                     onChange={(e) => setUserHouseholdId(e.target.value)}
                     className="w-full rounded-xl bg-stone-50 border border-stone-200 px-3 py-2 text-sm"
                   >
-                    {households.map((hh) => (
-                      <option key={hh.id} value={hh.id}>
-                        {hh.familyName} {hh.primaryEmail ? `(${hh.primaryEmail})` : ""}
-                      </option>
-                    ))}
+                    {households.map((hh) => {
+                      const guardians = [hh.primaryGuardianName, hh.secondaryGuardianName]
+                        .filter(Boolean)
+                        .join(" & ");
+                      return (
+                        <option key={hh.id} value={hh.id}>
+                          {hh.familyName}
+                          {guardians ? ` — ${guardians}` : ""}
+                          {hh.primaryEmail ? ` (${hh.primaryEmail})` : ""}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
               )}
