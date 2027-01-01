@@ -4,7 +4,13 @@
 
 ---
 
-## 2026-12-31 — Two-Parent / Guardian Fields & Blended Last-Name Households *(latest)*
+## 2026-12-31 — Help Center Active Quick-Jump Pills & Search Highlighting *(latest)*
+- **Fixed:** Removed the permanent yellow highlight on the **Quick Camera** pill in **Lead Guide & Help** so all quick-jump pills share a clean default style and highlight clearly when selected (with a matching active border on the scrolled section card).
+- **Added:** Live `<mark>` search term highlighting across topic titles, summaries, steps, and tips, plus a match count bar (`Showing X of Y topics`) with a **Clear** button.
+
+---
+
+## 2026-12-31 — Two-Parent / Guardian Fields & Blended Last-Name Households (`f51e45d`)
 - **Added (Household Schema & Migration):** Added `primary_guardian_name`, `secondary_guardian_name`, `secondary_email`, and `secondary_phone` to `households` with an automatic idempotent D1 migration in `src/db/bootstrap.ts`.
 - **Added (Two-Parent UI & Blended Surnames):** Upgraded **Add Student & Family** and **Edit Student Profile** to show side-by-side **Parent / Guardian 1** and **Parent / Guardian 2 (Optional)** columns, display both guardians on student profiles, and auto-generate blended household labels (e.g., `Garcia / Chen Family`) when parents have different last names and no custom family label is entered.
 - **Changed (Search & Household Pickers):** Searching **Students** now matches either parent's name or email, and sibling / Parent Portal invite household dropdowns display both guardian names for easy matching.

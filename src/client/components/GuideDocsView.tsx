@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import {
   ArrowRight,
   BellRing,
@@ -439,8 +439,23 @@ interface ChangelogEntry {
 const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: "2026-12-31",
-    title: "Two-Parent / Guardian Fields & Blended Last-Name Households",
+    title: "Help Center Active Quick-Jump Pills & Search Highlighting",
     commit: "latest",
+    items: [
+      {
+        type: "Fixed",
+        text: "Removed the permanent yellow highlight on the Quick Camera pill so all quick-jump pills highlight clearly when selected (along with an active border on the target card).",
+      },
+      {
+        type: "Added",
+        text: "Live search term highlighting inside titles, summaries, steps, and tips plus a topic match count bar with a Clear button.",
+      },
+    ],
+  },
+  {
+    date: "2026-12-31",
+    title: "Two-Parent / Guardian Fields & Blended Last-Name Households",
+    commit: "f51e45d",
     items: [
       {
         type: "Added",
@@ -1049,6 +1064,24 @@ const CHANGE_BADGE_STYLE: Record<ChangelogEntry["items"][number]["type"], string
   Security: "bg-[#5D1694]/10 text-[#481278]",
 };
 
+function highlightMatches(text: string, rawQuery: string): ReactNode {
+  const q = rawQuery.trim();
+  if (!q) return text;
+  const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const regex = new RegExp(`(${escaped})`, "gi");
+  const parts = text.split(regex);
+  if (parts.length <= 1) return text;
+  return parts.map((part, idx) =>
+    idx % 2 === 1 ? (
+      <mark key={idx} className="rounded bg-[#FEF08A] px-0.5 text-[#111827]">
+        {part}
+      </mark>
+    ) : (
+      part
+    )
+  );
+}
+
 export function GuideDocsView({
   uiTheme = "editorial",
   onLaunchCamera,
@@ -1056,6 +1089,7 @@ export function GuideDocsView({
 }: GuideDocsViewProps) {
   const isEditorial = uiTheme === "editorial";
   const [activeTab, setActiveTab] = useState<"guide" | "changelog">("guide");
+  const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -1096,6 +1130,7 @@ export function GuideDocsView({
   }
 
   function jumpToSection(id: string) {
+    setActiveSectionId(id);
     const el = document.getElementById(`guide-sec-${id}`);
     if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -1291,16 +1326,20 @@ export function GuideDocsView({
         <div className="no-print flex flex-wrap gap-2">
           {GUIDE_SECTIONS.map((sec) => {
             const Icon = sec.icon;
+            const isSelected = activeSectionId === sec.id;
             return (
               <button
                 key={sec.id}
                 type="button"
+                aria-pressed={isSelected}
                 onClick={() => jumpToSection(sec.id)}
                 className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
-                  sec.highlight
+                  isSelected
                     ? isEditorial
-                      ? "bg-[#FEF9E7] text-[#92400E] border-[#FDE68A] hover:bg-[#FDF3CC]"
-                      : "bg-[#FDF7CC] text-[#481278] border-[#E0C304]/60 hover:bg-[#EDD015]"
+                      ? "bg-[#6D28D9] text-white border-[#6D28D9]"
+                      : "bg-[#5D1694] text-white border-[#5D1694]"
+                    : isEditorial
+                    ? "bg-white text-[#374151] border-[#EAECEF] hover:border-[#7C3AED]/40 hover:bg-[#F5F3FF] hover:text-[#5D1694]"
                     : "bg-white text-sage-800 border-stone-200 hover:border-[#7C3AED]/40 hover:bg-[#F5F3FF]"
                 }`}
               >
@@ -1309,6 +1348,23 @@ export function GuideDocsView({
               </button>
             );
           })}
+        </div>
+      )}
+
+      {/* Search Match Summary */}
+      {query.trim() && filteredSections.length > 0 && (
+        <div className="no-print flex items-center justify-between gap-2 rounded-xl bg-white border border-stone-200 px-3.5 py-2 text-xs text-sage-700">
+          <span>
+            Showing <strong>{filteredSections.length}</strong> of <strong>{GUIDE_SECTIONS.length}</strong>{" "}
+            topics matching &ldquo;<strong>{query.trim()}</strong>&rdquo;
+          </span>
+          <button
+            type="button"
+            onClick={() => setQuery("")}
+            className="font-semibold text-[#5D1694] hover:underline cursor-pointer"
+          >
+            Clear
+          </button>
         </div>
       )}
 
@@ -1330,15 +1386,14 @@ export function GuideDocsView({
         <div className="space-y-4">
           {filteredSections.map((sec) => {
             const Icon = sec.icon;
+            const isSelected = activeSectionId === sec.id;
             return (
               <section
                 key={sec.id}
                 id={`guide-sec-${sec.id}`}
-                className={`rounded-2xl border p-5 sm:p-6 space-y-4 scroll-mt-20 ${
-                  sec.highlight
-                    ? isEditorial
-                      ? "bg-white border-[#EAECEF] border-l-4 border-l-[#EDD015]"
-                      : "bg-[#F8F4FC] border-[#5D1694]/30 border-l-4 border-l-[#EDD015]"
+                className={`rounded-2xl border p-5 sm:p-6 space-y-4 scroll-mt-20 transition-colors ${
+                  isSelected
+                    ? "bg-white border-[#7C3AED] ring-1 ring-[#7C3AED]/20"
                     : "bg-white border-stone-200"
                 }`}
               >
@@ -1347,8 +1402,8 @@ export function GuideDocsView({
                     <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                          sec.highlight
-                            ? "bg-[#5D1694] text-white"
+                          isSelected
+                            ? "bg-[#6D28D9] text-white"
                             : "bg-sage-100 text-sage-800"
                         }`}
                       >
@@ -1356,8 +1411,12 @@ export function GuideDocsView({
                         {sec.badge}
                       </span>
                     </div>
-                    <h2 className="text-lg font-semibold text-sage-900">{sec.title}</h2>
-                    <p className="text-sm text-sage-700/90 leading-relaxed">{sec.summary}</p>
+                    <h2 className="text-lg font-semibold text-sage-900">
+                      {highlightMatches(sec.title, query)}
+                    </h2>
+                    <p className="text-sm text-sage-700/90 leading-relaxed">
+                      {highlightMatches(sec.summary, query)}
+                    </p>
                   </div>
 
                   {sec.navTarget && sec.navLabel && (
@@ -1421,15 +1480,19 @@ export function GuideDocsView({
                       key={step.heading}
                       className="rounded-xl bg-white border border-stone-200/80 p-3.5 space-y-1"
                     >
-                      <p className="text-xs font-semibold text-[#481278]">{step.heading}</p>
-                      <p className="text-xs text-sage-900/85 leading-relaxed">{step.detail}</p>
+                      <p className="text-xs font-semibold text-[#481278]">
+                        {highlightMatches(step.heading, query)}
+                      </p>
+                      <p className="text-xs text-sage-900/85 leading-relaxed">
+                        {highlightMatches(step.detail, query)}
+                      </p>
                     </div>
                   ))}
                 </div>
 
                 {sec.tip && (
                   <div className={`rounded-xl px-4 py-2.5 text-xs ${isEditorial ? "editorial-band-gold border border-[#EAECEF] text-[#92400E]" : "bg-[#FDF7CC] border border-[#E0C304]/50 text-[#481278]"}`}>
-                    <strong>Lead Tip:</strong> {sec.tip}
+                    <strong>Lead Tip:</strong> {highlightMatches(sec.tip, query)}
                   </div>
                 )}
               </section>
